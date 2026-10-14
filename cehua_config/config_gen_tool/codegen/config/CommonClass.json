@@ -1,0 +1,69 @@
+[
+    {
+        "name":"ItemAttr",
+        "value":{
+            "type": [
+                "int"
+            ],
+            "id": [
+                "int"
+            ],
+            "count": [
+                "int"
+            ]
+        }
+    },
+    {
+        "name":"ItemAttr",
+        "value":{
+            "type": [
+                "int"
+            ],
+            "id": [
+                "int"
+            ]
+        }
+    },
+    {
+        "name":"FashionEffect",
+        "value":{
+            "eff": [
+                "string"
+            ],
+            "bind": [
+                "string"
+            ]
+        }
+    },
+    {
+        "name":"ConfigAttr",
+        "value":{
+            "mainType": [
+                "int"
+            ],
+            "subType": [
+                "int"
+            ],
+            "value": [
+                "double"
+            ],
+            "numType": [
+                "int"
+            ]
+        }
+    },
+    {
+        "name":"CVector3",
+        "value":{
+            "x": [
+                "double"
+            ],
+            "y": [
+                "double"
+            ],
+            "z": [
+                "double"
+            ]
+        }
+    }
+]

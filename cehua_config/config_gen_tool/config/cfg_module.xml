@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 所有需要生成配置文件的配置 -->
+<!-- excle配置文件与工具目录在同一个目录(cehua_config 根目录) -->
+<!-- 注意dict元素的data_key属性值不能一样 -->
+<!--
+MiniGameKit 模板说明：
+- 这里只保留了两张示例表：常量表 C_常量表.xlsx 与道具表 D_道具表.xlsx。
+- 生成的 JSON 输出到 client/Assets/YooAssets/DefaultPackage/Config/Json/（分包资源），
+  运行时经 ConfigContainer / DataManager 加载（见 client 端 Scripts/Template/DataModel）。
+- 每张表同时生成对应 C# 行类型（如 ItemCfg.cs / ConstCfg.cs），放在 Config/Json/DataModel/。
+- 接新游戏时，把自己的策划 xlsx 放到 cehua_config 根目录，在下面新增 <file> 条目即可。
+ -->
+<root>
+    <file excle_file='C_常量表.xlsx'>
+        <export tpl='json_list.luacfg.tpl' type='c' out_file_name='ConstCfgs.json'>
+            <dict format='json' extension='Config' data_key='all_data' sheet='常量|Const' begin_row='2'></dict>
+        </export>
+    </file>
+    <file excle_file='D_道具表.xlsx'>
+        <export tpl='json_list.luacfg.tpl' type='c' out_file_name='ItemCfgs.json'>
+            <dict format='json' extension='Config' data_key='all_data' sheet='道具表|Item' begin_row='4'></dict>
+        </export>
+    </file>
+</root>

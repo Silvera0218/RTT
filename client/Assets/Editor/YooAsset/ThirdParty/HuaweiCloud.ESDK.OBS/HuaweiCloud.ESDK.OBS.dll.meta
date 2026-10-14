@@ -1,0 +1,28 @@
+fileFormatVersion: 2
+guid: c0d30f417d8a4bd3a7113dd7c7132214
+PluginImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  iconMap: {}
+  executionOrder: {}
+  defineConstraints: []
+  isPreloaded: 0
+  isOverridable: 0
+  isExplicitlyReferenced: 0
+  validateReferences: 1
+  platformData:
+  - first:
+      Any: 
+    second:
+      enabled: 0
+      settings: {}
+  - first:
+      Editor: Editor
+    second:
+      enabled: 1
+      settings:
+        DefaultValueInitialized: true
+  userData: HuaweiCloud.ESDK.OBS 3.22.11.4; Editor only
+  assetBundleName: 
+  assetBundleVariant: 
+

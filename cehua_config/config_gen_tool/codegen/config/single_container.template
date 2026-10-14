@@ -1,0 +1,34 @@
+using System;
+using UnityEngine;
+
+public partial class <ClassName> : ConfigContainer
+{
+    
+    private <ItemName> m_config;
+    public override void Load()
+    {
+        m_config = ParseConstConfig\<<ItemName>>();
+        if (m_config == null)
+        {
+            Debug.LogWarning("Error loading configuration file [<ItemName>] ");
+        }
+    }
+    public override void Dispose()
+    {
+        m_config = null;
+    }
+
+    public override Type GetRowType()
+    {
+        return null;
+    }
+
+    public <ItemName> <ItemName>
+    {
+        get
+        {
+            return m_config;
+        }
+    }
+    
+}

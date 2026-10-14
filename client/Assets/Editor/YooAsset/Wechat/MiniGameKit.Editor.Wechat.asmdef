@@ -1,0 +1,19 @@
+{
+  "name": "MiniGameKit.Editor.Wechat",
+  "rootNamespace": "MiniGameKit.Editor.Wechat",
+  "references": [
+    "MiniGameKit.Assets.YooAsset",
+    "WxEditor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

@@ -1,0 +1,19 @@
+[
+  {
+    "path": "G:\\minigames/common_project\\cehua_config\\D_道具表.xlsx",
+    "exportfile": "G:/minigames/common_project/client/Assets/YooAssets/DefaultPackage/Config/Json\\ItemCfgs.json",
+    "root": "ItemConfig",
+    "item": "Item",
+    "isitem": false,
+    "schema": {
+      "id": [
+        "int",
+        "id"
+      ],
+      "item_name": [
+        "string",
+        "道具名称"
+      ]
+    }
+  }
+]

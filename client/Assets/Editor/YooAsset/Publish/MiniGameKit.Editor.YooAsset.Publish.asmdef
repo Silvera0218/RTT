@@ -1,0 +1,16 @@
+{
+  "name": "MiniGameKit.Editor.YooAsset.Publish",
+  "rootNamespace": "MiniGameKit.Editor.YooAsset.Publish",
+  "references": [],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

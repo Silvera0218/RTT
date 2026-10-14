@@ -1,0 +1,19 @@
+{
+  "name": "MiniGameKit.Application",
+  "rootNamespace": "MiniGameKit.Application",
+  "references": [
+    "MiniGameKit.Core.Contracts",
+    "MiniGameKit.Core",
+    "MiniGameKit.UI",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

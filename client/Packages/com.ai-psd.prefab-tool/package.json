@@ -1,0 +1,15 @@
+{
+  "name": "com.ai-psd.prefab-tool",
+  "version": "0.1.0",
+  "displayName": "AI PSD Prefab Tool",
+  "description": "Unity Editor tool for generating UGUI + TextMeshPro prefabs from PSD resource JSON exported by ui_psd_tool.",
+  "unity": "2022.3",
+  "author": {
+    "name": "AI PSD Tool Team"
+  },
+  "dependencies": {
+    "com.unity.2d.sprite": "1.0.0",
+    "com.unity.ugui": "1.0.0",
+    "com.unity.textmeshpro": "3.0.6"
+  }
+}

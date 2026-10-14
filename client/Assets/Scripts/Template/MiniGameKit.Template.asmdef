@@ -1,0 +1,17 @@
+{
+  "name": "MiniGameKit.Template",
+  "rootNamespace": "MiniGameKit",
+  "references": [
+    "MiniGameKit.Core.Contracts",
+    "MiniGameKit.Core",
+    "MiniGameKit.UI",
+    "MiniGameKit.Application",
+    "MiniGameKit.Assets.YooAsset",
+    "MiniGameKit.Wechat",
+    "YooAsset",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro",
+    "Wx"
+  ],
+  "autoReferenced": true
+}

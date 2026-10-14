@@ -1,0 +1,20 @@
+{
+  "name": "MiniGameKit.Editor.UI",
+  "rootNamespace": "MiniGameKit.Editor.UI",
+  "references": [
+    "MiniGameKit.UI",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

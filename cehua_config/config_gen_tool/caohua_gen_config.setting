@@ -1,0 +1,3 @@
+[dir]
+server_export_dir=../../server_config
+client_export_dir=../../client/Assets/YooAssets/DefaultPackage/Config/Json

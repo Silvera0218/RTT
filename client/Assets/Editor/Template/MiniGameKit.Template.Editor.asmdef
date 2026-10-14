@@ -1,0 +1,6 @@
+{
+  "name": "MiniGameKit.Template.Editor",
+  "rootNamespace": "MiniGameKit.Template.Editor",
+  "references": ["MiniGameKit.Assets.YooAsset", "MiniGameKit.Editor.YooAsset", "MiniGameKit.Editor.YooAsset.Publish", "MiniGameKit.Editor.Wechat", "YooAsset", "YooAsset.Editor"],
+  "includePlatforms": ["Editor"]
+}

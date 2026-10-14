@@ -1,0 +1,14 @@
+{
+  "name": "MiniGameKit.Wechat",
+  "rootNamespace": "MiniGameKit.Wechat",
+  "references": ["MiniGameKit.Core.Contracts", "Wx"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

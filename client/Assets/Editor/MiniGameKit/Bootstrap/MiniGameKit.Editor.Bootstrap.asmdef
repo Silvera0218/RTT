@@ -1,0 +1,7 @@
+{
+  "name": "MiniGameKit.Editor.Bootstrap",
+  "rootNamespace": "MiniGameKit.Editor.Bootstrap",
+  "references": ["MiniGameKit.Editor", "MiniGameKit.Application", "MiniGameKit.Core.Contracts", "MiniGameKit.UI", "UnityEngine.UI", "Unity.TextMeshPro"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

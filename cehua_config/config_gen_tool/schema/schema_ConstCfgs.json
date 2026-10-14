@@ -1,0 +1,35 @@
+[
+  {
+    "path": "G:\\ai\\cehua_config\\C_常量表.xlsx",
+    "exportfile": "G:/wenming/wm_client/1.clientData/lua/lua0/cfg\\ConstCfgs.json",
+    "root": "ConstConfig",
+    "item": "Const",
+    "isitem": true,
+    "schema": {
+      "MAX_NAME_LEN": [
+        "int",
+        "昵称最多多少个字符"
+      ],
+      "PET_BASE_SPEED": [
+        "int",
+        "宠物基础速度(走一步需要多少毫秒)"
+      ],
+      "MAX_UPDATES_COUNT": [
+        "int",
+        "最大动态数量限制"
+      ],
+      "MAX_COMMENTS_COUNT": [
+        "int",
+        "最大评论数量限制"
+      ],
+      "MAX_PICTURES_COUNT": [
+        "int",
+        "最大配图数量限制"
+      ],
+      "MAX_FRIEND_COUNT": [
+        "int",
+        "好友上限"
+      ]
+    }
+  }
+]

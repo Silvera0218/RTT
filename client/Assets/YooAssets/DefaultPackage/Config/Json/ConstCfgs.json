@@ -1,0 +1,16 @@
+[
+  {
+    "name": "first_day_reward",
+    "value": "10038,10039,10040",
+    "type": "int[]",
+    "sign": "client",
+    "desc": "示例常量：第一天登录奖励库"
+  },
+  {
+    "name": "second_day_reward",
+    "value": "10038,10039,10040",
+    "type": "int[]",
+    "sign": "client",
+    "desc": "示例常量：第二天登录奖励库"
+  }
+]

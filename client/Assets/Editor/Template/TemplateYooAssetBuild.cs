@@ -1,0 +1,116 @@
+using System;
+using System.IO;
+using System.Linq;
+using MiniGameKit.Editor.YooAsset;
+using MiniGameKit.Editor.YooAsset.Publish;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Y = YooAsset.Editor;
+using AssetSettings = MiniGameKit.Assets.YooAsset.MiniGameKitSettings;
+
+namespace MiniGameKit.Template.Editor
+{
+    /// <summary>Template package preset. Shared services never know sample addresses or output roots.</summary>
+    public static class TemplateYooAssetBuild
+    {
+        private const string Root = "Assets/YooAssets/DefaultPackage/";
+        private const string Marker = "MiniGameKit remote YooAsset package";
+        public static AssetSettings Settings => AssetDatabase.LoadAssetAtPath<AssetSettings>(
+            "Assets/Resources/Config/MiniGameKitSettings.asset")
+            ?? throw new InvalidOperationException("Run the template Bootstrap migration before configuring or building assets.");
+
+        [MenuItem("MiniGameKit/Template/Configure Collectors")]
+        public static void ConfigureCollectors()
+        {
+            var settings = Settings;
+            settings.ValidateForStartup();
+            string[] required = { Root + "UIPrefab/LoadingView.prefab", Root + "Scenes/SampleScene.unity", Root + "Config/Json" };
+            foreach (string path in required)
+                if (string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(path)))
+                    throw new InvalidOperationException("Template asset is missing; run Bootstrap migration: " + path);
+            var setting = Y.AssetBundleCollectorSettingData.Setting;
+            if (Y.AssetBundleCollectorSettingData.IsDirty || EditorUtility.IsDirty(setting))
+                throw new InvalidOperationException("Save or discard pending collector edits before configuring template collectors.");
+            string before = EditorJsonUtility.ToJson(setting);
+            try
+            {
+                var package = YooAssetCollectorService.ReplaceManagedGroups(new YooAssetCollectorPackageRequest
+                {
+                    PackageName = settings.PackageName, ManagedDescription = Marker,
+                    EnableAddressable = true, SupportExtensionless = true,
+                    AutoCollectShaders = true, IgnoreRuleName = "NormalIgnoreRule"
+                });
+                Add(package, "Config", "Config/Json", nameof(TemplateConfigJsonFilterRule), "config");
+                Add(package, "Scenes", "Scenes", "CollectScene", "scene");
+                Add(package, "UI", "UIPrefab", "CollectPrefab", "ui");
+                foreach (string folder in new[] { "UI", "Fonts", "Spine", "Effects", "Eff", "Input" })
+                    if (AssetDatabase.IsValidFolder(Root + folder)) Add(package, folder + "Assets", folder, "CollectAll", folder.ToLowerInvariant());
+                ValidateAddresses();
+                EditorUtility.SetDirty(setting);
+                AssetDatabase.SaveAssetIfDirty(setting);
+            }
+            catch
+            {
+                EditorJsonUtility.FromJsonOverwrite(before, setting);
+                EditorUtility.SetDirty(setting);
+                AssetDatabase.SaveAssetIfDirty(setting);
+                throw;
+            }
+        }
+
+        private static void Add(Y.AssetBundleCollectorPackage package, string group, string path, string filter, string tags)
+        {
+            YooAssetCollectorService.AddGroup(package, group, new Y.AssetBundleCollector
+            {
+                CollectPath = Root + path, CollectorType = Y.ECollectorType.MainAssetCollector,
+                AddressRuleName = nameof(TemplateAddressRule), PackRuleName = "PackSeparately",
+                FilterRuleName = filter, AssetTags = tags
+            });
+        }
+
+        public static int ValidateAddresses()
+        {
+            var result = Y.AssetBundleCollectorSettingData.Setting.BeginCollect(Settings.PackageName, false, true);
+            return YooAssetAddressValidator.Validate(Settings.PackageName, result.CollectAssets.Select(asset => asset.Address),
+                new[] { "Scenes/SampleScene", "UIPrefab/LoadingView", "Config/ItemCfgs", "Config/ConstCfgs" });
+        }
+
+        public static Y.BuildResult Build(BuildTarget target, string version, bool copyBuiltIn)
+        {
+            for (int i = 0; i < SceneManager.sceneCount; i++)
+                if (SceneManager.GetSceneAt(i).isDirty) throw new InvalidOperationException("Save or discard dirty scenes before building.");
+            if (string.IsNullOrWhiteSpace(version) || version.Any(c => !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || char.IsDigit(c) || c == '-' || c == '_' || c == '.'))
+                || version == "." || version == "..") throw new ArgumentException("Invalid package version.", nameof(version));
+            ConfigureCollectors();
+            var parameters = new Y.ScriptableBuildParameters
+            {
+                BuildOutputRoot = Path.GetFullPath("Builds/YooAssetCandidates"),
+                BuildinFileRoot = Y.AssetBundleBuilderHelper.GetStreamingAssetsRoot(),
+                BuildPipeline = Y.EBuildPipeline.ScriptableBuildPipeline.ToString(),
+                BuildBundleType = (int)global::YooAsset.EBuildBundleType.AssetBundle,
+                BuildTarget = target, PackageName = Settings.PackageName, PackageVersion = version,
+                EnableSharePackRule = true, VerifyBuildingResult = true,
+                FileNameStyle = global::YooAsset.EFileNameStyle.HashName,
+                BuildinFileCopyOption = copyBuiltIn ? Y.EBuildinFileCopyOption.ClearAndCopyAll : Y.EBuildinFileCopyOption.None,
+                BuildinFileCopyParams = string.Empty, CompressOption = Y.ECompressOption.LZ4,
+                UseAssetDependencyDB = true, BuiltinShadersBundleName = "minigamekit_unityshaders.bundle"
+            };
+            return YooAssetBuildService.Execute(parameters, new Y.ScriptableBuildPipeline(), true);
+        }
+
+        public static YooAssetBuildCandidate BuildCandidate(YooAssetRemoteBuildRequest request)
+        {
+            if (request == null) throw new ArgumentNullException(nameof(request));
+            string version = string.IsNullOrWhiteSpace(request.PackageVersion) ? DateTime.UtcNow.ToString("yyyy-MM-dd-HHmmss") : request.PackageVersion.Trim();
+            var result = Build(BuildTarget.WebGL, version, false);
+            return YooAssetCandidateService.Collect(new YooAssetCandidateRequest
+            {
+                PackageName = Settings.PackageName, PackageVersion = version, BaselineVersion = request.BaselineVersion,
+                BuildTarget = BuildTarget.WebGL.ToString(), AllowedOutputRoot = Path.GetFullPath("Builds/YooAssetCandidates"),
+                OutputDirectory = result.OutputPackageDirectory
+            });
+        }
+    }
+
+}

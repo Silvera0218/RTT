@@ -1,0 +1,9 @@
+<linker>
+  <assembly fullname="wx-runtime" preserve="all"/>
+  <assembly fullname="LitJson" preserve="all"/>
+  <assembly fullname="Wx" preserve="all"/>
+  <assembly fullname="YooAsset" preserve="all"/>
+  <assembly fullname="Assembly-CSharp">
+    <type fullname="WechatFileSystem" preserve="all"/>
+  </assembly>
+</linker>

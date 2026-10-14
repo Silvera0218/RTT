@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+public partial class <ClassName> : ConfigContainer
+{
+    private Dictionary\<int, <ItemName>> m_Datas = new Dictionary\<int, <ItemName>>();
+
+    public override void Load()
+    {
+        List\<<ItemName>> configList = ParseConfig\<<ItemName>>();
+        if (configList != null)
+        {
+            for (int i = 0, len = configList.Count; i \< len; i++)
+            {
+                <ItemName> config = configList[i];
+                if (m_Datas.ContainsKey(config.id))
+                {
+                    Debug.LogWarningFormat("id repeated in {0} id:{1}: ", config.GetType(), config.id);
+                }
+                m_Datas[config.id] = config;
+            }
+        }
+        
+        if (this is IConfigContainerExt)
+        {
+            IConfigContainerExt containerExt = this as IConfigContainerExt;
+            containerExt.LoadExt();
+        }
+    }
+
+    public <ItemName> GetData(int id)
+    {
+        if (this is IConfigContainerExt)
+        {
+            IConfigContainerExt containerExt = this as IConfigContainerExt;
+            if (!containerExt.CheckGetData(id))
+            {
+                return null;
+            }
+        }
+        
+        m_Datas.TryGetValue(id, out var result);
+        if (result == null && IsStepsQueryMode())
+        {
+            var sql = $"select content from {ConfigName} where id = {id}";
+            QuerySqliteRow(sql, out result);
+            if (result != null)
+                m_Datas[result.id] = result;
+        }
+        
+        if (this is IConfigContainerExt)
+        {
+            IConfigContainerExt containerExt = this as IConfigContainerExt;
+            containerExt.OnGetData(id, result);
+        }
+        
+        return result;
+    }
+
+    public Dictionary\<int, <ItemName>> GetDic()
+    {
+        return m_Datas;
+    }
+
+    public override void Dispose()
+    {
+        m_Datas?.Clear();
+    }
+
+    public override Type GetRowType()
+    {
+        return typeof(<ItemName>);
+    }
+}

@@ -1,0 +1,22 @@
+{
+  "name": "YooAsset.MiniGame",
+  "rootNamespace": "MiniGameKit.Assets.YooAsset.Wechat",
+  "references": [
+    "YooAsset",
+    "Wx"
+  ],
+  "includePlatforms": [
+    "WebGL"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "WEIXINMINIGAME"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
+

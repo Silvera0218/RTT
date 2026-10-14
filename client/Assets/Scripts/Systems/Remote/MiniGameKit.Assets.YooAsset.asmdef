@@ -1,0 +1,17 @@
+{
+  "name": "MiniGameKit.Assets.YooAsset",
+  "rootNamespace": "MiniGameKit.Assets.YooAsset",
+  "references": [
+    "MiniGameKit.Core.Contracts",
+    "YooAsset"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

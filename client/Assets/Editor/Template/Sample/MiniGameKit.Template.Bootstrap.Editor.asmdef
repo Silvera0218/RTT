@@ -1,0 +1,7 @@
+{
+  "name": "MiniGameKit.Template.Bootstrap.Editor",
+  "rootNamespace": "MiniGameKit.Template.Editor",
+  "references": ["MiniGameKit.Template", "MiniGameKit.Template.Editor", "MiniGameKit.Editor.Bootstrap", "MiniGameKit.Application", "MiniGameKit.Core.Contracts", "MiniGameKit.UI", "MiniGameKit.Assets.YooAsset", "UnityEngine.UI", "Unity.TextMeshPro"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}
