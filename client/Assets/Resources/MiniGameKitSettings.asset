@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7a1b2c3d4e5f4a5b8c9d0e1f2a3b4c5d, type: 3}
   m_Name: MiniGameKitSettings
   m_EditorClassIdentifier:
-  gameId: 1001
+  gameId: 1003
   environmentName: dev
-  apiBaseUrl: https://api-your-game.example.com
+  apiBaseUrl: https://api-test-dung-beetle.lxguoyuan.com
   roomWebSocketUrl:
   yooPackageName: DefaultPackage
   cdnBaseUrl: https://cdn-your-game.example.com/yoo/WebGL/DefaultPackage

@@ -1,0 +1,122 @@
+using System;
+using System.Globalization;
+using MiniGameKit.UI;
+using TMPro;
+using UnityEngine;
+using UnityEngine.U2D;
+using UnityEngine.UI;
+
+namespace Rotation
+{
+    [DisallowMultipleComponent]
+    public sealed class MainView : MonoBehaviour, IUIViewLifecycle
+    {
+        [SerializeField] private Button continueButton, restartButton;
+        [SerializeField] private TMP_Text restartText, bestScoreText, levelText, scoreText;
+        [SerializeField] private Image[] levelDigits;
+        private readonly Sprite[] digits = new Sprite[10];
+        private Action continueGame, restartGame;
+        private bool busy, hasProgress;
+        private bool usableDigits;
+        private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("UIPrefab/MainView");
+
+        public void ValidateBindings()
+        {
+            RequireBinding(continueButton, nameof(continueButton));
+            RequireBinding(restartButton, nameof(restartButton));
+            RequireBinding(restartText, nameof(restartText));
+            RequireBinding(bestScoreText, nameof(bestScoreText));
+            RequireBinding(levelText, nameof(levelText));
+            RequireBinding(scoreText, nameof(scoreText));
+            if (levelDigits == null || levelDigits.Length != 2)
+                throw new InvalidOperationException("MainView.levelDigits must contain Tens and Ones.");
+            for (int i = 0; i < levelDigits.Length; i++) RequireBinding(levelDigits[i], "levelDigits[" + i + "]");
+            if (levelDigits[0] == levelDigits[1])
+                throw new InvalidOperationException("MainView.levelDigits must reference two different Images.");
+        }
+
+        private static void RequireBinding(UnityEngine.Object value, string field)
+        {
+            if (value == null) throw new InvalidOperationException("MainView." + field + " serialized binding is missing.");
+        }
+
+        public void Bind(Action resume, Action restart, SpriteAtlas atlas)
+        {
+            Unbind();
+            resources.Check(continueButton, nameof(continueButton)); resources.Check(restartButton, nameof(restartButton));
+            resources.Check(restartText, nameof(restartText)); resources.Check(bestScoreText, nameof(bestScoreText));
+            resources.Check(levelText, nameof(levelText)); resources.Check(scoreText, nameof(scoreText));
+            usableDigits = levelDigits != null && levelDigits.Length == 2 && levelDigits[0] != null
+                && levelDigits[1] != null && levelDigits[0] != levelDigits[1];
+            if (!usableDigits) resources.Error("levelDigits", "Expected two different Images; digit display is skipped.");
+            resources.Check(atlas, "UI/Sprites/MainUI");
+            try
+            {
+                for (int i = 0; i < digits.Length; i++)
+                {
+                    if (atlas != null)
+                        try { digits[i] = LoadDigit(atlas, "num_" + i); }
+                        catch (Exception error) { resources.Error("num_" + i, error.Message); }
+                    if (digits[i] == null) resources.Error("num_" + i, "MainUI sprite unavailable; its display is skipped.");
+                }
+                continueGame = resume; restartGame = restart;
+                if (bestScoreText != null) bestScoreText.enabled = true;
+                if (continueButton != null) continueButton.onClick.AddListener(Continue);
+                if (restartButton != null) restartButton.onClick.AddListener(Restart);
+                busy = false;
+            }
+            catch { Unbind(); throw; }
+        }
+
+        private static Sprite LoadDigit(SpriteAtlas atlas, string name)
+        {
+#if UNITY_EDITOR
+            // YooAsset EditorSimulateMode loads source assets, not built bundles. Resolve explicit
+            // atlas packables without invoking Unity's native texture packer during Play transitions.
+            foreach (var packable in UnityEditor.U2D.SpriteAtlasExtensions.GetPackables(atlas))
+                if (packable is Sprite source && source.name == name) return Instantiate(source);
+            return null;
+#else
+            return atlas.GetSprite(name);
+#endif
+        }
+
+        public void Render(RotationMainProgress progress)
+        {
+            hasProgress = progress.HasProgress;
+            if (restartText != null) restartText.text = hasProgress ? "重新开始" : "开始游戏";
+            if (bestScoreText != null) bestScoreText.text = progress.BestScore.ToString(CultureInfo.InvariantCulture);
+            if (levelText != null) { levelText.text = hasProgress ? "第" + progress.LevelNumber.ToString(CultureInfo.InvariantCulture) + "关" : string.Empty; levelText.gameObject.SetActive(hasProgress); }
+            if (scoreText != null) { scoreText.text = hasProgress ? progress.TotalScore.ToString(CultureInfo.InvariantCulture) + "分" : string.Empty; scoreText.gameObject.SetActive(hasProgress); }
+            int number = progress.DisplayLevelNumber;
+            UpdateButtons();
+            if (!usableDigits) return;
+            levelDigits[0].gameObject.SetActive(number >= 10);
+            levelDigits[0].sprite = digits[number / 10];
+            levelDigits[0].enabled = levelDigits[0].sprite != null;
+            levelDigits[1].gameObject.SetActive(true);
+            levelDigits[1].sprite = digits[number % 10];
+            levelDigits[1].enabled = levelDigits[1].sprite != null;
+        }
+
+        public void SetBusy(bool value) { busy = value; UpdateButtons(); }
+        private void UpdateButtons()
+        {
+            if (continueButton != null) continueButton.interactable = !busy && hasProgress;
+            if (restartButton != null) restartButton.interactable = !busy;
+        }
+        private void Continue() { if (!busy && hasProgress) continueGame?.Invoke(); }
+        private void Restart() { if (!busy) restartGame?.Invoke(); }
+        public void Unbind()
+        {
+            continueButton?.onClick.RemoveListener(Continue);
+            restartButton?.onClick.RemoveListener(Restart);
+            continueGame = restartGame = null;
+            if (levelDigits != null) foreach (var image in levelDigits) if (image != null) image.sprite = null;
+            // Both built-atlas sprites and editor source sprites are owned clones.
+            for (int i = 0; i < digits.Length; i++)
+            { if (digits[i] != null) Destroy(digits[i]); digits[i] = null; }
+        }
+        private void OnDestroy() => Unbind();
+    }
+}

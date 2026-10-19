@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using MiniGameKit.Core.Input;
+using UnityEngine;
+
+namespace Rotation.Battle
+{
+    [Serializable]
+    public sealed class RotationColorBinding
+    {
+        public string id;
+        public Sprite sprite;
+    }
+
+    [CreateAssetMenu(menuName = "MiniGameKit/Rotation/Battle Presentation", fileName = "RotationBattlePresentation")]
+    public sealed class RotationBattlePresentation : ScriptableObject
+    {
+        [SerializeField] private RotationColorBinding[] colors;
+        [SerializeField] private RotationScoreStyle scoreStyle;
+        [SerializeField] private Sprite axisSprite;
+        [SerializeField] private GestureSettingsAsset gestures;
+        [SerializeField] private float holdDelay = .25f;
+        [SerializeField] private float moveRepeat = .10f;
+        [SerializeField] private float downRepeat = .08f;
+        [SerializeField] private float doubleTapSeconds = .28f;
+        [SerializeField] private float doubleTapDistance = 32f;
+        [SerializeField] private float previewPadding = 4f;
+        [SerializeField] private float cellGapRatio = .035f;
+        [SerializeField] private float outlineWidth = 2f;
+        [SerializeField] private Color outlineColor = new Color(1, 1, 1, .65f);
+        [SerializeField] private float ghostAlpha = .22f;
+        [SerializeField] private float rotateSeconds = .22f;
+        [SerializeField] private float clearSeconds = .18f;
+        [SerializeField] private float compactSeconds = .22f;
+        private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("Input/RotationBattlePresentation");
+        public Sprite AxisSprite { get { resources.Check(axisSprite, "axisSprite"); return axisSprite; } }
+        public RotationScoreStyle ScoreStyle => scoreStyle;
+        public Material ScoreMaterial => scoreStyle != null ? scoreStyle.Material : null;
+        public GestureSettingsAsset Gestures => gestures;
+        public float HoldDelay => holdDelay;
+        public float MoveRepeat => moveRepeat;
+        public float DownRepeat => downRepeat;
+        public float DoubleTapSeconds => doubleTapSeconds;
+        public float DoubleTapDistance => doubleTapDistance;
+        public float PreviewPadding => previewPadding;
+        public float CellGapRatio => cellGapRatio;
+        public float OutlineWidth => outlineWidth;
+        public Color OutlineColor => outlineColor;
+        public float GhostAlpha => ghostAlpha;
+        public float Duration(RotationBattleEventKind kind) => kind == RotationBattleEventKind.Rotate ? rotateSeconds
+            : kind == RotationBattleEventKind.Clear ? clearSeconds : kind == RotationBattleEventKind.Compact ? compactSeconds : 0;
+        public Sprite Sprite(string id)
+        {
+            if (colors != null)
+                foreach (var binding in colors)
+                    if (binding != null && binding.id == id && binding.sprite != null) return binding.sprite;
+            resources.Error("colors/" + id, "Sprite unavailable; its draw is skipped.");
+            return null;
+        }
+        public string ColoredScore(int value) => scoreStyle.Format(value);
+        public void Validate()
+        {
+            if (axisSprite == null || scoreStyle == null || gestures == null || colors == null || colors.Length != 7)
+                throw new InvalidOperationException("Battle presentation asset is incomplete.");
+            scoreStyle.Validate();
+            var ids = new HashSet<string>();
+            foreach (var color in colors) if (color == null || !RotationShapes.IsType(color.id) || color.sprite == null || !ids.Add(color.id))
+                throw new InvalidOperationException("Battle colour mapping is invalid.");
+            ValidateRuntime();
+        }
+        public void ValidateRuntime()
+        {
+            if (gestures == null) throw new InvalidOperationException("RotationBattlePresentation.gestures binding is required for battle input.");
+            foreach (float value in new[] { holdDelay, moveRepeat, downRepeat, doubleTapSeconds, doubleTapDistance, previewPadding,
+                outlineWidth, rotateSeconds, clearSeconds, compactSeconds })
+                if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0) throw new InvalidOperationException("Battle presentation timing/size is invalid.");
+            if (cellGapRatio < 0 || cellGapRatio >= 1 || ghostAlpha <= 0 || ghostAlpha >= 1) throw new InvalidOperationException("Battle presentation alpha/gap is invalid.");
+            gestures.CreateSettings();
+        }
+    }
+}

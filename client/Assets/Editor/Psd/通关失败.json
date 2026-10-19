@@ -1,0 +1,716 @@
+{
+  "schemaVersion": "0.2.0",
+  "psd": "通关失败.psd",
+  "canvas": {
+    "width": 1080,
+    "height": 1920
+  },
+  "assets": [
+    {
+      "id": "矩形 2",
+      "name": "矩形 2",
+      "exportName": "矩形 2",
+      "sourceName": "矩形 2",
+      "sourceLayerPath": "通关失败/矩形 2",
+      "sourceHasChildren": false,
+      "type": "image",
+      "parentId": null,
+      "order": 0,
+      "hierarchyKind": "source",
+      "sourceIndex": 0,
+      "sourceKey": "通关失败/矩形 2#0",
+      "layerId": 103,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 0.7490196078431373,
+      "bounds": {
+        "x": -37,
+        "y": -326,
+        "width": 1139,
+        "height": 2554
+      },
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "tags": [],
+      "isContainer": false,
+      "exportable": true
+    },
+    {
+      "id": "通关失败背景",
+      "name": "通关失败背景",
+      "exportName": "通关失败背景",
+      "sourceName": "通关失败背景",
+      "sourceLayerPath": "通关失败/通关失败背景",
+      "sourceHasChildren": false,
+      "type": "image",
+      "parentId": null,
+      "order": 1,
+      "hierarchyKind": "source",
+      "sourceIndex": 1,
+      "sourceKey": "通关失败/通关失败背景#1",
+      "layerId": 145,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 70,
+        "y": 341,
+        "width": 937,
+        "height": 299
+      },
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "tags": [],
+      "isContainer": false,
+      "exportable": true
+    },
+    {
+      "id": "通关失败",
+      "name": "通关失败",
+      "exportName": "通关失败",
+      "sourceName": "通关失败",
+      "sourceLayerPath": "通关失败/通关失败",
+      "sourceHasChildren": false,
+      "type": "image",
+      "parentId": null,
+      "order": 2,
+      "hierarchyKind": "source",
+      "sourceIndex": 2,
+      "sourceKey": "通关失败/通关失败#2",
+      "layerId": 146,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 210,
+        "y": 426,
+        "width": 660,
+        "height": 168
+      },
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "tags": [],
+      "isContainer": false,
+      "exportable": true
+    },
+    {
+      "id": "投放次数已用尽，未达到目标",
+      "name": "投放次数已用尽，未达到目标",
+      "exportName": "投放次数已用尽，未达到目标",
+      "sourceName": "投放次数已用尽，未达到目标",
+      "sourceLayerPath": "通关失败/投放次数已用尽，未达到目标",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 3,
+      "hierarchyKind": "source",
+      "sourceIndex": 3,
+      "sourceKey": "通关失败/投放次数已用尽，未达到目标#3",
+      "layerId": 129,
+      "blendMode": "normal",
+      "hasLayerEffects": true,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 217,
+        "y": 671,
+        "width": 650,
+        "height": 48
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "投放次数已用尽，未达到目标",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 48,
+        "color": {
+          "r": 251.99609999999998,
+          "g": 251.99609999999998,
+          "b": 251.99609999999998
+        },
+        "alignment": "center",
+        "box": {
+          "width": 650,
+          "height": 48
+        }
+      }
+    },
+    {
+      "id": "本局得分",
+      "name": "本局得分",
+      "exportName": "本局得分",
+      "sourceName": "本局得分",
+      "sourceLayerPath": "通关失败/本局得分",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 4,
+      "hierarchyKind": "source",
+      "sourceIndex": 4,
+      "sourceKey": "通关失败/本局得分#4",
+      "layerId": 163,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 340,
+        "y": 781,
+        "width": 228,
+        "height": 56
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "本局得分",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 56,
+        "color": {
+          "r": 189.0009,
+          "g": 249.9969,
+          "b": 30.00075
+        },
+        "alignment": "center",
+        "box": {
+          "width": 228,
+          "height": 56
+        }
+      }
+    },
+    {
+      "id": "37",
+      "name": "37",
+      "exportName": "37",
+      "sourceName": "37",
+      "sourceLayerPath": "通关失败/37",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 5,
+      "hierarchyKind": "source",
+      "sourceIndex": 5,
+      "sourceKey": "通关失败/37#5",
+      "layerId": 164,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 699,
+        "y": 785,
+        "width": 65,
+        "height": 56
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "37",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 56,
+        "color": {
+          "r": 189.0009,
+          "g": 249.9969,
+          "b": 30.00075
+        },
+        "alignment": "center",
+        "box": {
+          "width": 65,
+          "height": 56
+        }
+      }
+    },
+    {
+      "id": "历史最佳",
+      "name": "历史最佳",
+      "exportName": "历史最佳",
+      "sourceName": "历史最佳",
+      "sourceLayerPath": "通关失败/历史最佳",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 6,
+      "hierarchyKind": "source",
+      "sourceIndex": 6,
+      "sourceKey": "通关失败/历史最佳#6",
+      "layerId": 165,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 339,
+        "y": 852,
+        "width": 229,
+        "height": 56
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "历史最佳",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 56,
+        "color": {
+          "r": 251.99609999999998,
+          "g": 251.99609999999998,
+          "b": 251.99609999999998
+        },
+        "alignment": "center",
+        "box": {
+          "width": 229,
+          "height": 56
+        }
+      }
+    },
+    {
+      "id": "已到达第      关",
+      "name": "已到达第      关",
+      "exportName": "已到达第      关",
+      "sourceName": "已到达第      关",
+      "sourceLayerPath": "通关失败/已到达第      关",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 7,
+      "hierarchyKind": "source",
+      "sourceIndex": 7,
+      "sourceKey": "通关失败/已到达第      关#7",
+      "layerId": 167,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 344,
+        "y": 999,
+        "width": 414,
+        "height": 56
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "已到达第      关",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 56,
+        "color": {
+          "r": 251.99609999999998,
+          "g": 251.99609999999998,
+          "b": 251.99609999999998
+        },
+        "alignment": "center",
+        "box": {
+          "width": 414,
+          "height": 56
+        }
+      }
+    },
+    {
+      "id": "58",
+      "name": "58",
+      "exportName": "58",
+      "sourceName": "58",
+      "sourceLayerPath": "通关失败/58",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 8,
+      "hierarchyKind": "source",
+      "sourceIndex": 8,
+      "sourceKey": "通关失败/58#8",
+      "layerId": 166,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 696,
+        "y": 856,
+        "width": 66,
+        "height": 56
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "58",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 56,
+        "color": {
+          "r": 251.99609999999998,
+          "g": 251.99609999999998,
+          "b": 251.99609999999998
+        },
+        "alignment": "center",
+        "box": {
+          "width": 66,
+          "height": 56
+        }
+      }
+    },
+    {
+      "id": "5",
+      "name": "5",
+      "exportName": "5",
+      "sourceName": "5",
+      "sourceLayerPath": "通关失败/5",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 9,
+      "hierarchyKind": "source",
+      "sourceIndex": 9,
+      "sourceKey": "通关失败/5#9",
+      "layerId": 168,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 621,
+        "y": 994,
+        "width": 37,
+        "height": 72
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "5",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 72,
+        "color": {
+          "r": 189.0009,
+          "g": 249.9969,
+          "b": 30.00075
+        },
+        "alignment": "center",
+        "box": {
+          "width": 37,
+          "height": 72
+        }
+      }
+    },
+    {
+      "id": "图层 1",
+      "name": "图层 1",
+      "exportName": "图层 1",
+      "sourceName": "图层 1",
+      "sourceLayerPath": "通关失败/组 1/图层 1",
+      "sourceHasChildren": false,
+      "type": "image",
+      "parentId": null,
+      "order": 10,
+      "hierarchyKind": "source",
+      "sourceIndex": 11,
+      "sourceKey": "通关失败/组 1/图层 1#11",
+      "layerId": 158,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 83,
+        "y": 1686,
+        "width": 924,
+        "height": 128
+      },
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "tags": [],
+      "isContainer": false,
+      "exportable": true
+    },
+    {
+      "id": "图层 10 拷贝",
+      "name": "图层 10 拷贝",
+      "exportName": "图层 10 拷贝",
+      "sourceName": "图层 10 拷贝",
+      "sourceLayerPath": "通关失败/组 1/图层 10 拷贝",
+      "sourceHasChildren": false,
+      "type": "image",
+      "parentId": null,
+      "order": 11,
+      "hierarchyKind": "source",
+      "sourceIndex": 12,
+      "sourceKey": "通关失败/组 1/图层 10 拷贝#12",
+      "layerId": 159,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 83,
+        "y": 1534,
+        "width": 924,
+        "height": 128
+      },
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "tags": [],
+      "isContainer": false,
+      "exportable": true
+    },
+    {
+      "id": "再玩一局",
+      "name": "再玩一局",
+      "exportName": "再玩一局",
+      "sourceName": "再玩一局",
+      "sourceLayerPath": "通关失败/组 1/再玩一局",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 12,
+      "hierarchyKind": "source",
+      "sourceIndex": 13,
+      "sourceKey": "通关失败/组 1/再玩一局#13",
+      "layerId": 160,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 447,
+        "y": 1726,
+        "width": 196,
+        "height": 58
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "再玩一局",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 48,
+        "color": {
+          "r": 12.16605,
+          "g": 63.495,
+          "b": 107.00054999999999
+        },
+        "alignment": "center",
+        "box": {
+          "width": 196,
+          "height": 58
+        }
+      }
+    },
+    {
+      "id": "看广告复活",
+      "name": "看广告复活",
+      "exportName": "看广告复活",
+      "sourceName": "看广告复活",
+      "sourceLayerPath": "通关失败/组 1/看广告复活",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 13,
+      "hierarchyKind": "source",
+      "sourceIndex": 14,
+      "sourceKey": "通关失败/组 1/看广告复活#14",
+      "layerId": 161,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 422,
+        "y": 1575,
+        "width": 247,
+        "height": 58
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "看广告复活",
+        "fontFamily": "AlimamaFangYuanTiVF-Bold",
+        "fontSize": 48,
+        "color": {
+          "r": 12.16605,
+          "g": 63.495,
+          "b": 107.00054999999999
+        },
+        "alignment": "center",
+        "box": {
+          "width": 247,
+          "height": 58
+        }
+      }
+    },
+    {
+      "id": "图层 2",
+      "name": "图层 2",
+      "exportName": "图层 2",
+      "sourceName": "图层 2",
+      "sourceLayerPath": "通关失败/组 1/图层 2",
+      "sourceHasChildren": false,
+      "type": "image",
+      "parentId": null,
+      "order": 14,
+      "hierarchyKind": "source",
+      "sourceIndex": 15,
+      "sourceKey": "通关失败/组 1/图层 2#15",
+      "layerId": 162,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 345,
+        "y": 1577,
+        "width": 60,
+        "height": 45
+      },
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "tags": [],
+      "isContainer": false,
+      "exportable": true
+    },
+    {
+      "id": "多边形 1",
+      "name": "多边形 1",
+      "exportName": "多边形 1",
+      "sourceName": "多边形 1",
+      "sourceLayerPath": "通关失败/组 1/多边形 1",
+      "sourceHasChildren": false,
+      "type": "image",
+      "parentId": null,
+      "order": 15,
+      "hierarchyKind": "source",
+      "sourceIndex": 16,
+      "sourceKey": "通关失败/组 1/多边形 1#16",
+      "layerId": 177,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 178,
+        "y": 1432,
+        "width": 731,
+        "height": 101
+      },
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "tags": [],
+      "isContainer": false,
+      "exportable": true
+    },
+    {
+      "id": "投放       次,补满虚线内空格",
+      "name": "投放       次,补满虚线内空格",
+      "exportName": "投放       次,补满虚线内空格",
+      "sourceName": "投放       次,补满虚线内空格",
+      "sourceLayerPath": "通关失败/组 1/投放       次,补满虚线内空格",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 16,
+      "hierarchyKind": "source",
+      "sourceIndex": 17,
+      "sourceKey": "通关失败/组 1/投放       次,补满虚线内空格#17",
+      "layerId": 171,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 223,
+        "y": 1447,
+        "width": 644,
+        "height": 48
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "投放       次,补满虚线内空格",
+        "fontFamily": "AlimamaFangYuanTiVF-Medium",
+        "fontSize": 48,
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        },
+        "alignment": "center",
+        "box": {
+          "width": 644,
+          "height": 48
+        }
+      }
+    },
+    {
+      "id": "+10",
+      "name": "+10",
+      "exportName": "+10",
+      "sourceName": "+10",
+      "sourceLayerPath": "通关失败/组 1/+10",
+      "sourceHasChildren": false,
+      "type": "text",
+      "parentId": null,
+      "order": 17,
+      "hierarchyKind": "source",
+      "sourceIndex": 18,
+      "sourceKey": "通关失败/组 1/+10#18",
+      "layerId": 172,
+      "blendMode": "normal",
+      "hasLayerEffects": false,
+      "renderSource": "raw",
+      "anchor": "mm",
+      "opacity": 1,
+      "bounds": {
+        "x": 346,
+        "y": 1451,
+        "width": 75,
+        "height": 48
+      },
+      "exportPath": "",
+      "tags": [],
+      "isContainer": false,
+      "exportable": false,
+      "text": {
+        "value": "+10",
+        "fontFamily": "AlimamaFangYuanTiVF-Medium",
+        "fontSize": 48,
+        "color": {
+          "r": 255,
+          "g": 255,
+          "b": 255
+        },
+        "alignment": "center",
+        "box": {
+          "width": 75,
+          "height": 48
+        }
+      }
+    }
+  ],
+  "ignoredSourceLayers": []
+}

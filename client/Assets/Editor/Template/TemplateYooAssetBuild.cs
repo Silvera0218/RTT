@@ -43,9 +43,10 @@ namespace MiniGameKit.Template.Editor
                 });
                 Add(package, "Config", "Config/Json", nameof(TemplateConfigJsonFilterRule), "config");
                 Add(package, "Scenes", "Scenes", "CollectScene", "scene");
-                Add(package, "UI", "UIPrefab", "CollectPrefab", "ui");
+                Add(package, "UI", "UIPrefab", nameof(RotationPrefabFilter), "ui");
                 foreach (string folder in new[] { "UI", "Fonts", "Spine", "Effects", "Eff", "Input" })
-                    if (AssetDatabase.IsValidFolder(Root + folder)) Add(package, folder + "Assets", folder, "CollectAll", folder.ToLowerInvariant());
+                    if (AssetDatabase.IsValidFolder(Root + folder)) Add(package, folder + "Assets", folder,
+                        folder == "UI" ? nameof(RotationUiAssetFilter) : "CollectAll", folder.ToLowerInvariant());
                 ValidateAddresses();
                 EditorUtility.SetDirty(setting);
                 AssetDatabase.SaveAssetIfDirty(setting);
@@ -71,9 +72,15 @@ namespace MiniGameKit.Template.Editor
 
         public static int ValidateAddresses()
         {
+            global::Rotation.LevelEditor.RotationLevelEditorStorage.ValidateSaved();
+            RotationBattleSetup.Validate();
+            RotationSettlementSetup.Validate();
             var result = Y.AssetBundleCollectorSettingData.Setting.BeginCollect(Settings.PackageName, false, true);
+            RotationBuildPolicy.ValidateDependencies(result.CollectAssets.Select(asset => asset.AssetInfo.AssetPath));
             return YooAssetAddressValidator.Validate(Settings.PackageName, result.CollectAssets.Select(asset => asset.Address),
-                new[] { "Scenes/SampleScene", "UIPrefab/LoadingView", "Config/ItemCfgs", "Config/ConstCfgs" });
+                new[] { "Scenes/SampleScene", "UIPrefab/LoadingView", "UIPrefab/MainView", "UIPrefab/PopupView", "UIPrefab/BattleView", "UIPrefab/SettleView",
+                    "UI/Sprites/Loading", "UI/Sprites/MainUI", "UI/Sprites/Popup", "UI/Sprites/Block", "UI/Sprites/BattleUI", "UI/Sprites/SettleUI", "Config/ItemCfgs", "Config/ConstCfgs", "Config/RotationLevelCfgs" }
+                    .Concat(RotationBuildPolicy.ExcludesLogin ? Array.Empty<string>() : new[] { "UIPrefab/LoginView" }));
         }
 
         public static Y.BuildResult Build(BuildTarget target, string version, bool copyBuiltIn)
@@ -82,10 +89,14 @@ namespace MiniGameKit.Template.Editor
                 if (SceneManager.GetSceneAt(i).isDirty) throw new InvalidOperationException("Save or discard dirty scenes before building.");
             if (string.IsNullOrWhiteSpace(version) || version.Any(c => !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || char.IsDigit(c) || c == '-' || c == '_' || c == '.'))
                 || version == "." || version == "..") throw new ArgumentException("Invalid package version.", nameof(version));
+            using (RotationBuildPolicy.BeginBuild(target))
+            {
+            RotationResourceAudit.ValidateForBuild();
+            RotationAtlasSetup.Validate();
             ConfigureCollectors();
             var parameters = new Y.ScriptableBuildParameters
             {
-                BuildOutputRoot = Path.GetFullPath("Builds/YooAssetCandidates"),
+                BuildOutputRoot = RotationBuildPolicy.OutputRoot,
                 BuildinFileRoot = Y.AssetBundleBuilderHelper.GetStreamingAssetsRoot(),
                 BuildPipeline = Y.EBuildPipeline.ScriptableBuildPipeline.ToString(),
                 BuildBundleType = (int)global::YooAsset.EBuildBundleType.AssetBundle,
@@ -96,7 +107,14 @@ namespace MiniGameKit.Template.Editor
                 BuildinFileCopyParams = string.Empty, CompressOption = Y.ECompressOption.LZ4,
                 UseAssetDependencyDB = true, BuiltinShadersBundleName = "minigamekit_unityshaders.bundle"
             };
-            return YooAssetBuildService.Execute(parameters, new Y.ScriptableBuildPipeline(), true);
+            Y.BuildResult result = YooAssetBuildService.Execute(parameters, new Y.ScriptableBuildPipeline(), true);
+            if (result.Success)
+            {
+                RotationBuildPolicy.ValidateManifest(result.OutputPackageDirectory);
+                if (copyBuiltIn) RotationBuildPolicy.StampBuiltIn(Settings.PackageName);
+            }
+            return result;
+            }
         }
 
         public static YooAssetBuildCandidate BuildCandidate(YooAssetRemoteBuildRequest request)

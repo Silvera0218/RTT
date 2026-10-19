@@ -24,9 +24,9 @@ namespace MiniGameKit.Ads
 
     public static class RewardedAdServiceFactory
     {
-        public static IRewardedAdService Create(RewardedAdSettings settings)
+        public static IRewardedAdService Create(RewardedAdSettings settings, bool allowImmediateTestCompletion = true)
         {
-            return new RewardedAdService(settings);
+            return new RewardedAdService(settings, allowImmediateTestCompletion);
         }
     }
 
@@ -34,13 +34,15 @@ namespace MiniGameKit.Ads
     {
         private const int RewardedAdTimeoutMs = 120000;
         private readonly RewardedAdSettings settings;
+        private readonly bool allowImmediateTestCompletion;
         private readonly Dictionary<int, WechatRewardedAdResponse> responses = new Dictionary<int, WechatRewardedAdResponse>();
         private bool requestInFlight;
         private int activeRequestId;
 
-        public RewardedAdService(RewardedAdSettings settings)
+        public RewardedAdService(RewardedAdSettings settings, bool allowImmediateTestCompletion)
         {
             this.settings = settings;
+            this.allowImmediateTestCompletion = allowImmediateTestCompletion;
         }
 
         public bool IsRewardedAdAvailable(RewardedAdPlacement placement)
@@ -121,7 +123,7 @@ namespace MiniGameKit.Ads
             if (requestId <= 0)
             {
                 Debug.LogWarning("[RewardedAd] WeChat rewarded ad show request failed for placement " + placement + ".");
-                return RewardedAdResult.Unavailable;
+                return RewardedAdResult.Failed;
             }
 
             activeRequestId = requestId;
@@ -154,6 +156,7 @@ namespace MiniGameKit.Ads
             }
             finally
             {
+                MiniGameKitRewardedAdCancel(requestId);
                 responses.Remove(requestId);
                 activeRequestId = 0;
             }
@@ -170,7 +173,7 @@ namespace MiniGameKit.Ads
 
         private bool UseTestModeOutsideWechat()
         {
-            return settings == null || settings.UseTestModeOutsideWechat;
+            return allowImmediateTestCompletion && (settings == null || settings.UseTestModeOutsideWechat);
         }
 
         private static RewardedAdResult ParseResult(string status)
@@ -243,6 +246,9 @@ namespace MiniGameKit.Ads
 
         [DllImport("__Internal")]
         private static extern int MiniGameKitRewardedAdShow(string placement, string adUnitId);
+
+        [DllImport("__Internal")]
+        private static extern void MiniGameKitRewardedAdCancel(int requestId);
 
         [DllImport("__Internal")]
         private static extern string MiniGameKitRewardedAdPollResult();

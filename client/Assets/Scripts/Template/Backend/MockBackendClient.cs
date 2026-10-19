@@ -25,6 +25,7 @@ namespace MiniGameKit.Backend
         private string gameDataJson = "{}";
         private int dataVersion;
         private string playerName = string.Empty;
+        private string accountScope;
 
         public MockBackendClient()
         {
@@ -42,11 +43,23 @@ namespace MiniGameKit.Backend
         // -----------------------------------------------------------------
 
         public Task<BackendSession> LoginAsync(BackendPlatform platform, CancellationToken ct = default)
-        {
-            _ = platform;
-            _ = ct;
+            => LoginAsync(new BackendLoginRequest(platform), ct);
 
-            string openId = string.IsNullOrEmpty(Settings.debugOpenId) ? "u_editor_dev" : Settings.debugOpenId;
+        public Task<BackendSession> LoginAsync(BackendLoginRequest request, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (!string.Equals(accountScope, request.Account, StringComparison.Ordinal))
+            {
+                accountScope = request.Account;
+                scores.Clear();
+                gameDataJson = "{}";
+                dataVersion = 0;
+                playerName = string.Empty;
+                Load();
+            }
+
+            string openId = request.Account ?? (string.IsNullOrEmpty(Settings.debugOpenId) ? "u_editor_dev" : Settings.debugOpenId);
             session = new BackendSession
             {
                 AccountId = "g" + Settings.gameId + ":debug:" + openId,
@@ -249,9 +262,9 @@ namespace MiniGameKit.Backend
         //  PlayerPrefs 持久化（编辑器下跨次运行保留）
         // -----------------------------------------------------------------
 
-        private static string Key(string suffix)
+        private string Key(string suffix)
         {
-            return MockPrefix + Settings.gameId + "." + suffix;
+            return MockPrefix + Settings.gameId + "." + (accountScope == null ? string.Empty : Uri.EscapeDataString(accountScope) + ".") + suffix;
         }
 
         private void Load()

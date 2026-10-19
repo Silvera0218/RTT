@@ -240,9 +240,18 @@ mergeInto(LibraryManager.library, {
     if (!entry || !entry.ad) {
       return 0;
     }
+    // A cancelled native video may still be visible. Do not let a new request
+    // subscribe to its close callback and grant a reward to a different run.
+    if (entry.activeRequestId) {
+      return 0;
+    }
+    entry.activeRequestId = requestId;
+    state.pendingRequests = state.pendingRequests || {};
 
     var ad = entry.ad;
     var completed = false;
+    var cancelled = false;
+    state.pendingRequests[requestId] = function () { cancelled = true; };
     var closeHandler = null;
     var errorHandler = null;
 
@@ -251,13 +260,15 @@ mergeInto(LibraryManager.library, {
         return;
       }
       completed = true;
+      entry.activeRequestId = 0;
+      delete state.pendingRequests[requestId];
       if (ad.offClose && closeHandler) {
         ad.offClose(closeHandler);
       }
       if (ad.offError && errorHandler) {
         ad.offError(errorHandler);
       }
-      state.results.push(JSON.stringify({
+      if (!cancelled) state.results.push(JSON.stringify({
         requestId: requestId,
         status: status,
         err: err || ''
@@ -299,6 +310,13 @@ mergeInto(LibraryManager.library, {
     }
 
     return requestId;
+  },
+
+  MiniGameKitRewardedAdCancel__deps: ['$MiniGameKitRewardedAdState'],
+  MiniGameKitRewardedAdCancel: function (requestId) {
+    var state = MiniGameKitRewardedAdState();
+    var cancel = state.pendingRequests && state.pendingRequests[requestId];
+    if (cancel) cancel();
   },
 
   MiniGameKitRewardedAdPollResult__deps: ['$MiniGameKitRewardedAdState'],

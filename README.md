@@ -6,7 +6,10 @@
 
 1. 用指定 Unity 版本打开 `client/`，等待正常导入及脚本编译。
 2. 打开 `Assets/Scenes/Bootstrap.unity`，它是 Build Settings 中的启动场景。
-3. 验证 Loading → Sample，以及 TAP、SAVE、RANK、广告、暂停和重新进入后的存档。
+3. 当前 Rotation 入口：编辑器及普通平台显示 Loading → 输入测试账号 → Main；微信、抖音通过平台自动登录进入 Main。游戏 ID 为 `1003`，编辑器实际连接测试后端。
+4. 登录及构建配置见 [Rotation 登录接入说明](docs/RotationLoginFlow.md)。平台构建前通过 `MiniGameKit/Rotation/Build Profile` 选择 Manual、WeChat 或 Douyin；首次导入后检查四页绑定与三份图集。
+
+模板 Sample 源码和迁移工具保留作参考，当前启动入口已不再创建示例计分 UI；不要对现有 Rotation 入口执行模板迁移覆盖。
 
 入口预制体和配置已经提供，现有模板无需先执行迁移菜单。旧 `Assets/Scenes/Sample.unity` 是历史资产，已退出启动列表。LoadingView 使用模板中文字体；Sample 是代码创建的基础 UI 示例，正式页面需自行接入字体、安全区及生命周期。
 

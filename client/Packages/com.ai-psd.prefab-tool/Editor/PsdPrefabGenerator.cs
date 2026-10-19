@@ -12,7 +12,7 @@ namespace AiPsd.PrefabTool.Editor
     internal static class PsdPrefabGenerator
     {
         internal const string DefaultFontAssetPath =
-            "Assets/YooAssets/DefaultPackage/Fonts/AlimamaUIFont SDF.asset";
+            "Assets/YooAssets/Fonts/MiniGameKitUIFont SDF.asset";
 
         private static readonly HashSet<string> TypeEchoTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {

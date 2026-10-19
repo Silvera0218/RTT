@@ -1,0 +1,42 @@
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using MiniGameKit.Application;
+using MiniGameKit.Backend;
+using MiniGameKit.Core;
+using MiniGameKit.Data;
+using MiniGameKit.UI;
+
+namespace Rotation
+{
+    public sealed class RotationApplicationModule : IApplicationModule, IStartupStep
+    {
+        private DataManager data;
+        private Battle.RotationBattleFlow battles;
+        private readonly UnityEngine.EventSystems.EventSystem eventSystem;
+        public RotationApplicationModule(UnityEngine.EventSystems.EventSystem eventSystem) { this.eventSystem = eventSystem; }
+        public string Id => "rotation.configure";
+        public string DisplayName => "正在加载配置";
+        public float ProgressWeight => 1f;
+        public void RegisterServices(IServiceRegistry registry)
+        {
+            var backend = new HttpBackendClient();
+            registry.Register<IBackendClient>(backend);
+            data = new DataManager(registry.Resolve<IAssetService>());
+            data.RegisterDefaults();
+            data.Register(new Levels.RotationLevelConfigContainer(new ResourcesConfigAssetProvider(registry.Resolve<IAssetService>())));
+            registry.Register(data);
+            battles = new Battle.RotationBattleFlow(registry.Resolve<IUIViewLoader>(), registry.Resolve<IUISpriteAtlasService>(),
+                registry.Resolve<ILoadingOverlayService>(), data, eventSystem);
+            registry.Register(battles);
+            registry.Register(new LoginFlowController(registry.Resolve<IUIViewLoader>(),
+                registry.Resolve<ILoadingOverlayService>(), registry.Resolve<IUISpriteAtlasService>(), backend, battles));
+        }
+        public IEnumerable<IStartupStep> CreateStartupSteps() { yield return this; }
+        public Task ExecuteAsync(IServiceScope scope, CancellationToken token) => data.InitializeAsync(token);
+        public Task RollbackAsync(IServiceScope scope, CancellationToken token) { data.UnloadAll(); return Task.CompletedTask; }
+        public void OnApplicationPause(bool paused) { if (paused) battles?.Suspend(); }
+        public void OnApplicationQuit() => battles?.Save();
+        public void Shutdown() => battles?.Dispose();
+    }
+}

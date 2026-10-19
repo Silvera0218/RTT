@@ -15,6 +15,7 @@ namespace MiniGameKit.UI
         private PendingLoadOperation pendingLoad;
         private int visibilityVersion;
         private bool isDisposed;
+        private bool loadFailureReported;
 
         /// <summary>Creates the service with the loader that owns the overlay view lifetime.</summary>
         public LoadingOverlayService(IUIViewLoader viewLoader, UIViewKey loadingViewKey)
@@ -64,6 +65,15 @@ namespace MiniGameKit.UI
 
                 viewHandle = loadedHandle;
                 loadedHandle = null;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception error)
+            {
+                if (!loadFailureReported)
+                {
+                    loadFailureReported = true;
+                    UnityEngine.Debug.LogError("[UI.Resource] Loading overlay " + loadingViewKey + " unavailable: " + error.Message + "; startup continues.");
+                }
             }
             finally
             {

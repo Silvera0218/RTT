@@ -1,0 +1,184 @@
+using System;
+using System.Linq;
+using System.IO;
+using Rotation;
+using Rotation.Battle;
+using TMPro;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace MiniGameKit.Template.Editor
+{
+    /// <summary>Asset-side PSD binding. Runtime pages require these references and never repair themselves.</summary>
+    public static class RotationBattleSetup
+    {
+        public const string BattlePath = "Assets/YooAssets/DefaultPackage/UIPrefab/BattleView.prefab";
+        public const string MainPath = "Assets/YooAssets/DefaultPackage/UIPrefab/MainView.prefab";
+        public const string PresentationPath = "Assets/YooAssets/DefaultPackage/Input/RotationBattlePresentation.asset";
+        public const string ScoreStylePath = "Assets/YooAssets/DefaultPackage/Input/RotationScoreStyle.asset";
+        private static readonly string[] ButtonPaths = { "LeftBtn", "RightBtn", "DownBtn", "RotateBtn", "FastDropBtn" };
+        [Serializable] private sealed class ConstRows { public global::ConstCfg[] rows; }
+
+        [MenuItem("MiniGameKit/Rotation/Battle/Rebind Prefabs")]
+        public static void Rebind()
+        {
+            Edit(BattlePath, root =>
+            {
+                var view = root.GetComponent<BattleView>() ?? root.AddComponent<BattleView>();
+                var panel = Node(root, "Panel");
+                var board = panel.Find("BoardRoot") as RectTransform;
+                if (board == null)
+                {
+                    board = new GameObject("BoardRoot", typeof(RectTransform)).GetComponent<RectTransform>();
+                    board.gameObject.layer = 5; board.SetParent(panel, false); board.SetAsFirstSibling();
+                    board.anchorMin = new Vector2(.18f, .15f); board.anchorMax = new Vector2(.82f, .78f);
+                    board.offsetMin = board.offsetMax = Vector2.zero;
+                }
+                var template = root.transform.Find("CellTemplate")?.GetComponent<Image>();
+                if (template == null)
+                {
+                    template = new GameObject("CellTemplate", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
+                    template.gameObject.layer = 5; template.transform.SetParent(root.transform, false);
+                }
+                template.raycastTarget = false; template.gameObject.SetActive(false);
+                var fields = new SerializedObject(view);
+                Set(fields, "presentation", AssetDatabase.LoadAssetAtPath<RotationBattlePresentation>(PresentationPath));
+                Set(fields, "boardRoot", board); Set(fields, "cellTemplate", template);
+                Set(fields, "currentPreview", Node(root, "Panel/LeftArea/CurBlock"));
+                Set(fields, "nextPreview", Node(root, "Panel/LeftArea/NextBlock"));
+                Set(fields, "totalScore", Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
+                Set(fields, "levelScore", Get<TMP_Text>(root, "Panel/TopArea/Score/Cur"));
+                Set(fields, "goalScore", Get<TMP_Text>(root, "Panel/TopArea/Score/Aim"));
+                Set(fields, "coinCount", Get<TMP_Text>(root, "Panel/TopArea/CointCount"));
+                Set(fields, "dropCount", Get<TMP_Text>(root, "Panel/LeftArea/BlockCountBg/BlockCount"));
+                var slider = Get<Slider>(root, "Panel/TopArea/Slider"); slider.interactable = false; Set(fields, "progress", slider);
+                var hearts = Node(root, "Panel/TopArea/HeartGroup").GetComponentsInChildren<Image>(true);
+                SetArray(fields, "hearts", hearts);
+                Set(fields, "pauseButton", Button(root, "Panel/TopArea/PauseBtn"));
+                var commands = new RotationBattleCommandButton[ButtonPaths.Length];
+                for (int i = 0; i < commands.Length; i++)
+                {
+                    var button = Button(root, "Panel/DownArea/" + ButtonPaths[i]);
+                    commands[i] = button.GetComponent<RotationBattleCommandButton>() ?? button.gameObject.AddComponent<RotationBattleCommandButton>();
+                    var serialized = new SerializedObject(commands[i]); serialized.FindProperty("command").enumValueIndex = i; serialized.ApplyModifiedPropertiesWithoutUndo();
+                }
+                SetArray(fields, "commandButtons", commands);
+                Set(fields, "itemGroup", Node(root, "Panel/RightArea/ItemGroup").gameObject);
+                Set(fields, "bagButton", Node(root, "Panel/RightArea/BagBtn").gameObject);
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                ApplyScoreStyle(Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
+                Get<Image>(root, "Bg").raycastTarget = false;
+                Node(root, "Panel/RightArea/ItemGroup").gameObject.SetActive(false);
+                Node(root, "Panel/RightArea/BagBtn").gameObject.SetActive(false);
+                view.ValidateBindings();
+            });
+            Edit(MainPath, root =>
+            {
+                var view = Get<MainView>(root, ""); var fields = new SerializedObject(view);
+                Set(fields, "continueButton", Button(root, "Panel/Btn"));
+                Set(fields, "restartButton", Button(root, "Panel/RestartBtn"));
+                Set(fields, "restartText", Get<TMP_Text>(root, "Panel/RestartBtn/Text"));
+                Set(fields, "bestScoreText", Get<TMP_Text>(root, "Panel/BrownText"));
+                Set(fields, "levelText", Get<TMP_Text>(root, "Panel/LevelText"));
+                Set(fields, "scoreText", Get<TMP_Text>(root, "Panel/ScoreText"));
+                var level = Get<HorizontalLayoutGroup>(root, "Panel/Level");
+                level.childForceExpandWidth = level.childForceExpandHeight = false;
+                SetArray(fields, "levelDigits", new[] { MainDigit(root, "Tens"), MainDigit(root, "Ones") });
+                fields.ApplyModifiedPropertiesWithoutUndo(); view.ValidateBindings();
+            });
+            AssetDatabase.SaveAssets(); Validate();
+        }
+
+        [MenuItem("MiniGameKit/Rotation/Battle/Validate Bindings")]
+        public static void Validate()
+        {
+            var constants = JsonUtility.FromJson<ConstRows>("{\"rows\":" + File.ReadAllText("Assets/YooAssets/DefaultPackage/Config/Json/ConstCfgs.json") + "}")
+                .rows.ToDictionary(c => c.name, StringComparer.Ordinal);
+            new RotationBattleRules(key => constants.TryGetValue(key, out var row) ? row.value : throw new FormatException("Missing battle constant: " + key));
+            var battle = AssetDatabase.LoadAssetAtPath<GameObject>(BattlePath);
+            if (battle == null || battle.GetComponent<BattleView>() == null) throw new InvalidOperationException("BattleView is not bound.");
+            battle.GetComponent<BattleView>().ValidateBindings();
+            foreach (string path in ButtonPaths.Select(p => "Panel/DownArea/" + p).Concat(new[] { "Panel/TopArea/PauseBtn" }))
+            {
+                var button = Get<Button>(battle, path);
+                if (button.targetGraphic == null || !button.targetGraphic.raycastTarget) throw new InvalidOperationException("Button target graphic missing: " + path);
+            }
+            var main = AssetDatabase.LoadAssetAtPath<GameObject>(MainPath);
+            Get<MainView>(main, "").ValidateBindings();
+            var scoreStyle = AssetDatabase.LoadAssetAtPath<RotationScoreStyle>(ScoreStylePath);
+            if (scoreStyle == null) throw new InvalidOperationException("Rotation score style is missing.");
+            scoreStyle.Validate();
+            ValidateScoreStyle(Get<TMP_Text>(battle, "Panel/TopArea/TotalScore"), scoreStyle);
+            foreach (string path in new[] { "Panel/Btn", "Panel/RestartBtn" })
+            {
+                var button = Get<Button>(main, path);
+                if (button.targetGraphic != Get<Image>(main, path) || !button.targetGraphic.raycastTarget)
+                    throw new InvalidOperationException("Main button target graphic missing: " + path);
+            }
+            foreach (string name in new[] { "Tens", "Ones" })
+                if (Get<Image>(main, "Panel/Level/" + name).raycastTarget)
+                    throw new InvalidOperationException("Main level digit intercepts input.");
+            if (Get<Image>(battle, "Bg").raycastTarget) throw new InvalidOperationException("Battle background intercepts gestures.");
+            if (Node(battle, "Panel/RightArea/ItemGroup").gameObject.activeSelf || Node(battle, "Panel/RightArea/BagBtn").gameObject.activeSelf)
+                throw new InvalidOperationException("Unimplemented battle placeholders must be hidden.");
+            foreach (string preview in new[] { "CurBlock", "NextBlock" })
+                if (((RectTransform)Node(battle, "Panel/LeftArea/" + preview)).sizeDelta != new Vector2(100, 100))
+                    throw new InvalidOperationException("Block preview must remain 100 x 100.");
+        }
+        private static void ApplyScoreStyle(TMP_Text text)
+        {
+            var style = AssetDatabase.LoadAssetAtPath<RotationScoreStyle>(ScoreStylePath);
+            if (style == null) throw new InvalidOperationException("Rotation score style is missing.");
+            style.Validate(); style.Apply(text);
+            string digits = System.Text.RegularExpressions.Regex.Replace(text.text ?? string.Empty, "<[^>]*>", string.Empty);
+            if (int.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int value))
+                text.text = style.Format(value);
+        }
+        private static void ValidateScoreStyle(TMP_Text text, RotationScoreStyle style)
+        {
+            if (!text.richText || text.overrideColorTags || text.enableVertexGradient || text.color != Color.white || text.fontSharedMaterial != style.Material)
+                throw new InvalidOperationException("Score text style is invalid: " + text.name);
+        }
+        private static Image MainDigit(GameObject root, string name)
+        {
+            var parent = Node(root, "Panel/Level");
+            var digit = parent.Find(name)?.GetComponent<Image>();
+            if (digit == null)
+            {
+                digit = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
+                digit.gameObject.layer = 5; digit.transform.SetParent(parent, false);
+                digit.rectTransform.sizeDelta = new Vector2(318, 524);
+            }
+            digit.preserveAspect = true; digit.raycastTarget = false;
+            digit.gameObject.SetActive(name == "Ones"); return digit;
+        }
+        private static void Edit(string path, Action<GameObject> edit)
+        {
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try { edit(root); PrefabUtility.SaveAsPrefabAsset(root, path); }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+        private static Transform Node(GameObject root, string path) => (string.IsNullOrEmpty(path) ? root.transform : root.transform.Find(path))
+            ?? throw new InvalidOperationException("Prefab node missing: " + path);
+        private static T Get<T>(GameObject root, string path) where T : Component => Node(root, path).GetComponent<T>()
+            ?? throw new InvalidOperationException("Prefab component missing: " + path + " / " + typeof(T).Name);
+        private static Button Button(GameObject root, string path)
+        {
+            var node = Node(root, path);
+            var button = node.GetComponent<Button>() ?? node.gameObject.AddComponent<Button>();
+            button.targetGraphic = Get<Image>(root, path); button.targetGraphic.raycastTarget = true;
+            button.navigation = new Navigation { mode = Navigation.Mode.None }; return button;
+        }
+        private static void Set(SerializedObject fields, string name, UnityEngine.Object value)
+        {
+            if (value == null) throw new InvalidOperationException("Battle binding asset missing: " + name);
+            fields.FindProperty(name).objectReferenceValue = value;
+        }
+        private static void SetArray<T>(SerializedObject fields, string name, T[] values) where T : UnityEngine.Object
+        {
+            var array = fields.FindProperty(name); array.arraySize = values.Length;
+            for (int i = 0; i < values.Length; i++) array.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+        }
+    }
+}

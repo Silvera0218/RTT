@@ -195,7 +195,7 @@ namespace MiniGameKit.Editor.Bootstrap
                     ui.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
                     CanvasScaler scaler = ui.GetComponent<CanvasScaler>();
                     scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                    scaler.referenceResolution = new Vector2(1080, 1920);
+                    scaler.referenceResolution = new Vector2(1080, 2480);
                     scaler.matchWidthOrHeight = 0.5f;
                     foreach (string name in new[] { "Bottom", "Main", "Hud", "Popup", "Toast", "Top" })
                     {

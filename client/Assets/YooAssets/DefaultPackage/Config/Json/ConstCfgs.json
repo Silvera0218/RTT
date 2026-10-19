@@ -1,16 +1,162 @@
 [
-  {
-    "name": "first_day_reward",
-    "value": "10038,10039,10040",
-    "type": "int[]",
-    "sign": "client",
-    "desc": "示例常量：第一天登录奖励库"
-  },
-  {
-    "name": "second_day_reward",
-    "value": "10038,10039,10040",
-    "type": "int[]",
-    "sign": "client",
-    "desc": "示例常量：第二天登录奖励库"
-  }
+    {
+		"name" : "first_day_reward",
+		"value" : "10038,10039,10040",
+		"type" : "int[]",
+		"sign" : "client",
+		"desc" : "示例常量：第一天登录奖励库",
+		"_index" : 0
+    },
+    {
+		"name" : "second_day_reward",
+		"value" : "10038,10039,10040",
+		"type" : "int[]",
+		"sign" : "client",
+		"desc" : "示例常量：第二天登录奖励库",
+		"_index" : 1
+    },
+    {
+		"name" : "rotation.battle.minX",
+		"value" : "-12",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "逻辑场地最小X",
+		"_index" : 2
+    },
+    {
+		"name" : "rotation.battle.maxX",
+		"value" : "12",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "逻辑场地最大X",
+		"_index" : 3
+    },
+    {
+		"name" : "rotation.battle.minY",
+		"value" : "-12",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "逻辑场地最小Y",
+		"_index" : 4
+    },
+    {
+		"name" : "rotation.battle.maxY",
+		"value" : "16",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "逻辑场地最大Y",
+		"_index" : 5
+    },
+    {
+		"name" : "rotation.battle.lives",
+		"value" : "3",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "初始生命",
+		"_index" : 6
+    },
+    {
+		"name" : "rotation.battle.pointsPerCell",
+		"value" : "1",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "普通格基础分",
+		"_index" : 7
+    },
+    {
+		"name" : "rotation.battle.lineMinimum",
+		"value" : "4",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "同色直线最短长度",
+		"_index" : 8
+    },
+    {
+		"name" : "rotation.battle.connectedMinimum",
+		"value" : "5",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "同色连通组最少格数",
+		"_index" : 9
+    },
+    {
+		"name" : "rotation.battle.firstBonus",
+		"value" : "4",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "四格同色奖励",
+		"_index" : 10
+    },
+    {
+		"name" : "rotation.battle.secondBonus",
+		"value" : "8",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "五格同色奖励",
+		"_index" : 11
+    },
+    {
+		"name" : "rotation.battle.bonusEnd",
+		"value" : "10",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "奖励递推终点",
+		"_index" : 12
+    },
+    {
+		"name" : "rotation.battle.fallSeconds",
+		"value" : "0.85",
+		"type" : "float",
+		"sign" : "client",
+		"desc" : "自然下落间隔（秒）",
+		"_index" : 13
+    },
+    {
+		"name" : "rotation.battle.torqueThreshold",
+		"value" : "1",
+		"type" : "float",
+		"sign" : "client",
+		"desc" : "结构旋转平均X阈值",
+		"_index" : 14
+    },
+    {
+		"name" : "rotation.battle.comboStep",
+		"value" : "0.05",
+		"type" : "float",
+		"sign" : "client",
+		"desc" : "连击及连消每次加成",
+		"_index" : 15
+    },
+    {
+		"name" : "rotation.battle.clearCoins",
+		"value" : "5",
+		"type" : "float",
+		"sign" : "client",
+		"desc" : "通关金币基础值",
+		"_index" : 16
+    },
+    {
+		"name" : "rotation.battle.coinLogMultiplier",
+		"value" : "3",
+		"type" : "float",
+		"sign" : "client",
+		"desc" : "关号自然对数金币系数",
+		"_index" : 17
+    },
+    {
+		"name" : "rotation.battle.overflowDivisor",
+		"value" : "10",
+		"type" : "float",
+		"sign" : "client",
+		"desc" : "超额分转换金币除数",
+		"_index" : 18
+    },
+    {
+		"name" : "rotation.battle.revive.extraDrops",
+		"value" : "10",
+		"type" : "int",
+		"sign" : "client",
+		"desc" : "广告复活增加投放次数",
+		"_index" : 19
+    }
 ]

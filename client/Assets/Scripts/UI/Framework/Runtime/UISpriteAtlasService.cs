@@ -19,6 +19,9 @@ namespace MiniGameKit.UI
         private readonly Dictionary<string, Task<IAssetHandle<SpriteAtlas>>> pendingAtlasLoads =
             new Dictionary<string, Task<IAssetHandle<SpriteAtlas>>>(StringComparer.Ordinal);
         private bool isDisposed;
+        private readonly HashSet<string> reportedAtlasFailures = new HashSet<string>(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<PreloadedAtlasHandle>> preloadedAtlases =
+            new Dictionary<string, List<PreloadedAtlasHandle>>(StringComparer.Ordinal);
 
         public UISpriteAtlasService(IAssetService assetService)
         {
@@ -26,13 +29,27 @@ namespace MiniGameKit.UI
             SpriteAtlasManager.atlasRequested += OnAtlasRequested;
         }
 
-        public Task<IAssetHandle<SpriteAtlas>> LoadAsync(
+        public async Task<IAssetHandle<SpriteAtlas>> LoadAsync(
             string atlasName,
             CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             string address = GetAddress(atlasName);
-            return assetService.LoadAsync<SpriteAtlas>(address, cancellationToken);
+            var loaded = await assetService.LoadAsync<SpriteAtlas>(address, cancellationToken);
+            if (isDisposed || cancellationToken.IsCancellationRequested)
+            {
+                loaded?.Dispose(); cancellationToken.ThrowIfCancellationRequested(); ThrowIfDisposed();
+            }
+            if (loaded == null || loaded.Asset == null)
+            {
+                loaded?.Dispose(); throw new InvalidOperationException("UI atlas is missing: " + address);
+            }
+            var handle = new PreloadedAtlasHandle(this, atlasName, loaded);
+            if (!preloadedAtlases.TryGetValue(atlasName, out var handles))
+                preloadedAtlases.Add(atlasName, handles = new List<PreloadedAtlasHandle>());
+            handles.Add(handle);
+            reportedAtlasFailures.Remove(atlasName);
+            return handle;
         }
 
         public void Dispose()
@@ -49,6 +66,9 @@ namespace MiniGameKit.UI
                 handle.Dispose();
             requestedAtlases.Clear();
             pendingAtlasLoads.Clear();
+            // Explicit preload handles belong to their callers; releasing this service never double-disposes them.
+            preloadedAtlases.Clear();
+            reportedAtlasFailures.Clear();
         }
 
         private void OnAtlasRequested(string atlasName, Action<SpriteAtlas> callback)
@@ -63,6 +83,13 @@ namespace MiniGameKit.UI
         {
             try
             {
+                // Reuse page-owned preloads for Unity's atlas binding callback. Taking another cached
+                // lease here would keep battle atlases alive until application shutdown.
+                if (preloadedAtlases.TryGetValue(atlasName, out var preloads) && preloads.Count > 0)
+                {
+                    callback(preloads[0].Asset);
+                    return;
+                }
                 if (requestedAtlases.TryGetValue(atlasName, out IAssetHandle<SpriteAtlas> cached))
                 {
                     callback(cached.Asset);
@@ -86,6 +113,11 @@ namespace MiniGameKit.UI
                     loaded?.Dispose();
                     return;
                 }
+                if (loaded == null || loaded.Asset == null)
+                {
+                    loaded?.Dispose();
+                    throw new InvalidOperationException("Loaded UI atlas is empty: " + GetAddress(atlasName));
+                }
 
                 if (!requestedAtlases.TryGetValue(atlasName, out cached))
                 {
@@ -98,7 +130,10 @@ namespace MiniGameKit.UI
                 }
 
                 if (cached?.Asset != null)
+                {
+                    reportedAtlasFailures.Remove(atlasName);
                     callback(cached.Asset);
+                }
             }
             catch (OperationCanceledException) when (isDisposed)
             {
@@ -107,7 +142,8 @@ namespace MiniGameKit.UI
             {
                 if (!string.IsNullOrEmpty(atlasName))
                     pendingAtlasLoads.Remove(atlasName);
-                Debug.LogException(exception);
+                if (reportedAtlasFailures.Add(atlasName ?? string.Empty))
+                    Debug.LogError("[UI.Resource] UI/Sprites/" + atlasName + ": " + exception.Message + "; failed atlas binding skipped.");
             }
         }
 
@@ -128,6 +164,23 @@ namespace MiniGameKit.UI
             }
 
             return AddressPrefix + atlasName;
+        }
+
+        private sealed class PreloadedAtlasHandle : IAssetHandle<SpriteAtlas>
+        {
+            private UISpriteAtlasService owner;
+            private IAssetHandle<SpriteAtlas> handle;
+            private readonly string name;
+            public SpriteAtlas Asset => handle?.Asset;
+            public PreloadedAtlasHandle(UISpriteAtlasService owner, string name, IAssetHandle<SpriteAtlas> handle)
+            { this.owner = owner; this.name = name; this.handle = handle; }
+            public void Dispose()
+            {
+                if (handle == null) return;
+                if (owner.preloadedAtlases.TryGetValue(name, out var handles))
+                { handles.Remove(this); if (handles.Count == 0) owner.preloadedAtlases.Remove(name); }
+                var released = handle; handle = null; owner = null; released.Dispose();
+            }
         }
 
         private void ThrowIfDisposed()

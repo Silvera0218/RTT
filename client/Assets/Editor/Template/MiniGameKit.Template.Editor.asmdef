@@ -1,6 +1,21 @@
 {
   "name": "MiniGameKit.Template.Editor",
   "rootNamespace": "MiniGameKit.Template.Editor",
-  "references": ["MiniGameKit.Assets.YooAsset", "MiniGameKit.Editor.YooAsset", "MiniGameKit.Editor.YooAsset.Publish", "MiniGameKit.Editor.Wechat", "YooAsset", "YooAsset.Editor"],
-  "includePlatforms": ["Editor"]
+  "references": [
+    "MiniGameKit.UI",
+    "MiniGameKit.Assets.YooAsset",
+    "MiniGameKit.Editor.YooAsset",
+    "MiniGameKit.Editor.YooAsset.Publish",
+    "MiniGameKit.Editor.Wechat",
+    "YooAsset",
+    "YooAsset.Editor",
+    "MiniGameKit.Editor.UI",
+    "MiniGameKit.Template.Rotation.LevelEditor",
+    "MiniGameKit.Template",
+    "UnityEngine.UI",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
 }

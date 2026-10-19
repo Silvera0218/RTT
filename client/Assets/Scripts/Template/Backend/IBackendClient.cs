@@ -5,7 +5,7 @@ namespace MiniGameKit.Backend
 {
     /// <summary>
     /// 登录平台。真实设备上会转换为后端约定的字符串：Wx-&gt;"wx"、Tt-&gt;"tt"、Debug-&gt;"debug"。
-    /// 在编辑器 / 非 WebGL 环境下，无论传入哪个平台都会退化为 "debug"（见 HttpBackendClient）。
+    /// 编辑器及普通平台显式使用 Debug；小游戏平台凭证不可用时失败，不转换账号类型。
     /// </summary>
     public enum BackendPlatform
     {
@@ -17,6 +17,20 @@ namespace MiniGameKit.Backend
 
         /// <summary>调试平台：code = debugOpenId + 设备号，用于编辑器与自测。</summary>
         Debug
+    }
+
+    /// <summary>Explicit manual identity; a null identity preserves the legacy device-based debug login.</summary>
+    public readonly struct BackendLoginRequest
+    {
+        public BackendPlatform Platform { get; }
+        public string Account { get; }
+        public BackendLoginRequest(BackendPlatform platform, string account = null)
+        {
+            Platform = platform;
+            Account = account == null ? null : account.Trim();
+            if (platform == BackendPlatform.Debug && Account != null && Account.Length == 0)
+                throw new System.ArgumentException("Account must not be empty.", nameof(account));
+        }
     }
 
     /// <summary>
@@ -34,10 +48,12 @@ namespace MiniGameKit.Backend
         BackendSession Session { get; }
 
         /// <summary>
-        /// 登录。Wx/Tt 在真机 WebGL 下会先取平台 code；编辑器/非 WebGL 一律退化为 debug 平台。
+        /// 登录。Wx/Tt 在真机 WebGL 下获取各自平台凭证；其他环境应显式选择 Debug。
         /// 成功后 <see cref="Session"/> 生效，token 有效期约 3 小时，过期后会在下次请求时静默重登一次。
         /// </summary>
         Task<BackendSession> LoginAsync(BackendPlatform platform, CancellationToken ct = default);
+
+        Task<BackendSession> LoginAsync(BackendLoginRequest request, CancellationToken ct = default);
 
         /// <summary>拉取云存档。首次读取由服务端惰性创建空存档（game_data = {}，data_version = 0）。</summary>
         Task<PlayerData> GetDataAsync(CancellationToken ct = default);

@@ -61,6 +61,19 @@ MonoBehaviour:
         CollectorType: 0
         AddressRuleName: TemplateAddressRule
         PackRuleName: PackSeparately
-        FilterRuleName: CollectPrefab
+        FilterRuleName: RotationPrefabFilter
+        AssetTags: ui
+        UserData:
+    - GroupName: UIAssets
+      GroupDesc:
+      AssetTags:
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/YooAssets/DefaultPackage/UI
+        CollectorGUID: 1ec8e7484a94e0042be1974cf05b562d
+        CollectorType: 0
+        AddressRuleName: TemplateAddressRule
+        PackRuleName: PackSeparately
+        FilterRuleName: RotationUiAssetFilter
         AssetTags: ui
         UserData:

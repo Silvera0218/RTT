@@ -14,6 +14,26 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   items:
   - viewKey:
-      value: sample.loading
+      value: rotation.loading
     address: UIPrefab/LoadingView
     layer: 5
+  - viewKey:
+      value: rotation.login
+    address: UIPrefab/LoginView
+    layer: 1
+  - viewKey:
+      value: rotation.main
+    address: UIPrefab/MainView
+    layer: 1
+  - viewKey:
+      value: rotation.popup
+    address: UIPrefab/PopupView
+    layer: 3
+  - viewKey:
+      value: rotation.battle
+    address: UIPrefab/BattleView
+    layer: 1
+  - viewKey:
+      value: rotation.settle
+    address: UIPrefab/SettleView
+    layer: 3

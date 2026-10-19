@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Rotation.Levels;
+
+namespace Rotation.Battle
+{
+    public enum RotationRunStatus { Playing, LevelComplete, Lost, Won }
+    public enum RotationBattleCommand { Left, Right, Down, Rotate, HardDrop }
+
+    [Serializable]
+    public sealed class RotationBoardCell
+    {
+        public int id, x, y;
+        public string color;
+        public RotationCell Position => new RotationCell(x, y);
+        public RotationBoardCell Clone() => (RotationBoardCell)MemberwiseClone();
+    }
+
+    [Serializable]
+    public sealed class RotationPiece
+    {
+        public string type;
+        public string color;
+        public int x, y;
+        public RotationCell[] shape;
+        public RotationPiece Clone() => new RotationPiece
+        { type = type, color = color, x = x, y = y, shape = (RotationCell[])shape.Clone() };
+    }
+
+    /// <summary>Only settled, deterministic state is persisted. Presentation never owns gameplay data.</summary>
+    [Serializable]
+    public sealed class RotationRunState
+    {
+        public int version = 1;
+        public uint randomState;
+        public List<string> bag = new List<string>();
+        public List<RotationBoardCell> board = new List<RotationBoardCell>();
+        public RotationPiece current;
+        public RotationPiece failedPiece;
+        public string next;
+        public int nextCellId = 1;
+        public int pieceSerial;
+        public int levelIndex, phaseIndex;
+        public string levelId, phaseId;
+        public int totalScore, levelScore, lives, coins, dropsUsed;
+        public int extraDrops;
+        public int chain, clearStreak;
+        public bool fallbackUsed, rewardPaid;
+        public RotationRunStatus status;
+        public string reason;
+
+        public RotationRunState Clone()
+        {
+            var result = (RotationRunState)MemberwiseClone();
+            result.bag = new List<string>(bag);
+            result.board = board.Select(c => c.Clone()).ToList();
+            result.current = current?.Clone();
+            result.failedPiece = failedPiece?.Clone();
+            return result;
+        }
+    }
+
+    public enum RotationBattleEventKind { Lock, Miss, Rotate, Clear, Compact, Phase, Complete, Lose }
+
+    public sealed class RotationBattleEvent
+    {
+        public RotationBattleEventKind Kind { get; }
+        public RotationBoardCell[] Before { get; }
+        public RotationBoardCell[] After { get; }
+        public RotationBoardCell[] Cells { get; }
+        public int Direction { get; }
+        public int Points { get; }
+        public RotationCell[] Target { get; }
+        public RotationBattleEvent(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
+            IEnumerable<RotationBoardCell> after, IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null)
+        {
+            Kind = kind; Before = before.Select(c => c.Clone()).ToArray();
+            After = after.Select(c => c.Clone()).ToArray();
+            Cells = cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>();
+            Direction = direction; Points = points;
+            Target = target == null ? Array.Empty<RotationCell>() : (RotationCell[])target.Clone();
+        }
+    }
+
+    public static class RotationShapes
+    {
+        // This order is part of the v5 seeded seven-bag protocol.
+        public static readonly string[] Types = { "I", "O", "T", "L", "J", "S", "Z" };
+        private static readonly RotationCell[][] Cells =
+        {
+            Make(-1,0, 0,0, 1,0, 2,0), Make(0,0, 1,0, 0,1, 1,1),
+            Make(-1,0, 0,0, 1,0, 0,1), Make(-1,0, 0,0, 1,0, 1,-1),
+            Make(-1,0, 0,0, 1,0, -1,-1), Make(-1,0, 0,0, 0,1, 1,1),
+            Make(-1,1, 0,1, 0,0, 1,0)
+        };
+        public static bool IsType(string type) => Array.IndexOf(Types, type) >= 0;
+        public static RotationCell[] Get(string type)
+        {
+            int index = Array.IndexOf(Types, type);
+            if (index < 0) throw new ArgumentException("Unknown Rotation shape: " + type);
+            return (RotationCell[])Cells[index].Clone();
+        }
+        public static RotationCell[] Clockwise(IEnumerable<RotationCell> cells) => cells.Select(c => new RotationCell(c.y, -c.x)).ToArray();
+        private static RotationCell[] Make(params int[] values) => Enumerable.Range(0, values.Length / 2)
+            .Select(i => new RotationCell(values[i * 2], values[i * 2 + 1])).ToArray();
+    }
+}

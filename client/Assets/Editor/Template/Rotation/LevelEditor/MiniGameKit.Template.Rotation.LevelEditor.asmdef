@@ -1,0 +1,6 @@
+{
+  "name": "MiniGameKit.Template.Rotation.LevelEditor",
+  "rootNamespace": "Rotation.LevelEditor",
+  "references": ["MiniGameKit.Template"],
+  "includePlatforms": ["Editor"]
+}

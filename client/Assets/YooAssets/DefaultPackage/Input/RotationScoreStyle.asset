@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 21fac8c4fc3d31a4eb1cd7483ee4aeba, type: 3}
+  m_Name: RotationScoreStyle
+  m_EditorClassIdentifier:
+  digitColors:
+  - blockId: L
+    color: {r: 1.0, g: 0.6745098039215687, b: 0.38823529411764707, a: 1}
+  - blockId: O
+    color: {r: 1.0, g: 0.8980392156862745, b: 0.4549019607843137, a: 1}
+  - blockId: T
+    color: {r: 0.7137254901960784, g: 0.5450980392156862, b: 1.0, a: 1}
+  - blockId: S
+    color: {r: 0.7058823529411765, g: 0.9294117647058824, b: 0.3803921568627451, a: 1}
+  - blockId: I
+    color: {r: 0.396078431372549, g: 0.8509803921568627, b: 0.9411764705882353, a: 1}
+  - blockId: J
+    color: {r: 0.403921568627451, g: 0.6, b: 0.9647058823529412, a: 1}
+  - blockId: Z
+    color: {r: 1.0, g: 0.45098039215686275, b: 0.5568627450980392, a: 1}
+  material: {fileID: 2100000, guid: 0f3286a1b5be41f7bd62db94368118a5, type: 2}

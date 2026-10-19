@@ -13,8 +13,8 @@ namespace MiniGameKit.Backend
     /// 真实后端客户端：HTTP + JSON，base 取 <see cref="MiniGameKitSettings.apiBaseUrl"/>，全部 POST。
     ///
     /// 传输层：
-    /// - 微信 WebGL 真机（UNITY_WEBGL &amp;&amp; !UNITY_EDITOR）走 <see cref="WechatNetworkBridge"/>；
-    /// - 其它环境（编辑器 / Standalone）走 <see cref="UnityWebRequest"/> POST。
+    /// - 微信、抖音平台会话各自使用原生网络桥；
+    /// - 普通 WebGL、编辑器、Standalone 使用 UnityWebRequest。
     ///
     /// 鉴权：登录拿到 4 个 token 字段（account_id / game_id / tm / secret），随每个 🔒 请求上行；
     /// 若服务端返回 token_expired / bad_secret，则用上次的平台静默重登一次并重试该请求。
@@ -30,10 +30,11 @@ namespace MiniGameKit.Backend
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         private readonly WechatNetworkBridge bridge = new WechatNetworkBridge();
+        private readonly MiniGameKit.Douyin.DouyinNetworkBridge douyinBridge = new MiniGameKit.Douyin.DouyinNetworkBridge();
 #endif
 
         private BackendSession session;
-        private BackendPlatform lastPlatform = BackendPlatform.Debug;
+        private BackendLoginRequest lastLogin = new BackendLoginRequest(BackendPlatform.Debug);
 
         public bool IsLoggedIn => session != null && session.IsValid;
 
@@ -47,12 +48,16 @@ namespace MiniGameKit.Backend
         //  登录
         // -----------------------------------------------------------------
 
-        public async Task<BackendSession> LoginAsync(BackendPlatform platform, CancellationToken ct = default)
+        public Task<BackendSession> LoginAsync(BackendPlatform platform, CancellationToken ct = default)
+            => LoginAsync(new BackendLoginRequest(platform), ct);
+
+        public async Task<BackendSession> LoginAsync(BackendLoginRequest request, CancellationToken ct = default)
         {
             ct.ThrowIfCancellationRequested();
-            lastPlatform = platform;
+            session = null;
+            lastLogin = request;
 
-            (string platformStr, string code) = await AcquireCredentialAsync(platform, ct);
+            (string platformStr, string code) = await AcquireCredentialAsync(request, ct);
 
             LoginRequestDto req = new LoginRequestDto
             {
@@ -63,40 +68,45 @@ namespace MiniGameKit.Backend
 
             string response = await PostAsync(BuildUrl("/v1/login"), JsonUtility.ToJson(req), ct);
             LoginResponseDto dto = ParseJson<LoginResponseDto>(response);
+            ct.ThrowIfCancellationRequested();
             if (dto == null || !dto.ok)
             {
                 throw new BackendException(dto != null ? dto.err : "bad_resp");
             }
 
-            session = new BackendSession
+            var candidate = new BackendSession
             {
                 AccountId = dto.account_id,
                 GameId = dto.game_id,
                 Tm = dto.tm,
                 Secret = dto.secret,
-                Name = session != null ? session.Name : null
+                Name = null
             };
+            if (!candidate.IsValid || candidate.GameId != Settings.gameId || candidate.Tm <= 0)
+                throw new BackendException("invalid_login_session");
+            session = candidate;
             return session;
         }
 
-        /// <summary>取得平台字符串与登录 code。编辑器/非 WebGL 一律退化为 debug 平台。</summary>
-        private async Task<(string platform, string code)> AcquireCredentialAsync(BackendPlatform requested, CancellationToken ct)
+        /// <summary>取得当前登录方式对应的凭证，不在平台之间降级。</summary>
+        private async Task<(string platform, string code)> AcquireCredentialAsync(BackendLoginRequest request, CancellationToken ct)
         {
+            BackendPlatform requested = request.Platform;
             if (requested == BackendPlatform.Debug)
             {
-                return ("debug", BuildDebugCode());
+                return ("debug", request.Account ?? BuildDebugCode());
             }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-            // 说明：现有 WechatNetworkBridge 实现的是 wx.login。抖音(tt)真机需要一个对应的 tt.login 桥，
-            //       此处沿用同一桥获取 code，仅平台字符串按请求区分；接入抖音时请替换为 tt 登录桥。
-            string code = await bridge.LoginAsync(TimeoutMs, ct);
-            string platformStr = requested == BackendPlatform.Tt ? "tt" : "wx";
-            return (platformStr, code);
+            if (requested == BackendPlatform.Tt)
+                return ("tt", await douyinBridge.LoginAsync(TimeoutMs, ct));
+            if (requested == BackendPlatform.Wx)
+                return ("wx", await bridge.LoginAsync(TimeoutMs, ct));
+            throw new PlatformNotSupportedException("Unknown account platform.");
 #else
             _ = ct;
             await Task.CompletedTask;
-            return ("debug", BuildDebugCode());
+            throw new PlatformNotSupportedException("Platform account login requires its mini-game runtime.");
 #endif
         }
 
@@ -259,7 +269,7 @@ namespace MiniGameKit.Backend
 
             if (IsAuthError(PeekError(response)))
             {
-                await LoginAsync(lastPlatform, ct); // 静默重登（仅一次）
+                await LoginAsync(lastLogin, ct); // 静默重登（仅一次）
                 body = buildBody(session);
                 response = await PostAsync(url, body, ct);
             }
@@ -400,10 +410,12 @@ namespace MiniGameKit.Backend
         {
             ct.ThrowIfCancellationRequested();
 #if UNITY_WEBGL && !UNITY_EDITOR
-            return await bridge.PostJsonAsync(url, json, TimeoutMs, ct);
-#else
-            return await UnityWebRequestPostAsync(url, json, TimeoutMs, ct);
+            if (lastLogin.Platform == BackendPlatform.Wx)
+                return await bridge.PostJsonAsync(url, json, TimeoutMs, ct);
+            if (lastLogin.Platform == BackendPlatform.Tt)
+                return await douyinBridge.PostJsonAsync(url, json, TimeoutMs, ct);
 #endif
+            return await UnityWebRequestPostAsync(url, json, TimeoutMs, ct);
         }
 
         /// <summary>用 UnityWebRequest 发一个 JSON POST，并以 Task 形式等待（编辑器 / 非 WebGL）。</summary>
