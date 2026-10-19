@@ -54,7 +54,7 @@ namespace MiniGameKit.Template.Editor
             CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
             CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "coinCount", "dropCount", "progress", "hearts", "pauseButton", "commandButtons", "itemGroup", "bagButton" });
-            CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "restartButton", "adButton", "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea" });
+            CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea" });
             Check(errors, "Settlement bindings", RotationSettlementSetup.Validate);
             Check(errors, "MainView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.MainPath).GetComponent<MainView>().ValidateBindings());
             Check(errors, "BattleView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.BattlePath).GetComponent<BattleView>().ValidateBindings());

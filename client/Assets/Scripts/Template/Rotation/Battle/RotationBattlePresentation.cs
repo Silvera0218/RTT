@@ -18,6 +18,8 @@ namespace Rotation.Battle
         [SerializeField] private RotationColorBinding[] colors;
         [SerializeField] private RotationScoreStyle scoreStyle;
         [SerializeField] private Sprite axisSprite;
+        [SerializeField] private Sprite ghostSprite;
+        [SerializeField] private Sprite outlineSprite;
         [SerializeField] private GestureSettingsAsset gestures;
         [SerializeField] private float holdDelay = .25f;
         [SerializeField] private float moveRepeat = .10f;
@@ -28,7 +30,7 @@ namespace Rotation.Battle
         [SerializeField] private float cellGapRatio = .035f;
         [SerializeField] private float outlineWidth = 2f;
         [SerializeField] private Color outlineColor = new Color(1, 1, 1, .65f);
-        [SerializeField] private float ghostAlpha = .22f;
+        [SerializeField] private float ghostAlpha = 1f;
         [SerializeField] private float rotateSeconds = 2f;
         [SerializeField] private float clearSeconds = .34f;
         [SerializeField] private float compactSeconds = .44f;
@@ -36,6 +38,8 @@ namespace Rotation.Battle
         public RotationMotionSettings Motion => motion;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("Input/RotationBattlePresentation");
         public Sprite AxisSprite { get { resources.Check(axisSprite, "axisSprite"); return axisSprite; } }
+        public Sprite GhostSprite { get { resources.Check(ghostSprite, "ghostSprite"); return ghostSprite; } }
+        public Sprite OutlineSprite { get { resources.Check(outlineSprite, "outlineSprite"); return outlineSprite; } }
         public RotationScoreStyle ScoreStyle => scoreStyle;
         public Material ScoreMaterial => scoreStyle != null ? scoreStyle.Material : null;
         public GestureSettingsAsset Gestures => gestures;
@@ -62,7 +66,7 @@ namespace Rotation.Battle
         public string ColoredScore(int value) => scoreStyle.Format(value);
         public void Validate()
         {
-            if (axisSprite == null || scoreStyle == null || gestures == null || colors == null || colors.Length != 7)
+            if (axisSprite == null || ghostSprite == null || outlineSprite == null || scoreStyle == null || gestures == null || colors == null || colors.Length != 7)
                 throw new InvalidOperationException("Battle presentation asset is incomplete.");
             scoreStyle.Validate();
             var ids = new HashSet<string>();
@@ -78,7 +82,7 @@ namespace Rotation.Battle
             foreach (float value in new[] { holdDelay, moveRepeat, downRepeat, doubleTapSeconds, doubleTapDistance, previewPadding,
                 outlineWidth, rotateSeconds, clearSeconds, compactSeconds })
                 if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0) throw new InvalidOperationException("Battle presentation timing/size is invalid.");
-            if (cellGapRatio < 0 || cellGapRatio >= 1 || ghostAlpha <= 0 || ghostAlpha >= 1) throw new InvalidOperationException("Battle presentation alpha/gap is invalid.");
+            if (cellGapRatio < 0 || cellGapRatio >= 1 || float.IsNaN(ghostAlpha) || ghostAlpha <= 0 || ghostAlpha > 1) throw new InvalidOperationException("Battle presentation alpha/gap is invalid.");
             gestures.CreateSettings();
         }
     }

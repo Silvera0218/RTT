@@ -13,7 +13,7 @@ namespace Rotation.Battle
     public sealed class SettleView : MonoBehaviour, IUIViewLifecycle
     {
         [SerializeField] private GameObject successPanel, failPanel;
-        [SerializeField] private Button nextLevelButton, returnButton, restartButton, adButton;
+        [SerializeField] private Button nextLevelButton, returnButton, failReturnButton, restartButton, adButton;
         [SerializeField] private TMP_Text coinCount, reasonText, currentScore, historyScore, currentLevel, extraCount;
         [SerializeField] private Image background;
         [SerializeField] private UISafeAreaAdapter safeArea;
@@ -29,10 +29,10 @@ namespace Rotation.Battle
         public void ValidateBindings()
         {
             if (successPanel == null || failPanel == null || background == null || safeArea == null
-                || nextLevelButton == null || returnButton == null || restartButton == null || adButton == null
+                || nextLevelButton == null || returnButton == null || failReturnButton == null || restartButton == null || adButton == null
                 || coinCount == null || reasonText == null || currentScore == null || historyScore == null || currentLevel == null || extraCount == null)
                 throw new InvalidOperationException("SettleView has missing serialized bindings. Run Rotation/Settlement/Rebind Prefab.");
-            foreach (var button in new[] { nextLevelButton, returnButton, restartButton, adButton })
+            foreach (var button in new[] { nextLevelButton, returnButton, failReturnButton, restartButton, adButton })
                 if (button.targetGraphic == null || !button.targetGraphic.raycastTarget)
                     throw new InvalidOperationException("SettleView button target graphic missing: " + button.name);
             if (!background.raycastTarget) throw new InvalidOperationException("SettleView background must intercept input.");
@@ -47,13 +47,14 @@ namespace Rotation.Battle
             SetBusy(false); successPanel.SetActive(data.Success); failPanel.SetActive(!data.Success);
         }
         public void SetBusy(bool value)
-        { busy = value; restartButton.interactable = adButton.interactable = !value; }
+        { busy = value; failReturnButton.interactable = restartButton.interactable = adButton.interactable = !value; }
         public async Task<SettleAction> WaitForActionAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (pending != null) throw new InvalidOperationException("SettleView already awaits a choice.");
             var completion = new TaskCompletionSource<SettleAction>(); pending = completion;
             nextLevelButton.onClick.AddListener(Next); returnButton.onClick.AddListener(Return);
+            failReturnButton.onClick.AddListener(Return);
             restartButton.onClick.AddListener(Restart); adButton.onClick.AddListener(Revive);
             try
             {
@@ -62,6 +63,7 @@ namespace Rotation.Battle
             finally
             {
                 nextLevelButton.onClick.RemoveListener(Next); returnButton.onClick.RemoveListener(Return);
+                failReturnButton.onClick.RemoveListener(Return);
                 restartButton.onClick.RemoveListener(Restart); adButton.onClick.RemoveListener(Revive); pending = null;
             }
         }

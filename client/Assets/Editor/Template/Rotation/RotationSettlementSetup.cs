@@ -13,8 +13,8 @@ namespace MiniGameKit.Template.Editor
     public static class RotationSettlementSetup
     {
         public const string Path = "Assets/YooAssets/DefaultPackage/UIPrefab/SettleView.prefab";
-        private static readonly string[] Buttons = { "SuccessPanel/NextLevelBtn", "SuccessPanel/ReturnBtn", "FailPanel/RestartBtn", "FailPanel/AdBtn" };
-        private static readonly string[] ButtonFields = { "nextLevelButton", "returnButton", "restartButton", "adButton" };
+        private static readonly string[] Buttons = { "SuccessPanel/NextLevelBtn", "SuccessPanel/ReturnBtn", "FailPanel/RestartBtn", "FailPanel/AdBtn", "FailPanel/ReturnBtn" };
+        private static readonly string[] ButtonFields = { "nextLevelButton", "returnButton", "restartButton", "adButton", "failReturnButton" };
         private static readonly string[] Texts = { "SuccessPanel/CoinCount", "FailPanel/ReasonText", "FailPanel/CurScore", "FailPanel/HistoryScore", "FailPanel/CurLevel", "FailPanel/Count" };
         private static readonly string[] TextFields = { "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount" };
 

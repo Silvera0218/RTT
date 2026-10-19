@@ -39,18 +39,21 @@ namespace Rotation.Battle
             Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
             pool.Begin();
             var outline = new HashSet<RotationCell>(target);
-            foreach (var c in target)
+            var outlineSprite = settings.OutlineSprite;
+            if (outlineSprite != null) foreach (var c in target)
                 foreach (var d in RotationBattleGeometry.Neighbours)
                 {
                     if (outline.Contains(new RotationCell(c.x + d.x, c.y + d.y))) continue;
-                    var lineSize = d.x == 0 ? new Vector2(size, settings.OutlineWidth) : new Vector2(settings.OutlineWidth, size);
-                    pool.Draw(Position(c.x + d.x * .5f, c.y + d.y * .5f), lineSize, null, settings.OutlineColor);
+                    pool.DrawTiledLine(Position(c.x + d.x * .5f, c.y + d.y * .5f), size, settings.OutlineWidth,
+                        outlineSprite, settings.OutlineColor, d.x == 0 ? 0 : 90);
                 }
             var axisSprite = settings.AxisSprite;
             if (axisSprite != null) pool.Draw(origin, cellSize, axisSprite, Color.white);
             if (animation == null)
             {
-                foreach (var c in ghost) DrawBlock(Position(c.x, c.y), cellSize, c.color, new Color(1, 1, 1, settings.GhostAlpha));
+                var ghostSprite = settings.GhostSprite;
+                if (ghostSprite != null) foreach (var c in ghost)
+                    pool.Draw(Position(c.x, c.y), cellSize, ghostSprite, new Color(1, 1, 1, settings.GhostAlpha));
             }
             var after = animation?.After.ToDictionary(c => c.id);
             foreach (var c in displayed)

@@ -28,6 +28,8 @@ MonoBehaviour:
   - id: Z
     sprite: {fileID: 21300000, guid: 8f97f9759b0ab394198ea7f1cea7d45a, type: 3}
   axisSprite: {fileID: 21300000, guid: 6ac07265cf528524fbf01e654c44d30e, type: 3}
+  ghostSprite: {fileID: 21300000, guid: 7638cb64bee11784884c82411eb76058, type: 3}
+  outlineSprite: {fileID: 21300000, guid: fdc939220966d1b4db3109aac7714f23, type: 3}
   scoreStyle: {fileID: 11400000, guid: c47d6648bc74485aba31327c42134dc4, type: 2}
   gestures: {fileID: 11400000, guid: 6e2ad29c62d44886851e5cf437d06595, type: 2}
   holdDelay: 0.25
@@ -39,7 +41,7 @@ MonoBehaviour:
   cellGapRatio: 0.035
   outlineWidth: 2
   outlineColor: {r: 1, g: 1, b: 1, a: 0.65}
-  ghostAlpha: 0.22
+  ghostAlpha: 1
   rotateSeconds: 2
   clearSeconds: 0.34
   compactSeconds: 0.44

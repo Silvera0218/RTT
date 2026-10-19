@@ -49,41 +49,19 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 530757ab11218f14d8210049fe4f99f3, type: 3}
     - {fileID: 21300000, guid: b7af8cef3e6c5aa418444fcb58d121fa, type: 3}
     - {fileID: 21300000, guid: 38cacf971ab35204c889b75900161d0e, type: 3}
+    - {fileID: 21300000, guid: fdc939220966d1b4db3109aac7714f23, type: 3}
     - {fileID: 21300000, guid: fbf6403be88f8c04c868fe6365a4f5d6, type: 3}
     - {fileID: 21300000, guid: 8f97f9759b0ab394198ea7f1cea7d45a, type: 3}
     - {fileID: 21300000, guid: abf417d80940a5745af3000526bde8fd, type: 3}
+    - {fileID: 21300000, guid: 7638cb64bee11784884c82411eb76058, type: 3}
     - {fileID: 21300000, guid: bd9b983885724d54f8f810fafe0087b6, type: 3}
     bindAsDefault: 0
     isAtlasV2: 0
     cachedData: {fileID: 0}
-    packedSpriteRenderDataKeys:
-    - 6ac07265cf528524fbf01e654c44d30e: 21300000
-    - 8f97f9759b0ab394198ea7f1cea7d45a: 21300000
-    - 38cacf971ab35204c889b75900161d0e: 21300000
-    - bd9b983885724d54f8f810fafe0087b6: 21300000
-    - abf417d80940a5745af3000526bde8fd: 21300000
-    - fbf6403be88f8c04c868fe6365a4f5d6: 21300000
-    - 530757ab11218f14d8210049fe4f99f3: 21300000
-    - b7af8cef3e6c5aa418444fcb58d121fa: 21300000
+    packedSpriteRenderDataKeys: []
   m_MasterAtlas: {fileID: 0}
-  m_PackedSprites:
-  - {fileID: 21300000, guid: 6ac07265cf528524fbf01e654c44d30e, type: 3}
-  - {fileID: 21300000, guid: 8f97f9759b0ab394198ea7f1cea7d45a, type: 3}
-  - {fileID: 21300000, guid: 38cacf971ab35204c889b75900161d0e, type: 3}
-  - {fileID: 21300000, guid: bd9b983885724d54f8f810fafe0087b6, type: 3}
-  - {fileID: 21300000, guid: abf417d80940a5745af3000526bde8fd, type: 3}
-  - {fileID: 21300000, guid: fbf6403be88f8c04c868fe6365a4f5d6, type: 3}
-  - {fileID: 21300000, guid: 530757ab11218f14d8210049fe4f99f3, type: 3}
-  - {fileID: 21300000, guid: b7af8cef3e6c5aa418444fcb58d121fa, type: 3}
-  m_PackedSpriteNamesToIndex:
-  - sq_center
-  - sq_pink
-  - sq_lightblue
-  - sq_yellow
-  - sq_purple
-  - sq_orange
-  - sq_deepblue
-  - sq_green
+  m_PackedSprites: []
+  m_PackedSpriteNamesToIndex: []
   m_RenderDataMap: {}
   m_Tag: Block
   m_IsVariant: 0

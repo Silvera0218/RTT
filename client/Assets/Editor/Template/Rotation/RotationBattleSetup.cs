@@ -43,7 +43,13 @@ namespace MiniGameKit.Template.Editor
                 }
                 template.raycastTarget = false; template.gameObject.SetActive(false);
                 var fields = new SerializedObject(view);
-                Set(fields, "presentation", AssetDatabase.LoadAssetAtPath<RotationBattlePresentation>(PresentationPath));
+                var presentation = AssetDatabase.LoadAssetAtPath<RotationBattlePresentation>(PresentationPath);
+                if (presentation == null) throw new InvalidOperationException("Battle presentation asset is missing.");
+                var visualFields = new SerializedObject(presentation);
+                Set(visualFields, "ghostSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_trans.png"));
+                Set(visualFields, "outlineSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_line.png"));
+                visualFields.ApplyModifiedPropertiesWithoutUndo(); EditorUtility.SetDirty(presentation);
+                Set(fields, "presentation", presentation);
                 Set(fields, "boardRoot", board); Set(fields, "cellTemplate", template);
                 Set(fields, "currentPreview", Node(root, "Panel/LeftArea/CurBlock"));
                 Set(fields, "nextPreview", Node(root, "Panel/LeftArea/NextBlock"));
