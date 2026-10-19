@@ -65,6 +65,12 @@ namespace Rotation.Battle
             }
             Resolve(); return true;
         }
+        /// <summary>Moves one collision-checked row without locking, spawning, spending a drop or settling.</summary>
+        public bool TryMoveActiveDown()
+        {
+            events.Clear();
+            return state.status == RotationRunStatus.Playing && state.current != null && Move(0, -1);
+        }
         public bool AdvanceLevel()
         {
             events.Clear();
@@ -284,6 +290,7 @@ namespace Rotation.Battle
         private void Compact()
         {
             var before = state.board.Select(c => c.Clone()).ToArray();
+            var steps = new List<RotationCompactStep>();
             var occupied = RotationBattleGeometry.Occupied(state.board); bool moved = false;
             while (true)
             {
@@ -295,12 +302,13 @@ namespace Rotation.Battle
                     {
                         var p = new RotationCell(c.x + d.x, c.y + d.y);
                         if (d.x == 0 && d.y == 0 || !rules.InBounds(p.x, p.y) || occupied.Contains(p)) continue;
+                        steps.Add(new RotationCompactStep(c.id, c.Position, p));
                         occupied.Remove(c.Position); c.x = p.x; c.y = p.y; occupied.Add(p); pass = moved = true; break;
                     }
                 }
                 if (!pass) break;
             }
-            if (moved) Emit(RotationBattleEventKind.Compact, before);
+            if (moved) Emit(RotationBattleEventKind.Compact, before, steps: steps);
         }
         private bool CheckDropLimit()
         {
@@ -347,8 +355,8 @@ namespace Rotation.Battle
         { state.failedPiece = state.current?.Clone(); state.status = RotationRunStatus.Lost; state.current = null; state.reason = reason; Emit(RotationBattleEventKind.Lose, state.board); }
         private void UpdateIds() { state.levelId = CurrentLevel.id; state.phaseId = CurrentPhase.id; }
         private void Emit(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
-            IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0)
-            => events.Add(new RotationBattleEvent(kind, before, state.board, cells, direction, points, CurrentPhase.cells));
+            IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, IEnumerable<RotationCompactStep> steps = null)
+            => events.Add(new RotationBattleEvent(kind, before, state.board, cells, direction, points, CurrentPhase.cells, steps));
 
         public void ValidateState(RotationRunState saved)
         {

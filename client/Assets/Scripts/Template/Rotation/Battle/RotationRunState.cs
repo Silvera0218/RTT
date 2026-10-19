@@ -63,6 +63,15 @@ namespace Rotation.Battle
 
     public enum RotationBattleEventKind { Lock, Miss, Rotate, Clear, Compact, Phase, Complete, Lose }
 
+    public readonly struct RotationCompactStep
+    {
+        public int CellId { get; }
+        public RotationCell From { get; }
+        public RotationCell To { get; }
+        public RotationCompactStep(int cellId, RotationCell from, RotationCell to)
+        { CellId = cellId; From = from; To = to; }
+    }
+
     public sealed class RotationBattleEvent
     {
         public RotationBattleEventKind Kind { get; }
@@ -72,14 +81,17 @@ namespace Rotation.Battle
         public int Direction { get; }
         public int Points { get; }
         public RotationCell[] Target { get; }
+        public RotationCompactStep[] Steps { get; }
         public RotationBattleEvent(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
-            IEnumerable<RotationBoardCell> after, IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null)
+            IEnumerable<RotationBoardCell> after, IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null,
+            IEnumerable<RotationCompactStep> steps = null)
         {
             Kind = kind; Before = before.Select(c => c.Clone()).ToArray();
             After = after.Select(c => c.Clone()).ToArray();
             Cells = cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>();
             Direction = direction; Points = points;
             Target = target == null ? Array.Empty<RotationCell>() : (RotationCell[])target.Clone();
+            Steps = steps?.ToArray() ?? Array.Empty<RotationCompactStep>();
         }
     }
 

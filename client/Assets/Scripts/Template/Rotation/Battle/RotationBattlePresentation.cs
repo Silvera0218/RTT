@@ -29,9 +29,11 @@ namespace Rotation.Battle
         [SerializeField] private float outlineWidth = 2f;
         [SerializeField] private Color outlineColor = new Color(1, 1, 1, .65f);
         [SerializeField] private float ghostAlpha = .22f;
-        [SerializeField] private float rotateSeconds = .22f;
-        [SerializeField] private float clearSeconds = .18f;
-        [SerializeField] private float compactSeconds = .22f;
+        [SerializeField] private float rotateSeconds = 2f;
+        [SerializeField] private float clearSeconds = .34f;
+        [SerializeField] private float compactSeconds = .44f;
+        [SerializeField] private RotationMotionSettings motion = new RotationMotionSettings();
+        public RotationMotionSettings Motion => motion;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("Input/RotationBattlePresentation");
         public Sprite AxisSprite { get { resources.Check(axisSprite, "axisSprite"); return axisSprite; } }
         public RotationScoreStyle ScoreStyle => scoreStyle;
@@ -70,6 +72,8 @@ namespace Rotation.Battle
         }
         public void ValidateRuntime()
         {
+            if (motion == null) throw new InvalidOperationException("Battle motion configuration is missing.");
+            motion.Validate();
             if (gestures == null) throw new InvalidOperationException("RotationBattlePresentation.gestures binding is required for battle input.");
             foreach (float value in new[] { holdDelay, moveRepeat, downRepeat, doubleTapSeconds, doubleTapDistance, previewPadding,
                 outlineWidth, rotateSeconds, clearSeconds, compactSeconds })

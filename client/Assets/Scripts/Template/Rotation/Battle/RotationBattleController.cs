@@ -29,10 +29,19 @@ namespace Rotation.Battle
         private readonly Queue<RotationBattleEvent> animationQueue = new Queue<RotationBattleEvent>();
         private RotationBattleEvent animation;
         private float animationTime, fallTime, repeatTime, clock;
+        private float animationDuration;
         private RotationBattleCommandButton held;
+        private KeyCode? heldKey;
+        private int pressFrame = -1;
+        private readonly RotationFallMotion fall;
+        private readonly RotationLandingMotion landing;
+        private readonly RotationTurnMotion turn;
+        private readonly RotationBattleVisualFrame visual = new RotationBattleVisualFrame();
+        private bool Busy => fall.Rapid || animation != null || animationQueue.Count > 0;
         private bool disposed, notified;
         private int inputBoundary;
         public bool Paused { get; private set; }
+        public bool HasPendingMotion => Busy;
         public RotationRunState Snapshot => model.Snapshot;
         public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot, model.ClearReward, saves.BestTotalScore, rules.ReviveExtraDrops);
         public event Action PauseRequested;
@@ -42,10 +51,13 @@ namespace Rotation.Battle
         {
             this.view = view; this.model = model; this.rules = rules; this.saves = saves;
             view.ValidateRuntimeBindings(); var gestures = view.Presentation.Gestures;
+            fall = new RotationFallMotion(view.Presentation.Motion);
+            landing = new RotationLandingMotion(view.Presentation.Motion);
+            turn = new RotationTurnMotion(view.Presentation.Motion); visual.Landing = landing;
             source = new RotationBattleInputSource(new UnityInputSource(new[] { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.DownArrow, KeyCode.UpArrow, KeyCode.Space },
                 gestures.EnableTouch, gestures.EnableMouse));
             input = new InputService(source, new BoardPointerBlocker(eventSystem, view.BoardArea), gestures.CreateSettings());
-            view.Bind(this); view.Render(model); ClearInput();
+            view.Bind(this); Render(); ClearInput();
         }
         public void Tick(float delta)
         {
@@ -53,16 +65,23 @@ namespace Rotation.Battle
             clock += delta;
             int boundary = inputBoundary;
             bool playing = model.Status == RotationRunStatus.Playing;
-            var frame = input.Capture(!Paused && animation == null && animationQueue.Count == 0 && playing && held == null);
+            var frame = input.Capture(!Paused && !Busy && playing && held == null);
             if (Paused) return;
+            landing.Tick(delta); fall.TickSoft(delta);
+            if (fall.Rapid)
+            {
+                int distance = fall.GridDistance;
+                if (fall.TickRapid(delta, model.TryMoveActiveDown)) ExecuteCommand(RotationBattleCommand.HardDrop, false, distance);
+                Render(); return;
+            }
             if (animation != null || animationQueue.Count > 0)
             {
-                if (animation == null) { animation = animationQueue.Dequeue(); animationTime = 0; }
+                if (animation == null) BeginNextAnimation();
                 animationTime += delta;
-                float progress = Mathf.Clamp01(animationTime / view.Presentation.Duration(animation.Kind));
-                view.Render(model, animation, progress);
-                if (progress >= 1) animation = null;
-                if (animation == null && animationQueue.Count == 0) { view.Render(model); NotifySettlement(); }
+                bool done = animation.Kind == RotationBattleEventKind.Rotate ? turn.Tick(delta) : animationTime >= animationDuration;
+                visual.TurnDegrees = turn.Degrees;
+                if (done) { animation = null; BeginNextAnimation(); }
+                Render(); if (!Busy) NotifySettlement();
                 return;
             }
             if (!playing) { NotifySettlement(); return; }
@@ -83,49 +102,118 @@ namespace Rotation.Battle
                     Command(RotationBattleCommand.HardDrop);
             }
             if (boundary != inputBoundary) return;
+            bool freshKey = false;
             foreach (var pair in Keys)
-                if (frame.IsKeyPressed(pair.key)) { Command(pair.command); break; }
+                if (frame.IsKeyPressed(pair.key))
+                {
+                    freshKey = true;
+                    heldKey = null;
+                    if (Repeats(pair.command)) { heldKey = pair.key; held = null; repeatTime = view.Presentation.HoldDelay; }
+                    Command(pair.command); break;
+                }
             if (boundary != inputBoundary) return;
-            if (held != null && (held.Command == RotationBattleCommand.Left || held.Command == RotationBattleCommand.Right || held.Command == RotationBattleCommand.Down))
+            if (heldKey.HasValue && !source.IsKeyHeld(heldKey.Value)) { heldKey = null; repeatTime = 0; }
+            RotationBattleCommand? repeating = held != null && Repeats(held.Command) ? held.Command : (RotationBattleCommand?)null;
+            if (heldKey.HasValue) foreach (var pair in Keys) if (pair.key == heldKey.Value) repeating = pair.command;
+            if (!freshKey && source.FrameId != pressFrame && repeating.HasValue)
             {
                 repeatTime -= delta;
                 if (repeatTime <= 0)
                 {
-                    var command = held.Command;
+                    var command = repeating.Value;
                     repeatTime += command == RotationBattleCommand.Down ? view.Presentation.DownRepeat : view.Presentation.MoveRepeat;
                     Command(command);
                 }
             }
             if (boundary != inputBoundary) return;
-            if (animation != null || animationQueue.Count > 0 || model.Status != RotationRunStatus.Playing) return;
+            if (Busy || model.Status != RotationRunStatus.Playing) return;
             fallTime += delta;
-            if (fallTime >= rules.FallSeconds) { fallTime = 0; Command(RotationBattleCommand.Down); }
+            if (fallTime >= rules.FallSeconds) { fallTime = 0; Command(RotationBattleCommand.Down, false); }
+            Render();
         }
         public void Press(RotationBattleCommandButton button, int pointerId)
         {
-            if (disposed || Paused || held != null || !source.CanPress(pointerId) || animation != null || animationQueue.Count > 0 || model.Status != RotationRunStatus.Playing) return;
+            if (disposed || Paused || held != null || !source.CanPress(pointerId) || Busy || model.Status != RotationRunStatus.Playing) return;
             ClearInput(false);
-            held = button; repeatTime = view.Presentation.HoldDelay;
+            held = button; pressFrame = source.FrameId; repeatTime = view.Presentation.HoldDelay;
             Command(button.Command);
         }
         public void Release(RotationBattleCommandButton button) { if (held == button) { held = null; repeatTime = 0; } }
-        private void Command(RotationBattleCommand command)
+        private static bool Repeats(RotationBattleCommand command) => command == RotationBattleCommand.Left || command == RotationBattleCommand.Right || command == RotationBattleCommand.Down;
+        private void Command(RotationBattleCommand command, bool smoothDown = true)
         {
-            if (Paused || animation != null || animationQueue.Count > 0 || model.Status != RotationRunStatus.Playing) return;
+            if (Paused || Busy || model.Status != RotationRunStatus.Playing) return;
+            if (command == RotationBattleCommand.Left || command == RotationBattleCommand.Right || command == RotationBattleCommand.Rotate) fall.Reset();
+            if (command == RotationBattleCommand.Down || command == RotationBattleCommand.HardDrop) FreezeProjection();
+            if (command == RotationBattleCommand.HardDrop)
+            {
+                var active = model.ActiveCells(); var ghost = model.Ghost();
+                int distance = active.Length == 0 ? 0 : active[0].y - ghost[0].y;
+                ClearInput(); fallTime = 0;
+                if (fall.BeginRapid(distance)) { Render(); return; }
+                ExecuteCommand(command, false, distance); return;
+            }
+            ExecuteCommand(command, smoothDown, 0);
+        }
+        private void ExecuteCommand(RotationBattleCommand command, bool smoothDown, int distance)
+        {
+            var before = model.Snapshot;
             int serial = model.PieceSerial;
             if (!model.Execute(command)) return;
             bool settled = serial != model.PieceSerial || model.Events.Count > 0;
             if (settled)
             {
-                ClearInput(); Save(); fallTime = 0;
-                foreach (var entry in model.Events) if (view.Presentation.Duration(entry.Kind) > 0) animationQueue.Enqueue(entry);
+                fall.Reset(); ClearInput(); Save(); fallTime = 0;
+                foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Lock) landing.Begin(entry.Cells, distance);
+                QueueAnimations(before.next);
             }
-            if (animationQueue.Count > 0)
+            else if (command == RotationBattleCommand.Down && smoothDown)
             {
-                animation = animationQueue.Dequeue(); animationTime = 0; view.Render(model, animation, 0);
+                fall.BeginSoft(); fallTime = 0;
             }
-            else view.Render(model);
-            if (settled && animation == null && animationQueue.Count == 0) NotifySettlement();
+            Render();
+            if (settled && !Busy) NotifySettlement();
+        }
+        private void QueueAnimations(string nextPreview)
+        {
+            foreach (var entry in model.Events) if (view.Presentation.Duration(entry.Kind) > 0) animationQueue.Enqueue(entry);
+            if (animationQueue.Count == 0) return;
+            visual.Resolving = true; visual.NextPreview = nextPreview; BeginNextAnimation();
+        }
+        private void BeginNextAnimation()
+        {
+            visual.Compact = null; visual.TurnDegrees = 0;
+            if (animationQueue.Count == 0) { visual.Resolving = false; return; }
+            animation = animationQueue.Dequeue(); animationTime = 0;
+            animationDuration = view.Presentation.Duration(animation.Kind);
+            if (animation.Kind == RotationBattleEventKind.Rotate) turn.Begin(animation.Direction, animationDuration);
+            if (animation.Kind == RotationBattleEventKind.Compact)
+            {
+                visual.Compact = new RotationCompactTimeline(animation);
+                animationDuration = Math.Max(animationDuration, visual.Compact.Steps * view.Presentation.Motion.compactStepSeconds);
+            }
+        }
+        private void FreezeProjection()
+        {
+            if (visual.FreezeProjection) return;
+            float radius = 3;
+            foreach (var cell in model.Target) radius = Math.Max(radius, Math.Max(Math.Abs(cell.x), Math.Abs(cell.y)));
+            foreach (var cell in model.Snapshot.board) radius = Math.Max(radius, (float)Math.Sqrt(cell.x * cell.x + cell.y * cell.y));
+            foreach (var cell in model.Ghost()) radius = Math.Max(radius, Math.Abs(cell.x));
+            visual.Radius = radius; visual.MinY = -radius; visual.MaxY = Math.Max(radius, model.SpawnHeight + 2);
+            foreach (var cell in model.ActiveCells()) { visual.MaxY = Math.Max(visual.MaxY, cell.y); visual.MinY = Math.Min(visual.MinY, cell.y); }
+            visual.FreezeProjection = true;
+        }
+        private void Render()
+        {
+            visual.ActiveOffsetY = fall.OffsetY;
+            if (!Busy && !fall.Soft && !landing.Active) visual.FreezeProjection = false;
+            view.Render(model, animation, animation == null ? 1 : Mathf.Clamp01(animationTime / animationDuration), visual);
+        }
+        private void ResetMotion()
+        {
+            fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
+            visual.ActiveOffsetY = visual.TurnDegrees = 0; visual.Compact = null; visual.Resolving = visual.FreezeProjection = false;
         }
         private void NotifySettlement()
         {
@@ -136,34 +224,34 @@ namespace Rotation.Battle
         {
             if (disposed) return;
             bool changed = !Paused;
-            Paused = true; animation = null; animationQueue.Clear(); ClearInput(); fallTime = 0;
-            Save(); view.Render(model);
+            Paused = true; ClearInput(); fallTime = 0;
+            Save(); Render();
             if (changed && showDialog) PauseRequested?.Invoke();
         }
-        public void Resume() { if (disposed) return; Paused = false; fallTime = 0; ClearInput(); view.Render(model); }
+        public void Resume() { if (disposed) return; Paused = false; fallTime = 0; ClearInput(); Render(); }
         public void AdvanceLevel()
         {
             if (!model.AdvanceLevel()) return;
-            notified = false; Paused = false; fallTime = 0; ClearInput(); Save(); view.Render(model);
+            ResetMotion(); notified = false; Paused = false; fallTime = 0; ClearInput(); Save(); Render();
         }
         public bool TryRevive()
         {
             if (disposed || !model.TryRevive()) return false;
             ClearInput(); notified = false; fallTime = 0;
-            animation = null; animationQueue.Clear();
+            ResetMotion(); FreezeProjection();
             Save();
-            foreach (var entry in model.Events) if (view.Presentation.Duration(entry.Kind) > 0) animationQueue.Enqueue(entry);
+            QueueAnimations(model.Snapshot.next);
             // Flow closes the old settlement page before resuming and delivering a new settlement.
-            Paused = true; view.Render(model); return true;
+            Paused = true; Render(); return true;
         }
         public void Save()
         { if (!saves.Save(model.Snapshot)) Debug.LogError("[Rotation.Battle.Save] " + saves.LastError); }
         private void ClearInput(bool resetButtons = true)
-        { inputBoundary++; held = null; repeatTime = 0; doubleTap.Reset(); input.Reset(); if (resetButtons) view.ResetPresses(); }
+        { inputBoundary++; held = null; heldKey = null; pressFrame = -1; repeatTime = 0; doubleTap.Reset(); input.Reset(); if (resetButtons) view.ResetPresses(); }
         public void Dispose()
         {
             if (disposed) return;
-            Save(); ClearInput(); disposed = true; animation = null; animationQueue.Clear();
+            Save(); ClearInput(); disposed = true; ResetMotion();
             input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null;
         }
     }

@@ -16,6 +16,13 @@ namespace Rotation.Battle
         public int FrameId => source.FrameId;
         public RotationBattleInputSource(IInputSource source) { this.source = source; }
         public bool CanPress(int id) { Capture(); return ownsPointer && primaryId == id; }
+        public bool IsKeyHeld(UnityEngine.KeyCode key)
+        {
+            var sampled = Capture();
+            for (int i = 0; i < sampled.KeyCount; i++)
+                if (sampled.GetKey(i).Key == key) return sampled.GetKey(i).IsHeld;
+            return false;
+        }
         public InputSourceFrame Capture()
         {
             if (captured && capturedFrame == FrameId) return frame;

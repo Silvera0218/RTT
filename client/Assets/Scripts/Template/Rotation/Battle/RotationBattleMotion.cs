@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using Rotation.Levels;
+
+namespace Rotation.Battle
+{
+    [Serializable]
+    public sealed class RotationMotionSettings
+    {
+        public float softSeconds = .085f;
+        public float rapidBaseSeconds = .14f;
+        public float rapidPerCellSeconds = .012f;
+        public float rapidMaxSeconds = .32f;
+        public float landingSeconds = .17f;
+        public float landingPixels = 2.8f;
+        public float landingCompression = .10f;
+        public float rotateDamping = .82f;
+        public float rotateFrequency = 15.5f;
+        public float compactStepSeconds = .22f;
+        public void Validate()
+        {
+            foreach (float value in new[] { softSeconds, rapidBaseSeconds, rapidPerCellSeconds, rapidMaxSeconds,
+                landingSeconds, landingPixels, landingCompression, rotateDamping, rotateFrequency, compactStepSeconds })
+                if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0)
+                    throw new InvalidOperationException("Battle motion parameters must be finite and positive.");
+            if (rapidMaxSeconds < rapidBaseSeconds || landingCompression >= 1 || rotateDamping >= 1)
+                throw new InvalidOperationException("Battle motion limits are invalid.");
+        }
+        public static float FallProgress(float progress)
+        { float p = Math.Max(0, Math.Min(1, progress)); return p * (.25f + .75f * p); }
+    }
+
+    /// <summary>Only integer, collision-checked rows reach the model; interpolation offsets remain transient.</summary>
+    public sealed class RotationFallMotion
+    {
+        private readonly RotationMotionSettings settings;
+        private float time, softOffset, startOffset;
+        private int moved;
+        public bool Rapid { get; private set; }
+        public int GridDistance { get; private set; }
+        public float Duration { get; private set; }
+        public bool Soft => !Rapid && softOffset > 0;
+        public float OffsetY => Rapid ? startOffset + moved - (GridDistance + startOffset) * Progress
+            : softOffset * (1 - RotationMotionSettings.FallProgress(time / settings.softSeconds));
+        private float Progress => RotationMotionSettings.FallProgress(time / Duration);
+        public RotationFallMotion(RotationMotionSettings settings) { this.settings = settings; }
+        public void BeginSoft() { softOffset = 1 + OffsetY; time = 0; }
+        public void TickSoft(float delta)
+        { if (!Soft) return; time += Math.Max(0, delta); if (time >= settings.softSeconds) { softOffset = 0; time = 0; } }
+        public bool BeginRapid(int gridDistance)
+        {
+            startOffset = OffsetY; softOffset = 0; GridDistance = Math.Max(0, gridDistance); moved = 0; time = 0;
+            Duration = Math.Min(settings.rapidMaxSeconds, settings.rapidBaseSeconds + GridDistance * settings.rapidPerCellSeconds);
+            return Rapid = GridDistance > 0 || startOffset > 0;
+        }
+        public bool TickRapid(float delta, Func<bool> moveDown)
+        {
+            if (!Rapid) return false;
+            time = Math.Min(Duration, time + Math.Max(0, delta));
+            float travel = (GridDistance + startOffset) * Progress;
+            int rows = time >= Duration ? GridDistance : Math.Min(GridDistance, Math.Max(0, (int)Math.Floor(travel - startOffset)));
+            while (moved < rows)
+            {
+                if (!moveDown()) { Reset(); return true; }
+                moved++;
+            }
+            if (time < Duration) return false;
+            Reset(); return true;
+        }
+        public void Reset() { Rapid = false; softOffset = startOffset = time = 0; }
+    }
+
+    public sealed class RotationLandingMotion
+    {
+        private readonly RotationMotionSettings settings;
+        private readonly HashSet<int> cells = new HashSet<int>();
+        private float age, strength;
+        public bool Active => cells.Count > 0 && age < settings.landingSeconds;
+        private float Progress => Math.Min(1, age / settings.landingSeconds);
+        private float Fade => (1 - Progress) * (1 - Progress);
+        public float OffsetX => Active ? (float)Math.Sin(age * 85) * settings.landingPixels * strength * Fade * .55f : 0;
+        public float OffsetY => Active ? (float)Math.Cos(age * 95) * settings.landingPixels * strength * Fade : 0;
+        public RotationLandingMotion(RotationMotionSettings settings) { this.settings = settings; }
+        public void Begin(IEnumerable<RotationBoardCell> landed, int distance)
+        {
+            cells.Clear(); foreach (var cell in landed) cells.Add(cell.id);
+            age = 0; strength = .45f + .55f * Math.Min(1, Math.Max(0, distance) / 10f);
+        }
+        public float Scale(int id) => Active && cells.Contains(id)
+            ? 1 - settings.landingCompression * strength * (float)Math.Cos(Progress * Math.PI * 3) * Fade : 1;
+        public void Tick(float delta) { if (Active) age += Math.Max(0, delta); }
+        public void Reset() { cells.Clear(); age = 0; }
+    }
+
+    public sealed class RotationTurnMotion
+    {
+        private readonly RotationMotionSettings settings;
+        private double angle, velocity, target, elapsed, limit;
+        public float Degrees => (float)(angle * 180 / Math.PI);
+        public RotationTurnMotion(RotationMotionSettings settings) { this.settings = settings; }
+        public void Begin(int direction, float maxSeconds)
+        { angle = elapsed = 0; velocity = direction * .55; target = direction * Math.PI / 2; limit = maxSeconds; }
+        public bool Tick(float delta)
+        {
+            double remaining = Math.Min(Math.Max(0, delta), Math.Max(0, limit - elapsed)); elapsed += remaining;
+            while (remaining > 0)
+            {
+                double step = Math.Min(remaining, 1.0 / 120); remaining -= step;
+                velocity += (-2 * settings.rotateDamping * settings.rotateFrequency * velocity
+                    - settings.rotateFrequency * settings.rotateFrequency * (angle - target)) * step;
+                angle += velocity * step;
+            }
+            bool done = elapsed >= limit || Math.Abs(angle - target) < .0025 && Math.Abs(velocity) < .035;
+            if (done) angle = target;
+            return done;
+        }
+    }
+
+    /// <summary>v5 source/target occupancy scheduling allows trains to follow a vacated cell together.</summary>
+    public sealed class RotationCompactTimeline
+    {
+        private readonly struct Point
+        {
+            public readonly float X, Y, At;
+            public Point(float x, float y, float at) { X = x; Y = y; At = at; }
+        }
+        private readonly struct Occupancy
+        {
+            public readonly int Id, Dx, Dy;
+            public readonly float Start, End;
+            public readonly bool Source;
+            public Occupancy(int id, int dx, int dy, float start, bool source)
+            { Id = id; Dx = dx; Dy = dy; Start = start; End = start + 1; Source = source; }
+        }
+        private readonly Dictionary<int, List<Point>> paths = new Dictionary<int, List<Point>>();
+        public float Steps { get; private set; }
+        public RotationCompactTimeline(RotationBattleEvent animation)
+        {
+            foreach (var cell in animation.Before) paths.Add(cell.id, new List<Point> { new Point(cell.x, cell.y, 0) });
+            var occupied = new Dictionary<RotationCell, Occupancy>();
+            foreach (var step in animation.Steps)
+            {
+                var path = paths[step.CellId]; var last = path[path.Count - 1]; float start = last.At;
+                int dx = step.To.x - step.From.x, dy = step.To.y - step.From.y;
+                if (occupied.TryGetValue(step.From, out var source)) start = Math.Max(start, source.End);
+                if (occupied.TryGetValue(step.To, out var target))
+                    start = Math.Max(start, target.Source && target.Id != step.CellId && target.Dx == dx && target.Dy == dy ? target.Start : target.End);
+                if (start > last.At) path.Add(new Point(last.X, last.Y, start));
+                path.Add(new Point(step.To.x, step.To.y, start + 1));
+                occupied[step.From] = new Occupancy(step.CellId, dx, dy, start, true);
+                occupied[step.To] = new Occupancy(step.CellId, dx, dy, start, false);
+                Steps = Math.Max(Steps, start + 1);
+            }
+        }
+        public void Position(int id, float progress, out float x, out float y)
+        {
+            var path = paths[id]; float at = Ease(progress) * Steps;
+            var last = path[0];
+            for (int i = 1; i < path.Count; i++)
+            {
+                var next = path[i];
+                if (at <= next.At)
+                {
+                    float p = next.At == last.At ? 1 : Math.Max(0, Math.Min(1, (at - last.At) / (next.At - last.At)));
+                    x = last.X + (next.X - last.X) * p; y = last.Y + (next.Y - last.Y) * p; return;
+                }
+                last = next;
+            }
+            x = last.X; y = last.Y;
+        }
+        private static float Ease(float progress)
+        {
+            if (progress <= 0) return 0; if (progress >= 1) return 1;
+            double lo = 0, hi = 1, t = .5;
+            for (int i = 0; i < 18; i++)
+            {
+                t = (lo + hi) / 2;
+                double x = 3 * (1 - t) * (1 - t) * t * .77 + 3 * (1 - t) * t * t * .175 + t * t * t;
+                if (x < progress) lo = t; else hi = t;
+            }
+            return (float)(3 * (1 - t) * t * t + t * t * t);
+        }
+    }
+
+    /// <summary>Read by the view only. No model coordinates or prefab transforms are changed by rendering.</summary>
+    public sealed class RotationBattleVisualFrame
+    {
+        public float ActiveOffsetY, TurnDegrees;
+        public bool Resolving, FreezeProjection;
+        public string NextPreview;
+        public float Radius, MinY, MaxY;
+        public RotationCompactTimeline Compact;
+        public RotationLandingMotion Landing;
+    }
+}

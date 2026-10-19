@@ -40,6 +40,17 @@ MonoBehaviour:
   outlineWidth: 2
   outlineColor: {r: 1, g: 1, b: 1, a: 0.65}
   ghostAlpha: 0.22
-  rotateSeconds: 0.22
-  clearSeconds: 0.18
-  compactSeconds: 0.22
+  rotateSeconds: 2
+  clearSeconds: 0.34
+  compactSeconds: 0.44
+  motion:
+    softSeconds: 0.085
+    rapidBaseSeconds: 0.14
+    rapidPerCellSeconds: 0.012
+    rapidMaxSeconds: 0.32
+    landingSeconds: 0.17
+    landingPixels: 2.8
+    landingCompression: 0.1
+    rotateDamping: 0.82
+    rotateFrequency: 15.5
+    compactStepSeconds: 0.22

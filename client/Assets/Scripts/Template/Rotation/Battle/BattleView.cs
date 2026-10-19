@@ -70,7 +70,7 @@ namespace Rotation.Battle
             if (commandButtons == null || commandButtons.Length != 5) resources.Error("commandButtons", "Missing command buttons; available gestures and keys remain active.");
             if (commandButtons != null) for (int i = 0; i < commandButtons.Length; i++) resources.Check(commandButtons[i], "commandButtons[" + i + "]");
         }
-        public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float animationProgress = 1)
+        public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float animationProgress = 1, RotationBattleVisualFrame visual = null)
         {
             var state = model.Snapshot;
             if (totalScore != null && styledScore) totalScore.text = presentation.ColoredScore(state.totalScore);
@@ -80,9 +80,10 @@ namespace Rotation.Battle
             if (dropCount != null) dropCount.text = model.DropsRemaining.ToString(CultureInfo.InvariantCulture);
             if (progress != null) { progress.minValue = 0; progress.maxValue = model.Goal; progress.SetValueWithoutNotify(Mathf.Clamp(state.levelScore, 0, model.Goal)); }
             if (hearts != null) for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
-            current?.Render(state.current);
-            next?.Render(new RotationPiece { type = state.next, color = state.next, shape = RotationShapes.Get(state.next) });
-            board.Render(model, animation, animationProgress);
+            current?.Render(visual != null && visual.Resolving ? null : state.current);
+            string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;
+            next?.Render(new RotationPiece { type = nextType, color = nextType, shape = RotationShapes.Get(nextType) });
+            board.Render(model, animation, animationProgress, visual);
         }
         public void ResetPresses() { if (commandButtons != null) foreach (var button in commandButtons) if (button != null) button.ResetPress(); }
         private void Update() => controller?.Tick(Time.unscaledDeltaTime);

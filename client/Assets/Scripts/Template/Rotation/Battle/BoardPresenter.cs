@@ -12,10 +12,11 @@ namespace Rotation.Battle
         private readonly RectTransform root;
         private readonly RotationBattlePresentation settings;
         private readonly RotationCellPool pool;
+        private readonly Canvas canvas;
         public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings)
-        { this.root = root; this.settings = settings; pool = new RotationCellPool(template, root); }
+        { this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>(); pool = new RotationCellPool(template, root); }
 
-        public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1)
+        public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
         {
             var state = model.Snapshot; var target = animation?.Target ?? model.Target;
             var active = animation == null ? model.ActiveCells() : Array.Empty<RotationBoardCell>();
@@ -29,8 +30,11 @@ namespace Rotation.Battle
             float maxY = Mathf.Max(radius, model.SpawnHeight + 2);
             float minY = -radius;
             foreach (var c in active.Concat(ghost)) { minY = Mathf.Min(minY, c.y); maxY = Mathf.Max(maxY, c.y); }
+            if (visual != null && visual.FreezeProjection) { radius = visual.Radius; minY = visual.MinY; maxY = visual.MaxY; }
             float size = Mathf.Max(1, Mathf.Min(root.rect.width / (2 * radius + 3), root.rect.height / (maxY - minY + 3)));
             Vector2 origin = new Vector2(0, -(maxY + minY) * size * .5f);
+            if (visual?.Landing != null)
+                origin += new Vector2(visual.Landing.OffsetX, visual.Landing.OffsetY) / (canvas != null ? Mathf.Max(.001f, canvas.scaleFactor) : 1);
             Vector2 Position(float x, float y) => origin + new Vector2(x, y) * size;
             Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
             pool.Begin();
@@ -56,16 +60,21 @@ namespace Rotation.Battle
                 {
                     if (animation.Kind == RotationBattleEventKind.Rotate)
                     {
-                        angle = 90 * animation.Direction * progress;
+                        angle = visual != null ? visual.TurnDegrees : 90 * animation.Direction * progress;
                         float radians = angle * Mathf.Deg2Rad;
                         position = Position(c.x * Mathf.Cos(radians) - c.y * Mathf.Sin(radians), c.x * Mathf.Sin(radians) + c.y * Mathf.Cos(radians));
                     }
                     else if (animation.Kind == RotationBattleEventKind.Clear && !after.ContainsKey(c.id)) scale = 1 - progress;
+                    else if (animation.Kind == RotationBattleEventKind.Compact && visual?.Compact != null)
+                    {
+                        visual.Compact.Position(c.id, progress, out float x, out float y); position = Position(x, y);
+                    }
                     else if (after.TryGetValue(c.id, out var destination)) position = Vector2.Lerp(position, Position(destination.x, destination.y), progress);
                 }
+                if (visual?.Landing != null) scale *= visual.Landing.Scale(c.id);
                 DrawBlock(position, cellSize * scale, c.color, Color.white, angle);
             }
-            if (animation == null) foreach (var c in active) DrawBlock(Position(c.x, c.y), cellSize, c.color, Color.white);
+            if (animation == null) foreach (var c in active) DrawBlock(Position(c.x, c.y + (visual?.ActiveOffsetY ?? 0)), cellSize, c.color, Color.white);
             pool.End();
         }
         private void DrawBlock(Vector2 position, Vector2 size, string id, Color color, float angle = 0)

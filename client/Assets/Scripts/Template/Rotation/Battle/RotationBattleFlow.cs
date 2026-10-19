@@ -115,7 +115,7 @@ namespace Rotation.Battle
             try
             {
                 controller.Pause(false); var state = controller.Snapshot; var token = lifetime.Token;
-                if (!settlement && state.status == RotationRunStatus.Playing)
+                if (!settlement && (state.status == RotationRunStatus.Playing || controller.HasPendingMotion))
                 {
                     if (await Choice("游戏暂停", "", "继续游戏", "返回主页", token)) controller.Resume(); else Leave();
                     return;
