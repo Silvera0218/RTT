@@ -36,6 +36,8 @@ namespace AiPsd.PrefabTool.Runtime
         public string layerPath;
         public string anchor;
         public float opacity = 1f;
+        // Optional tint for shared white UI sprites. Missing values retain the original white tint.
+        public PsdUiColor imageTint;
         public PsdUiBounds bounds;
         public string exportPath;
         public string[] tags;

@@ -9,7 +9,7 @@
     {
       "id": "矩形 2",
       "name": "矩形 2",
-      "exportName": "矩形 2",
+      "exportName": "Common_mask",
       "sourceName": "矩形 2",
       "sourceLayerPath": "暂停/矩形 2",
       "sourceHasChildren": false,
@@ -24,6 +24,7 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
+      "imageTint": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0},
       "opacity": 0.5019607843137255,
       "bounds": {
         "x": -37,
@@ -31,7 +32,7 @@
         "width": 1139,
         "height": 2554
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -39,7 +40,7 @@
     {
       "id": "组 4",
       "name": "组 4",
-      "exportName": "组 4",
+      "exportName": "panel_large",
       "sourceName": "组 4",
       "sourceLayerPath": "暂停/组 3/组 4",
       "sourceHasChildren": false,
@@ -61,7 +62,7 @@
         "width": 1048,
         "height": 1432
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -69,7 +70,7 @@
     {
       "id": "组 1",
       "name": "组 1",
-      "exportName": "组 1",
+      "exportName": "btn_close",
       "sourceName": "组 1",
       "sourceLayerPath": "暂停/组 3/组 1",
       "sourceHasChildren": false,
@@ -91,7 +92,7 @@
         "width": 90,
         "height": 90
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -144,7 +145,7 @@
     {
       "id": "图层 8",
       "name": "图层 8",
-      "exportName": "图层 8",
+      "exportName": "btn_green",
       "sourceName": "图层 8",
       "sourceLayerPath": "暂停/图层 8",
       "sourceHasChildren": false,
@@ -166,7 +167,7 @@
         "width": 924,
         "height": 128
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -219,7 +220,7 @@
     {
       "id": "图层 10 拷贝 2",
       "name": "图层 10 拷贝 2",
-      "exportName": "图层 10 拷贝 2",
+      "exportName": "btn_orange",
       "sourceName": "图层 10 拷贝 2",
       "sourceLayerPath": "暂停/图层 10 拷贝 2",
       "sourceHasChildren": false,
@@ -241,7 +242,7 @@
         "width": 924,
         "height": 128
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -294,7 +295,7 @@
     {
       "id": "矩形 2 拷贝 17",
       "name": "矩形 2 拷贝 17",
-      "exportName": "矩形 2 拷贝 17",
+      "exportName": "section_header",
       "sourceName": "矩形 2 拷贝 17",
       "sourceLayerPath": "暂停/组 25/矩形 2 拷贝 17",
       "sourceHasChildren": false,
@@ -316,7 +317,7 @@
         "width": 879,
         "height": 63
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -369,7 +370,7 @@
     {
       "id": "矩形 1",
       "name": "矩形 1",
-      "exportName": "矩形 1",
+      "exportName": "Common_mask",
       "sourceName": "矩形 1",
       "sourceLayerPath": "暂停/组 23/矩形 1",
       "sourceHasChildren": false,
@@ -384,6 +385,7 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
+      "imageTint": {"r": 0.615686274509804, "g": 0.7137254901960784, "b": 0.9372549019607843, "a": 1.0},
       "opacity": 1,
       "bounds": {
         "x": 78,
@@ -391,7 +393,7 @@
         "width": 922,
         "height": 6
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -429,7 +431,7 @@
     {
       "id": "矩形 3 拷贝",
       "name": "矩形 3 拷贝",
-      "exportName": "矩形 3 拷贝",
+      "exportName": "tab_unselected",
       "sourceName": "矩形 3 拷贝",
       "sourceLayerPath": "暂停/组 23/矩形 3 拷贝",
       "sourceHasChildren": false,
@@ -451,7 +453,7 @@
         "width": 461,
         "height": 93
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -609,7 +611,7 @@
     {
       "id": "矩形 2 拷贝 7",
       "name": "矩形 2 拷贝 7",
-      "exportName": "矩形 2 拷贝 7",
+      "exportName": "矩形 2 拷贝 2",
       "sourceName": "矩形 2 拷贝 7",
       "sourceLayerPath": "暂停/组 23/矩形 2 拷贝 7",
       "sourceHasChildren": false,
@@ -639,7 +641,7 @@
     {
       "id": "矩形 2 拷贝 8",
       "name": "矩形 2 拷贝 8",
-      "exportName": "矩形 2 拷贝 8",
+      "exportName": "矩形 2 拷贝 2",
       "sourceName": "矩形 2 拷贝 8",
       "sourceLayerPath": "暂停/组 23/矩形 2 拷贝 8",
       "sourceHasChildren": false,
@@ -669,7 +671,7 @@
     {
       "id": "矩形 2 拷贝 9",
       "name": "矩形 2 拷贝 9",
-      "exportName": "矩形 2 拷贝 9",
+      "exportName": "矩形 2 拷贝 2",
       "sourceName": "矩形 2 拷贝 9",
       "sourceLayerPath": "暂停/组 23/矩形 2 拷贝 9",
       "sourceHasChildren": false,
@@ -699,7 +701,7 @@
     {
       "id": "图层 9",
       "name": "图层 9",
-      "exportName": "图层 9",
+      "exportName": "prop_chanzi",
       "sourceName": "图层 9",
       "sourceLayerPath": "暂停/组 23/图层 9",
       "sourceHasChildren": false,
@@ -715,13 +717,8 @@
       "renderSource": "raw",
       "anchor": "mm",
       "opacity": 1,
-      "bounds": {
-        "x": 111,
-        "y": 1139,
-        "width": 93,
-        "height": 107
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "bounds": {"x": 92.0, "y": 1133.0, "width": 128.0, "height": 128.0},
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -729,7 +726,7 @@
     {
       "id": "图层 10",
       "name": "图层 10",
-      "exportName": "图层 10",
+      "exportName": "prop_huankuai",
       "sourceName": "图层 10",
       "sourceLayerPath": "暂停/组 23/图层 10",
       "sourceHasChildren": false,
@@ -745,13 +742,8 @@
       "renderSource": "raw",
       "anchor": "mm",
       "opacity": 1,
-      "bounds": {
-        "x": 247,
-        "y": 1142,
-        "width": 93,
-        "height": 113
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "bounds": {"x": 228.0, "y": 1133.0, "width": 128.0, "height": 128.0},
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -759,7 +751,7 @@
     {
       "id": "图层 11",
       "name": "图层 11",
-      "exportName": "图层 11",
+      "exportName": "prop_buchong",
       "sourceName": "图层 11",
       "sourceLayerPath": "暂停/组 23/图层 11",
       "sourceHasChildren": false,
@@ -775,13 +767,8 @@
       "renderSource": "raw",
       "anchor": "mm",
       "opacity": 1,
-      "bounds": {
-        "x": 387,
-        "y": 1158,
-        "width": 108,
-        "height": 88
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "bounds": {"x": 376.0, "y": 1133.0, "width": 128.0, "height": 128.0},
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -789,7 +776,7 @@
     {
       "id": "图层 12",
       "name": "图层 12",
-      "exportName": "图层 12",
+      "exportName": "prop_bianse",
       "sourceName": "图层 12",
       "sourceLayerPath": "暂停/组 23/图层 12",
       "sourceHasChildren": false,
@@ -805,13 +792,8 @@
       "renderSource": "raw",
       "anchor": "mm",
       "opacity": 1,
-      "bounds": {
-        "x": 538,
-        "y": 1148,
-        "width": 81,
-        "height": 108
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "bounds": {"x": 513.0, "y": 1133.0, "width": 128.0, "height": 128.0},
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -819,7 +801,7 @@
     {
       "id": "图层 13",
       "name": "图层 13",
-      "exportName": "图层 13",
+      "exportName": "prop_shengming",
       "sourceName": "图层 13",
       "sourceLayerPath": "暂停/组 23/图层 13",
       "sourceHasChildren": false,
@@ -835,13 +817,8 @@
       "renderSource": "raw",
       "anchor": "mm",
       "opacity": 1,
-      "bounds": {
-        "x": 662,
-        "y": 1167,
-        "width": 97,
-        "height": 83
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/PauseUI",
+      "bounds": {"x": 645.0, "y": 1133.0, "width": 128.0, "height": 128.0},
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true

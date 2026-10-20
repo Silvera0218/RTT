@@ -1,34 +1,94 @@
 [
   {
-    "path": "G:\\ai\\cehua_config\\C_常量表.xlsx",
-    "exportfile": "G:/wenming/wm_client/1.clientData/lua/lua0/cfg\\ConstCfgs.json",
-    "root": "ConstConfig",
-    "item": "Const",
+    "path": "G:\\ai_proj\\rotation\\cehua_config\\C_常量表.xlsx",
+    "exportfile": "G:\\ai_proj\\rotation\\client\\Assets\\YooAssets\\DefaultPackage\\Config\\Json\\ConstCfgs.json",
+    "root": "ConstConfigConfig",
+    "item": "ConstConfig",
     "isitem": true,
     "schema": {
-      "MAX_NAME_LEN": [
-        "int",
-        "昵称最多多少个字符"
+      "first_day_reward": [
+        [
+          "int"
+        ],
+        "示例常量：第一天登录奖励库"
       ],
-      "PET_BASE_SPEED": [
-        "int",
-        "宠物基础速度(走一步需要多少毫秒)"
+      "second_day_reward": [
+        [
+          "int"
+        ],
+        "示例常量：第二天登录奖励库"
       ],
-      "MAX_UPDATES_COUNT": [
+      "rotation_battle_minX": [
         "int",
-        "最大动态数量限制"
+        "逻辑场地最小X"
       ],
-      "MAX_COMMENTS_COUNT": [
+      "rotation_battle_maxX": [
         "int",
-        "最大评论数量限制"
+        "逻辑场地最大X"
       ],
-      "MAX_PICTURES_COUNT": [
+      "rotation_battle_minY": [
         "int",
-        "最大配图数量限制"
+        "逻辑场地最小Y"
       ],
-      "MAX_FRIEND_COUNT": [
+      "rotation_battle_maxY": [
         "int",
-        "好友上限"
+        "逻辑场地最大Y"
+      ],
+      "rotation_battle_lives": [
+        "int",
+        "初始生命"
+      ],
+      "rotation_battle_pointsPerCell": [
+        "int",
+        "普通格基础分"
+      ],
+      "rotation_battle_lineMinimum": [
+        "int",
+        "同色直线最短长度"
+      ],
+      "rotation_battle_connectedMinimum": [
+        "int",
+        "同色连通组最少格数"
+      ],
+      "rotation_battle_firstBonus": [
+        "int",
+        "四格同色奖励"
+      ],
+      "rotation_battle_secondBonus": [
+        "int",
+        "五格同色奖励"
+      ],
+      "rotation_battle_bonusEnd": [
+        "int",
+        "奖励递推终点"
+      ],
+      "rotation_battle_fallSeconds": [
+        "float",
+        "自然下落间隔（秒）"
+      ],
+      "rotation_battle_torqueThreshold": [
+        "float",
+        "结构旋转平均X阈值"
+      ],
+      "rotation_battle_comboStep": [
+        "float",
+        "连击及连消每次加成"
+      ],
+      "rotation_battle_clearCoins": [
+        "float",
+        "通关金币基础值"
+      ],
+      "rotation_battle_coinLogMultiplier": [
+        "float",
+        "关号自然对数金币系数"
+      ],
+      "rotation_battle_overflowDivisor": [
+        "float",
+        "超额分转换金币除数"
+      ],
+      "rotation_battle_revive_extraDrops": [
+        "int",
+        "广告复活增加投放次数"
       ]
     }
   }

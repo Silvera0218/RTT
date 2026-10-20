@@ -25,7 +25,7 @@ SpriteAtlas:
       m_BuildTarget: WebGL
       m_MaxTextureSize: 2048
       m_ResizeAlgorithm: 0
-      m_TextureFormat: -1
+      m_TextureFormat: 50
       m_TextureCompression: 0
       m_CompressionQuality: 50
       m_CrunchedCompression: 0
@@ -46,10 +46,8 @@ SpriteAtlas:
     variantMultiplier: 1
     packables:
     - {fileID: 21300000, guid: 6ee7df3959aa65c4dbb1d88c0b9a965b, type: 3}
-    - {fileID: 21300000, guid: b17ecc39a120fed48ac007914255cf0f, type: 3}
     - {fileID: 21300000, guid: 3b3265201ef950e479f7e7ee7ac3ba3f, type: 3}
     - {fileID: 21300000, guid: 6555d21e534a88f4bb52e2cf5a5ae838, type: 3}
-    - {fileID: 21300000, guid: 2da3b79cec06e5e45b82d0bcab4b9ec4, type: 3}
     - {fileID: 21300000, guid: b0803296fdbcb8742bb70df224b95985, type: 3}
     - {fileID: 21300000, guid: 7db77999d04022c45be7d3ab37b20fbd, type: 3}
     - {fileID: 21300000, guid: 21d462717e278a2488057d0253f44474, type: 3}
@@ -65,17 +63,14 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 187658a1ce8e2cc4c9864851a97c27c3, type: 3}
     - {fileID: 21300000, guid: 73f212ac0ff87ff40bcb4689362b5914, type: 3}
     - {fileID: 21300000, guid: def14cc9ff9d8c640850ce4d3d3a4e63, type: 3}
-    - {fileID: 21300000, guid: 4e904927aede211449d5b6aa35ec8573, type: 3}
     - {fileID: 21300000, guid: f33f0b46e52de2e40b5c012a8d779980, type: 3}
     - {fileID: 21300000, guid: 5e70798df991d66478b05157e018dcd7, type: 3}
-    - {fileID: 21300000, guid: 275cfbf09d411e040af8b9604c126659, type: 3}
     bindAsDefault: 0
     isAtlasV2: 0
     cachedData: {fileID: 0}
     packedSpriteRenderDataKeys:
     - 3b3265201ef950e479f7e7ee7ac3ba3f: 21300000
     - 43e47e2043a476946a9431379e16d38b: 21300000
-    - 275cfbf09d411e040af8b9604c126659: 21300000
     - b7efddf0396d3a94492bd39d0376959d: 21300000
     - 21d462717e278a2488057d0253f44474: 21300000
     - 187658a1ce8e2cc4c9864851a97c27c3: 21300000
@@ -83,16 +78,13 @@ SpriteAtlas:
     - f33f0b46e52de2e40b5c012a8d779980: 21300000
     - b0803296fdbcb8742bb70df224b95985: 21300000
     - 8b7e50c699b4b7a4ba84d43bc6c99c96: 21300000
-    - 4e904927aede211449d5b6aa35ec8573: 21300000
     - 0f0116a83b5175b43b98c77bddf4bb86: 21300000
-    - b17ecc39a120fed48ac007914255cf0f: 21300000
     - 6ee7df3959aa65c4dbb1d88c0b9a965b: 21300000
     - 7db77999d04022c45be7d3ab37b20fbd: 21300000
     - def14cc9ff9d8c640850ce4d3d3a4e63: 21300000
     - 4ea89b0a150f04746b0419ee98807cf4: 21300000
     - 5be547aab75dc654884388a3a6fe9e28: 21300000
     - 1346094cc9d06eb4e84fce36df301d84: 21300000
-    - 2da3b79cec06e5e45b82d0bcab4b9ec4: 21300000
     - 73f212ac0ff87ff40bcb4689362b5914: 21300000
     - 5e70798df991d66478b05157e018dcd7: 21300000
     - 6555d21e534a88f4bb52e2cf5a5ae838: 21300000
@@ -101,7 +93,6 @@ SpriteAtlas:
   m_PackedSprites:
   - {fileID: 21300000, guid: 3b3265201ef950e479f7e7ee7ac3ba3f, type: 3}
   - {fileID: 21300000, guid: 43e47e2043a476946a9431379e16d38b, type: 3}
-  - {fileID: 21300000, guid: 275cfbf09d411e040af8b9604c126659, type: 3}
   - {fileID: 21300000, guid: b7efddf0396d3a94492bd39d0376959d, type: 3}
   - {fileID: 21300000, guid: 21d462717e278a2488057d0253f44474, type: 3}
   - {fileID: 21300000, guid: 187658a1ce8e2cc4c9864851a97c27c3, type: 3}
@@ -109,16 +100,13 @@ SpriteAtlas:
   - {fileID: 21300000, guid: f33f0b46e52de2e40b5c012a8d779980, type: 3}
   - {fileID: 21300000, guid: b0803296fdbcb8742bb70df224b95985, type: 3}
   - {fileID: 21300000, guid: 8b7e50c699b4b7a4ba84d43bc6c99c96, type: 3}
-  - {fileID: 21300000, guid: 4e904927aede211449d5b6aa35ec8573, type: 3}
   - {fileID: 21300000, guid: 0f0116a83b5175b43b98c77bddf4bb86, type: 3}
-  - {fileID: 21300000, guid: b17ecc39a120fed48ac007914255cf0f, type: 3}
   - {fileID: 21300000, guid: 6ee7df3959aa65c4dbb1d88c0b9a965b, type: 3}
   - {fileID: 21300000, guid: 7db77999d04022c45be7d3ab37b20fbd, type: 3}
   - {fileID: 21300000, guid: def14cc9ff9d8c640850ce4d3d3a4e63, type: 3}
   - {fileID: 21300000, guid: 4ea89b0a150f04746b0419ee98807cf4, type: 3}
   - {fileID: 21300000, guid: 5be547aab75dc654884388a3a6fe9e28, type: 3}
   - {fileID: 21300000, guid: 1346094cc9d06eb4e84fce36df301d84, type: 3}
-  - {fileID: 21300000, guid: 2da3b79cec06e5e45b82d0bcab4b9ec4, type: 3}
   - {fileID: 21300000, guid: 73f212ac0ff87ff40bcb4689362b5914, type: 3}
   - {fileID: 21300000, guid: 5e70798df991d66478b05157e018dcd7, type: 3}
   - {fileID: 21300000, guid: 6555d21e534a88f4bb52e2cf5a5ae838, type: 3}
@@ -126,7 +114,6 @@ SpriteAtlas:
   m_PackedSpriteNamesToIndex:
   - cloud-fluffy-stacked-light
   - num_8
-  - "\u6309\u94AE \u62F7\u8D1D"
   - num_9
   - num_0
   - pixel-book-icon-light-blue
@@ -134,16 +121,13 @@ SpriteAtlas:
   - "\u56FE\u5C42 3"
   - cloud-wide-low-light
   - num_7
-  - "\u56FE\u5C42 2"
   - num_2
-  - "cloud-fluffy-stacked-light \u62F7\u8D1D"
   - avatar-frame-square
   - crown-pixel-simple
   - trophy-yellow
   - num_6
   - num_4
   - num_5
-  - "cloud-wide-low-light \u62F7\u8D1D"
   - pixel-settings-icon-book-style
   - "\u5C9B"
   - cloud-sweeping-light

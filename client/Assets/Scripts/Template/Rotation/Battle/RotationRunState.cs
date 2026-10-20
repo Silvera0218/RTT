@@ -13,6 +13,9 @@ namespace Rotation.Battle
     {
         public int id, x, y;
         public string color;
+        public string effectId;
+        public bool coin, mirror;
+        public int diamondMultiplier;
         public RotationCell Position => new RotationCell(x, y);
         public RotationBoardCell Clone() => (RotationBoardCell)MemberwiseClone();
     }
@@ -22,10 +25,11 @@ namespace Rotation.Battle
     {
         public string type;
         public string color;
+        public string effectId;
         public int x, y;
         public RotationCell[] shape;
         public RotationPiece Clone() => new RotationPiece
-        { type = type, color = color, x = x, y = y, shape = (RotationCell[])shape.Clone() };
+        { type = type, color = color, x = x, y = y, shape = (RotationCell[])shape.Clone(), effectId = effectId };
     }
 
     /// <summary>Only settled, deterministic state is persisted. Presentation never owns gameplay data.</summary>
@@ -45,6 +49,11 @@ namespace Rotation.Battle
         public string levelId, phaseId;
         public int totalScore, levelScore, lives, coins, dropsUsed;
         public int extraDrops;
+        public bool itemsInitialized;
+        public uint itemRandomState;
+        public List<RotationInventoryEntry> inventory = new List<RotationInventoryEntry>();
+        public RotationSupplyState supply;
+        public List<RotationInventoryEntry> shopPurchases = new List<RotationInventoryEntry>();
         public int chain, clearStreak;
         public bool fallbackUsed, rewardPaid;
         public RotationRunStatus status;
@@ -55,10 +64,32 @@ namespace Rotation.Battle
             var result = (RotationRunState)MemberwiseClone();
             result.bag = new List<string>(bag);
             result.board = board.Select(c => c.Clone()).ToList();
+            result.inventory = inventory?.Select(i => i?.Clone()).ToList() ?? new List<RotationInventoryEntry>();
+            result.supply = supply?.Clone();
+            result.shopPurchases = shopPurchases?.Select(i => i?.Clone()).ToList() ?? new List<RotationInventoryEntry>();
             result.current = current?.Clone();
             result.failedPiece = failedPiece?.Clone();
             return result;
         }
+    }
+
+    [Serializable]
+    public sealed class RotationInventoryEntry
+    {
+        public string id;
+        public int count;
+        public RotationInventoryEntry Clone() => (RotationInventoryEntry)MemberwiseClone();
+    }
+
+    [Serializable]
+    public sealed class RotationSupplyState
+    {
+        public bool entered, claimed;
+        public int levelIndex, freeRefreshes, adRefreshes;
+        public string selected, received;
+        public string[] options;
+        public RotationSupplyState Clone()
+        { var copy = (RotationSupplyState)MemberwiseClone(); copy.options = options == null ? null : (string[])options.Clone(); return copy; }
     }
 
     public enum RotationBattleEventKind { Lock, Miss, Rotate, Clear, Compact, Phase, Complete, Lose }

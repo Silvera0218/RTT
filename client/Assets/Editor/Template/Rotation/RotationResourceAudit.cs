@@ -53,8 +53,14 @@ namespace MiniGameKit.Template.Editor
             CheckPage(errors, "LoginView", typeof(LoginView), new[] { "accountInput", "loginButton" });
             CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
-            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "coinCount", "dropCount", "progress", "hearts", "pauseButton", "commandButtons", "itemGroup", "bagButton" });
-            CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea" });
+            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "coinCount", "dropCount", "progress", "hearts", "pauseButton", "commandButtons", "itemGroup", "bagButton", "itemSlots", "coinDisplays" });
+            CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea", "coinDisplays" });
+            CheckPage(errors, "BattleBagView", typeof(BattleBagView), new[] { "background", "closeButton", "quickSlots", "reserveTemplate", "scroll", "reserveList", "quickCount", "reserveCount" });
+            CheckPage(errors, "SupplyView", typeof(SupplyView), new[] { "options", "confirmButton", "refreshButton", "nextButton", "coinCount", "refreshText", "adSettings", "storeButton", "coinArea", "interaction" });
+            CheckPage(errors, "StoreView", typeof(StoreView), new[] { "list", "itemTemplate", "buyTab", "sellTab", "returnButton", "buyBackground", "sellBackground", "coins", "interaction" });
+            CheckPage(errors, "StorePopupView", typeof(StorePopupView), new[] { "icon", "mask", "itemName", "description", "ownedCount", "cost", "buyButton", "closeButton" });
+            Check(errors, "Store bindings/features", RotationStoreSetup.Validate);
+            Check(errors, "Item config and bindings", RotationItemSetup.Validate);
             Check(errors, "Settlement bindings", RotationSettlementSetup.Validate);
             Check(errors, "MainView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.MainPath).GetComponent<MainView>().ValidateBindings());
             Check(errors, "BattleView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.BattlePath).GetComponent<BattleView>().ValidateBindings());
@@ -62,9 +68,9 @@ namespace MiniGameKit.Template.Editor
             Check(errors, "Interaction targets and presentation", RotationBattleSetup.Validate);
             Check(errors, "Score style", () => AssetDatabase.LoadAssetAtPath<RotationScoreStyle>(RotationBattleSetup.ScoreStylePath).Validate());
             var config = AssetDatabase.LoadAssetAtPath<UIConfig>("Assets/Resources/Config/UIConfig.asset");
-            var names = new[] { "loading", "login", "main", "popup", "battle", "settle" };
-            var pages = new[] { "LoadingView", "LoginView", "MainView", "PopupView", "BattleView", "SettleView" };
-            var layers = new[] { 5, 1, 1, 3, 1, 3 };
+            var names = new[] { "loading", "login", "main", "popup", "battle", "settle", "battleBag", "supply", "store", "storePopup" };
+            var pages = new[] { "LoadingView", "LoginView", "MainView", "PopupView", "BattleView", "SettleView", "BattleBagView", "SupplyView", "StoreView", "StorePopupView" };
+            var layers = new[] { 5, 1, 1, 3, 1, 3, 3, 3, 3, 3 };
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;

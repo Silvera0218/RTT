@@ -1,0 +1,77 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!687078895 &4343727234628468602
+SpriteAtlas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: PauseUI
+  m_EditorData:
+    serializedVersion: 2
+    textureSettings:
+      serializedVersion: 2
+      anisoLevel: 1
+      compressionQuality: 50
+      maxTextureSize: 2048
+      textureCompression: 0
+      filterMode: 1
+      generateMipMaps: 0
+      readable: 0
+      crunchedCompression: 0
+      sRGB: 1
+    platformSettings:
+    - serializedVersion: 3
+      m_BuildTarget: WebGL
+      m_MaxTextureSize: 2048
+      m_ResizeAlgorithm: 0
+      m_TextureFormat: 50
+      m_TextureCompression: 0
+      m_CompressionQuality: 50
+      m_CrunchedCompression: 0
+      m_AllowsAlphaSplitting: 0
+      m_Overridden: 1
+      m_IgnorePlatformSupport: 0
+      m_AndroidETC2FallbackOverride: 0
+      m_ForceMaximumCompressionQuality_BC6H_BC7: 0
+    packingSettings:
+      serializedVersion: 2
+      padding: 4
+      blockOffset: 1
+      allowAlphaSplitting: 0
+      enableRotation: 0
+      enableTightPacking: 0
+      enableAlphaDilation: 1
+    secondaryTextureSettings: {}
+    variantMultiplier: 1
+    packables:
+    - {fileID: 21300000, guid: d9f3a7a2220fb1547bfe79d5721f5be5, type: 3}
+    - {fileID: 21300000, guid: d8c2f5e864e7c7245ba6926955929ff1, type: 3}
+    - {fileID: 21300000, guid: 8964e4c8d2ff65943927ef21e8516759, type: 3}
+    - {fileID: 21300000, guid: b073377941ebfef458b9debd5fa1edf2, type: 3}
+    - {fileID: 21300000, guid: 2eb2d66781398df4f8a662921ef66481, type: 3}
+    bindAsDefault: 0
+    isAtlasV2: 0
+    cachedData: {fileID: 0}
+    packedSpriteRenderDataKeys:
+    - d9f3a7a2220fb1547bfe79d5721f5be5: 21300000
+    - 2eb2d66781398df4f8a662921ef66481: 21300000
+    - 8964e4c8d2ff65943927ef21e8516759: 21300000
+    - d8c2f5e864e7c7245ba6926955929ff1: 21300000
+    - b073377941ebfef458b9debd5fa1edf2: 21300000
+  m_MasterAtlas: {fileID: 0}
+  m_PackedSprites:
+  - {fileID: 21300000, guid: d9f3a7a2220fb1547bfe79d5721f5be5, type: 3}
+  - {fileID: 21300000, guid: 2eb2d66781398df4f8a662921ef66481, type: 3}
+  - {fileID: 21300000, guid: 8964e4c8d2ff65943927ef21e8516759, type: 3}
+  - {fileID: 21300000, guid: d8c2f5e864e7c7245ba6926955929ff1, type: 3}
+  - {fileID: 21300000, guid: b073377941ebfef458b9debd5fa1edf2, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - "\u4E2D\u5FC3"
+  - "\u77E9\u5F62 3"
+  - "\u77E9\u5F62 2 \u62F7\u8D1D 3"
+  - "\u77E9\u5F62 2 \u62F7\u8D1D 2"
+  - "\u77E9\u5F62 2 \u62F7\u8D1D"
+  m_RenderDataMap: {}
+  m_Tag: PauseUI
+  m_IsVariant: 0

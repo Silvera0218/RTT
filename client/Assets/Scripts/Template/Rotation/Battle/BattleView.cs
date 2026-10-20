@@ -17,10 +17,14 @@ namespace Rotation.Battle
         [SerializeField] private RectTransform nextPreview;
         [SerializeField] private TMP_Text totalScore, levelScore, goalScore, coinCount, dropCount;
         [SerializeField] private Slider progress;
+        [SerializeField] private GameObject[] coinDisplays;
         [SerializeField] private Image[] hearts;
         [SerializeField] private Button pauseButton;
         [SerializeField] private RotationBattleCommandButton[] commandButtons;
-        [SerializeField] private GameObject itemGroup, bagButton;
+        [SerializeField] private GameObject itemGroup;
+        [SerializeField] private Button bagButton;
+        [SerializeField] private RotationItemSlot[] itemSlots;
+        public RotationAtlasSprites ItemSprites { get; set; }
         private RotationBattleController controller;
         private BoardPresenter board;
         private BlockPreviewPresenter current, next;
@@ -33,32 +37,40 @@ namespace Rotation.Battle
             if (presentation == null || boardRoot == null || cellTemplate == null || currentPreview == null || nextPreview == null
                 || totalScore == null || levelScore == null || goalScore == null || coinCount == null || dropCount == null || progress == null
                 || pauseButton == null || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null)
-                || commandButtons == null || commandButtons.Length != 5 || itemGroup == null || bagButton == null)
+                || commandButtons == null || commandButtons.Length != 5 || itemGroup == null || bagButton == null || itemSlots == null || itemSlots.Length != 3)
                 throw new InvalidOperationException("BattleView serialized bindings are missing.");
             var seen = new System.Collections.Generic.HashSet<RotationBattleCommand>();
             foreach (var button in commandButtons)
                 if (button == null || !seen.Add(button.Command)) throw new InvalidOperationException("BattleView command bindings are invalid.");
+            foreach (var slot in itemSlots) { if (slot == null) throw new InvalidOperationException("Missing battle item slot."); slot.ValidateBindings(true); }
             presentation.Validate();
+            if (!(cellTemplate is RotationCellImage)) throw new InvalidOperationException("Battle cellTemplate requires RotationCellImage for tiled outline joins.");
         }
         public void Bind(RotationBattleController owner)
         {
             ValidateRuntimeBindings(); Unbind(); controller = owner;
             if (itemGroup != null) itemGroup.SetActive(false);
-            if (bagButton != null) bagButton.SetActive(false);
+            if (bagButton != null) bagButton.gameObject.SetActive(false);
             cellTemplate.gameObject.SetActive(false);
             styledScore = resources.PrepareScore(presentation.ScoreStyle, totalScore);
             if (totalScore != null) totalScore.enabled = styledScore;
-            board = new BoardPresenter(boardRoot, cellTemplate, presentation);
-            if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation);
+            board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites);
+            if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
             if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation);
+            if (bagButton != null) bagButton.onClick.AddListener(OpenBag);
             if (pauseButton != null) pauseButton.onClick.AddListener(Pause);
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
             { button.Pressed += Press; button.Released += Release; }
         }
         public void ValidateRuntimeBindings()
         {
-            if (presentation == null || boardRoot == null || cellTemplate == null)
-                throw new InvalidOperationException("BattleView requires presentation, boardRoot and cellTemplate to mount the battle.");
+            if (presentation == null)
+                throw new InvalidOperationException("BattleView.presentation is missing. Rebind the RotationBattlePresentation asset.");
+            if (boardRoot == null)
+                throw new InvalidOperationException("BattleView.boardRoot is missing. Rebind Panel/BoardRoot.");
+            if (cellTemplate == null)
+                throw new InvalidOperationException("BattleView.cellTemplate is missing. Restore the inactive CellTemplate/RotationCellImage and run MiniGameKit/Rotation/Battle/Rebind Prefabs.");
+            if (!(cellTemplate is RotationCellImage)) throw new InvalidOperationException("Rebind BattleView: cellTemplate requires RotationCellImage.");
             presentation.ValidateRuntime();
             resources.Check(currentPreview, nameof(currentPreview)); resources.Check(nextPreview, nameof(nextPreview));
             resources.Check(totalScore, nameof(totalScore)); resources.Check(levelScore, nameof(levelScore));
@@ -73,10 +85,18 @@ namespace Rotation.Battle
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float animationProgress = 1, RotationBattleVisualFrame visual = null)
         {
             var state = model.Snapshot;
+            var inventory = model.Inventory;
+            if (itemGroup != null) itemGroup.SetActive(inventory.Length > 0);
+            if (bagButton != null) { bagButton.gameObject.SetActive(inventory.Length > 0); bagButton.interactable = controller.CanOpenBag; }
+            if (itemSlots != null) for (int i = 0; i < itemSlots.Length; i++) if (itemSlots[i] != null)
+                itemSlots[i].Render(i < inventory.Length ? model.Items.Get(inventory[i].id) : null,
+                    i < inventory.Length ? inventory[i].count : 0, ItemSprites, controller.UseItem,
+                    i < inventory.Length && controller.CanUseItem(inventory[i].id));
             if (totalScore != null && styledScore) totalScore.text = presentation.ColoredScore(state.totalScore);
             if (levelScore != null) levelScore.text = state.levelScore.ToString(CultureInfo.InvariantCulture);
             if (goalScore != null) goalScore.text = model.Goal.ToString(CultureInfo.InvariantCulture);
-            if (coinCount != null) coinCount.text = state.coins.ToString(CultureInfo.InvariantCulture);
+            if (coinDisplays != null) foreach (var display in coinDisplays) if (display != null) display.SetActive(model.ShopEnabled);
+            if (coinCount != null) { coinCount.gameObject.SetActive(model.ShopEnabled); coinCount.text = state.coins.ToString(CultureInfo.InvariantCulture); }
             if (dropCount != null) dropCount.text = model.DropsRemaining.ToString(CultureInfo.InvariantCulture);
             if (progress != null) { progress.minValue = 0; progress.maxValue = model.Goal; progress.SetValueWithoutNotify(Mathf.Clamp(state.levelScore, 0, model.Goal)); }
             if (hearts != null) for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
@@ -87,12 +107,15 @@ namespace Rotation.Battle
         }
         public void ResetPresses() { if (commandButtons != null) foreach (var button in commandButtons) if (button != null) button.ResetPress(); }
         private void Update() => controller?.Tick(Time.unscaledDeltaTime);
+        private void OpenBag() => controller?.RequestBag();
         private void Pause() => controller?.Pause(true);
         private void Press(RotationBattleCommandButton button, int pointer) => controller?.Press(button, pointer);
         private void Release(RotationBattleCommandButton button) => controller?.Release(button);
         public void Unbind()
         {
             pauseButton?.onClick.RemoveListener(Pause);
+            bagButton?.onClick.RemoveListener(OpenBag);
+            if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.Clear();
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
             { button.Pressed -= Press; button.Released -= Release; button.ResetPress(); }
             controller = null;

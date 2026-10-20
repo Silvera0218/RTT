@@ -28,7 +28,8 @@ namespace Rotation.Battle
         [SerializeField] private float doubleTapDistance = 32f;
         [SerializeField] private float previewPadding = 4f;
         [SerializeField] private float cellGapRatio = .035f;
-        [SerializeField] private float outlineWidth = 2f;
+        [SerializeField] private float outlineWidth = 8f;
+        [SerializeField] private float outlineDashPixels = 25f;
         [SerializeField] private Color outlineColor = new Color(1, 1, 1, .65f);
         [SerializeField] private float ghostAlpha = 1f;
         [SerializeField] private float rotateSeconds = 2f;
@@ -51,6 +52,7 @@ namespace Rotation.Battle
         public float PreviewPadding => previewPadding;
         public float CellGapRatio => cellGapRatio;
         public float OutlineWidth => outlineWidth;
+        public float OutlineDashPixels => outlineDashPixels;
         public Color OutlineColor => outlineColor;
         public float GhostAlpha => ghostAlpha;
         public float Duration(RotationBattleEventKind kind) => kind == RotationBattleEventKind.Rotate ? rotateSeconds
@@ -80,9 +82,11 @@ namespace Rotation.Battle
             motion.Validate();
             if (gestures == null) throw new InvalidOperationException("RotationBattlePresentation.gestures binding is required for battle input.");
             foreach (float value in new[] { holdDelay, moveRepeat, downRepeat, doubleTapSeconds, doubleTapDistance, previewPadding,
-                outlineWidth, rotateSeconds, clearSeconds, compactSeconds })
+                outlineWidth, outlineDashPixels, rotateSeconds, clearSeconds, compactSeconds })
                 if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0) throw new InvalidOperationException("Battle presentation timing/size is invalid.");
             if (cellGapRatio < 0 || cellGapRatio >= 1 || float.IsNaN(ghostAlpha) || ghostAlpha <= 0 || ghostAlpha > 1) throw new InvalidOperationException("Battle presentation alpha/gap is invalid.");
+            if (outlineSprite != null && outlineDashPixels > outlineSprite.rect.width)
+                throw new InvalidOperationException("Outline dash length must fit inside the source sprite width.");
             gestures.CreateSettings();
         }
     }

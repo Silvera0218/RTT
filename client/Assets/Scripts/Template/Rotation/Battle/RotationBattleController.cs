@@ -43,9 +43,43 @@ namespace Rotation.Battle
         public bool Paused { get; private set; }
         public bool HasPendingMotion => Busy;
         public RotationRunState Snapshot => model.Snapshot;
-        public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot, model.ClearReward, saves.BestTotalScore, rules.ReviveExtraDrops);
+        public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot, model.ClearReward, saves.BestTotalScore, rules.ReviveExtraDrops, model.ShopEnabled);
         public event Action PauseRequested;
         public event Action Settled;
+        public event Action BagRequested;
+        public RotationItemCatalog Items => model.Items;
+        public RotationInventoryEntry[] Inventory => model.Inventory;
+        public RotationSupplyState Supply => model.Supply;
+        public bool ShopEnabled => model.ShopEnabled;
+        public bool CanShop => !disposed && model.CanShop;
+        public RotationItemDefinition[] ShopItems => model.ShopItems;
+        public int OwnedItemCount(string id) => model.OwnedItemCount(id);
+        public bool TryGetBuyPrice(string id, out int price) => model.TryGetBuyPrice(id, out price);
+        public bool CanBuyItem(string id) => !disposed && model.CanBuyItem(id);
+        public bool TryBuyItem(string id)
+        {
+            if (disposed) return false;
+            bool purchased = model.TryBuyItem(id, saves.Save);
+            if (!purchased && !string.IsNullOrEmpty(saves.LastError)) Debug.LogError("[Rotation.Store.Save] " + saves.LastError);
+            return purchased;
+        }
+        public bool NeedsSupply => model.NeedsSupply;
+        public bool CanUseItem(string id) => !disposed && !Paused && !Busy && model.CanUseItem(id);
+        public bool CanOpenBag => !disposed && !Paused && !Busy && model.Status == RotationRunStatus.Playing && model.Inventory.Length > 0;
+        public void RequestBag() { if (CanOpenBag) BagRequested?.Invoke(); }
+        public void UseItem(string id)
+        {
+            if (!CanUseItem(id)) return;
+            string next = model.Snapshot.next;
+            FreezeProjection();
+            if (!model.TryUseItem(id)) return;
+            fall.Reset(); ClearInput(); fallTime = 0; Save(); QueueAnimations(next); Render();
+            if (!Busy) NotifySettlement();
+        }
+        public bool PrepareSupply() { bool changed = model.PrepareSupply(); if (changed) Save(); return changed; }
+        public void SelectSupply(string id) { if (model.SelectSupply(id)) Save(); }
+        public void ClaimSupply() { if (model.ClaimSupply()) Save(); }
+        public void RefreshSupply(bool completedAd) { if (model.RefreshSupply(completedAd)) Save(); }
         public RotationBattleController(BattleView view, EventSystem eventSystem, RotationBattleSimulation model,
             RotationBattleRules rules, RotationBattleSaveService saves)
         {
@@ -252,7 +286,7 @@ namespace Rotation.Battle
         {
             if (disposed) return;
             Save(); ClearInput(); disposed = true; ResetMotion();
-            input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null;
+            input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; BagRequested = null;
         }
     }
 }

@@ -35,11 +35,20 @@ namespace MiniGameKit.Template.Editor
                     board.anchorMin = new Vector2(.18f, .15f); board.anchorMax = new Vector2(.82f, .78f);
                     board.offsetMin = board.offsetMax = Vector2.zero;
                 }
-                var template = root.transform.Find("CellTemplate")?.GetComponent<Image>();
+                var templateNode = root.transform.Find("CellTemplate");
+                var template = templateNode?.GetComponent<RotationCellImage>();
                 if (template == null)
                 {
-                    template = new GameObject("CellTemplate", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image)).GetComponent<Image>();
-                    template.gameObject.layer = 5; template.transform.SetParent(root.transform, false);
+                    if (templateNode == null)
+                    {
+                        templateNode = new GameObject("CellTemplate", typeof(RectTransform), typeof(CanvasRenderer)).transform;
+                        templateNode.gameObject.layer = 5; templateNode.SetParent(root.transform, false);
+                    }
+                    var old = templateNode.GetComponent<Image>();
+                    var material = old != null ? old.material : null; var color = old != null ? old.color : Color.white;
+                    if (old != null) UnityEngine.Object.DestroyImmediate(old);
+                    template = templateNode.gameObject.AddComponent<RotationCellImage>();
+                    template.material = material; template.color = color;
                 }
                 template.raycastTarget = false; template.gameObject.SetActive(false);
                 var fields = new SerializedObject(view);
@@ -71,8 +80,11 @@ namespace MiniGameKit.Template.Editor
                 }
                 SetArray(fields, "commandButtons", commands);
                 Set(fields, "itemGroup", Node(root, "Panel/RightArea/ItemGroup").gameObject);
-                Set(fields, "bagButton", Node(root, "Panel/RightArea/BagBtn").gameObject);
+                Set(fields, "bagButton", Button(root, "Panel/RightArea/BagBtn"));
                 fields.ApplyModifiedPropertiesWithoutUndo();
+                RotationItemSetup.BindBattle(root);
+                RotationStoreSetup.BindBattleCurrency(root);
+                RotationStoreSetup.HideItemIcons(root);
                 ApplyScoreStyle(Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
                 Get<Image>(root, "Bg").raycastTarget = false;
                 Node(root, "Panel/RightArea/ItemGroup").gameObject.SetActive(false);
@@ -127,7 +139,7 @@ namespace MiniGameKit.Template.Editor
                     throw new InvalidOperationException("Main level digit intercepts input.");
             if (Get<Image>(battle, "Bg").raycastTarget) throw new InvalidOperationException("Battle background intercepts gestures.");
             if (Node(battle, "Panel/RightArea/ItemGroup").gameObject.activeSelf || Node(battle, "Panel/RightArea/BagBtn").gameObject.activeSelf)
-                throw new InvalidOperationException("Unimplemented battle placeholders must be hidden.");
+                throw new InvalidOperationException("Empty inventory placeholders must start hidden.");
             foreach (string preview in new[] { "CurBlock", "NextBlock" })
                 if (((RectTransform)Node(battle, "Panel/LeftArea/" + preview)).sizeDelta != new Vector2(100, 100))
                     throw new InvalidOperationException("Block preview must remain 100 x 100.");

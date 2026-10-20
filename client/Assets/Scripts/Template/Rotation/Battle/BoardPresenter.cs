@@ -13,8 +13,12 @@ namespace Rotation.Battle
         private readonly RotationBattlePresentation settings;
         private readonly RotationCellPool pool;
         private readonly Canvas canvas;
-        public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings)
-        { this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>(); pool = new RotationCellPool(template, root); }
+        private readonly RotationItemCatalog items;
+        private readonly RotationAtlasSprites itemSprites;
+        private RotationCell[] contourCells = Array.Empty<RotationCell>();
+        private RotationOutlineRun[] contourRuns = Array.Empty<RotationOutlineRun>();
+        public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null)
+        { this.items = items; this.itemSprites = itemSprites; this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>(); pool = new RotationCellPool(template, root); }
 
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
         {
@@ -22,6 +26,11 @@ namespace Rotation.Battle
             var active = animation == null ? model.ActiveCells() : Array.Empty<RotationBoardCell>();
             var ghost = animation == null ? model.Ghost() : Array.Empty<RotationBoardCell>();
             var displayed = animation?.Before ?? state.board.ToArray();
+            if (animation?.Kind == RotationBattleEventKind.Compact)
+            {
+                var existing = new HashSet<int>(displayed.Select(c => c.id));
+                displayed = displayed.Concat(animation.After.Where(c => !existing.Contains(c.id))).ToArray();
+            }
             // Include every event endpoint and the full core-turn radius when fitting the board.
             var extent = displayed.Concat(animation?.After ?? state.board.ToArray()).ToArray();
             float radius = Mathf.Max(3, target.Max(c => Mathf.Max(Mathf.Abs(c.x), Mathf.Abs(c.y))));
@@ -38,15 +47,23 @@ namespace Rotation.Battle
             Vector2 Position(float x, float y) => origin + new Vector2(x, y) * size;
             Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
             pool.Begin();
-            var outline = new HashSet<RotationCell>(target);
             var outlineSprite = settings.OutlineSprite;
-            if (outlineSprite != null) foreach (var c in target)
-                foreach (var d in RotationBattleGeometry.Neighbours)
+            if (outlineSprite != null)
+            {
+                if (!target.SequenceEqual(contourCells))
                 {
-                    if (outline.Contains(new RotationCell(c.x + d.x, c.y + d.y))) continue;
-                    pool.DrawTiledLine(Position(c.x + d.x * .5f, c.y + d.y * .5f), size, settings.OutlineWidth,
-                        outlineSprite, settings.OutlineColor, d.x == 0 ? 0 : 90);
+                    contourRuns = RotationOutlineGeometry.BuildRuns(target); contourCells = (RotationCell[])target.Clone();
                 }
+                float pitch = RotationOutlineGeometry.Pitch(size, outlineSprite.rect.width * settings.OutlineWidth / outlineSprite.rect.height);
+                float phase = settings.OutlineDashPixels / (2 * outlineSprite.rect.width);
+                foreach (var run in contourRuns)
+                {
+                    float angle = Mathf.Atan2(run.End.y - run.Start.y, run.End.x - run.Start.x) * Mathf.Rad2Deg;
+                    pool.DrawTiledLine(Position((run.Start.x + run.End.x) * .25f, (run.Start.y + run.End.y) * .25f),
+                        run.Length * size, settings.OutlineWidth, outlineSprite, settings.OutlineColor, angle,
+                        pitch, phase, run.StartTurn, run.EndTurn);
+                }
+            }
             var axisSprite = settings.AxisSprite;
             if (axisSprite != null) pool.Draw(origin, cellSize, axisSprite, Color.white);
             if (animation == null)
@@ -71,19 +88,29 @@ namespace Rotation.Battle
                     else if (animation.Kind == RotationBattleEventKind.Compact && visual?.Compact != null)
                     {
                         visual.Compact.Position(c.id, progress, out float x, out float y); position = Position(x, y);
+                        if (!after.ContainsKey(c.id)) scale = 1 - progress;
+                        else if (!animation.Before.Any(old => old.id == c.id)) scale = progress;
                     }
                     else if (after.TryGetValue(c.id, out var destination)) position = Vector2.Lerp(position, Position(destination.x, destination.y), progress);
                 }
                 if (visual?.Landing != null) scale *= visual.Landing.Scale(c.id);
                 DrawBlock(position, cellSize * scale, c.color, Color.white, angle);
+                DrawEffect(position, cellSize * scale, c, angle);
             }
-            if (animation == null) foreach (var c in active) DrawBlock(Position(c.x, c.y + (visual?.ActiveOffsetY ?? 0)), cellSize, c.color, Color.white);
+            if (animation == null) foreach (var c in active)
+            { var p = Position(c.x, c.y + (visual?.ActiveOffsetY ?? 0)); DrawBlock(p, cellSize, c.color, Color.white); DrawEffect(p, cellSize, c); }
             pool.End();
         }
         private void DrawBlock(Vector2 position, Vector2 size, string id, Color color, float angle = 0)
         {
             var sprite = settings.Sprite(id);
             if (sprite != null) pool.Draw(position, size, sprite, color, angle);
+        }
+        private void DrawEffect(Vector2 position, Vector2 size, RotationBoardCell cell, float angle = 0)
+        {
+            string id = !string.IsNullOrEmpty(cell.effectId) ? cell.effectId : cell.coin ? "20002" : cell.mirror ? "20005" : cell.diamondMultiplier > 1 ? "20006" : null;
+            var item = items?.IsVisible(id) == true ? items.Get(id) : null; var sprite = item != null ? itemSprites?.Get(item.SpriteName) : null;
+            if (sprite != null) pool.Draw(position, size * .72f, sprite, Color.white, angle);
         }
         public void Dispose() => pool.Dispose();
     }

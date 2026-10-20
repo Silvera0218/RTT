@@ -1,6 +1,6 @@
 # Rotation基础战斗
 
-主界面没有可继续的存档时显示“开始游戏”；有进行中的存档时显示“重新开始”，点击后从第一关创建新一轮。“继续游戏”只在可继续时启用，恢复当前轮。资源准备完成后显示BattleView。道具、特殊方块、背包、补给和广告复活尚未开放，对应占位默认隐藏。
+主界面没有可继续的存档时显示“开始游戏”；有进行中的存档时显示“重新开始”，点击后从第一关创建新一轮。“继续游戏”只在可继续时启用，恢复当前轮。资源准备完成后显示BattleView。道具、功能方块、背包、关间补给和广告复活已接入。道具库存为空时隐藏快捷栏及背包入口。
 
 主界面读取同一账号的有效战斗存档：Playing和LevelComplete为进行中，Lost和Won为已结束。`Panel/Level`下的Tens/Ones是预绑定的Image，通过已持有的MainUI图集动态取得`num_0`至`num_9`；编辑器模拟模式使用该图集的显式源Sprite克隆，Play切换时不触发图集打包。无进度显示0，单数字不补零，数字图显示上限99。`LevelText`显示实际“第N关”，`ScoreText`显示当前轮“N分”，无进行中存档时隐藏两者。
 
@@ -11,7 +11,7 @@
 | 位置 | 用途 |
 | --- | --- |
 | `client/Assets/Scripts/Template/Rotation/Battle/` | 纯C#模型、快照、存档、输入调度和UI表现 |
-| `cehua_config/C_常量表.xlsx` | `rotation.battle.*`玩法常量来源 |
+| `cehua_config/C_常量表.xlsx` | `rotation_battle_*`玩法常量来源 |
 | `client/Assets/YooAssets/DefaultPackage/Config/Json/ConstCfgs.json` | 通过原配置模板生成的常量，运行时由DataManager加载 |
 | `client/Assets/YooAssets/DefaultPackage/Config/Json/RotationLevelCfgs.json` | 唯一关卡配置，20关、110阶段 |
 | `client/Assets/YooAssets/DefaultPackage/Input/RotationBattlePresentation.asset` | Sprite/颜色ID映射、总分颜色顺序、显示与长按参数 |
@@ -42,7 +42,7 @@ PSD重生成后执行：
 
 资源构建会拦截无效关卡、无效玩法常量和绑定缺失。Block/BattleUI在入场前加载，离场释放；共享图集服务复用页面拥有的预加载句柄响应Unity绑定请求，避免额外产生长期自动缓存。
 
-落点预览使用Block图集的`sq_trans`，通过表现配置`ghostSprite`显式绑定，保留图片自带透明度（`ghostAlpha`默认1）。轮廓边线通过`outlineSprite`绑定`sq_line`，使用`Image.Type.Tiled`；横边沿X平铺，竖边旋转90°，按`outlineWidth`等比设置瓦片厚度。池化Image复用为普通格时重置Simple模式、旋转及像素倍率。新增素材后需更新Block图集并重新构建资源包。
+落点预览使用Block图集的`sq_trans`，通过表现配置`ghostSprite`显式绑定，保留图片自带透明度（`ghostAlpha`默认1）。轮廓通过`outlineSprite`绑定`sq_line`，线宽`outlineWidth`为8。相邻共线边合并后按统一节距平铺，每格包含整数个周期；`outlineDashPixels`记录贴图左侧实线像素长度（当前25），让各转角处于实线中心。`CellTemplate`使用`RotationCellImage`：普通格沿用Image绘制，`Image.Type.Tiled`轮廓采用带相位和斜接收口的网格，凹凸转角共用接缝，不叠加透明度。贴图Mesh Type使用Full Rect保留透明间隔。修改实线/留白比例时同步调整`outlineDashPixels`，修改素材或模板后重新构建YooAsset资源。池化复用为普通格时重置Simple模式、旋转及像素倍率。
 
 ## 操作与流程
 
@@ -69,7 +69,7 @@ Controller分别持有慢落、快降、结算队列和落地反馈状态，通�
 
 PSD重生成结算页后执行`MiniGameKit/Rotation/Settlement/Rebind Prefab`，再执行`Validate Bindings`。工具只处理SettleView；背景拉伸全屏拦截输入，内容面板保留原有布局并绑定安全区。`SettleUI`图集与结算页共同加载、释放，缺少页面或关键交互引用会明确报错并回退通用结算弹窗。正式资源构建检查页面、图集地址及绑定。
 
-复活不限次数：恢复3颗生命，增加`rotation.battle.revive.extraDrops`次预算（Excel默认10），按v5顺序与邻格颜色补满当前轮廓，必要时径向重排及入口让位，然后完整执行正常消除、收拢、轮廓推进与达标判断。保留原零次数保底标记，通关金币仍只发一次；复活直接达标会转入成功结算。
+复活不限次数：恢复3颗生命，增加`rotation_battle_revive_extraDrops`次预算（Excel默认10），按v5顺序与邻格颜色补满当前轮廓，必要时径向重排及入口让位，然后完整执行正常消除、收拢、轮廓推进与达标判断。保留原零次数保底标记，通关金币仍只发一次；复活直接达标会转入成功结算。
 
 结算Prefab显式引用`Resources/Config/RewardedAdSettings.asset`，使用`Revive`广告位。微信接口可用且广告位非空时播放真实广告；当前未适配的平台、接口不可用或未配置广告位时等待2秒模拟完成。中途关闭、播放失败及超时不复活。广告期间禁用复活/重开，页面退出取消请求；回到前台且仍为原失败对局后才应用完成结果。取消后仍在播放的原生广告在关闭前不会被新请求复用，旧结果不发奖。
 
@@ -83,7 +83,9 @@ PSD重生成结算页后执行`MiniGameKit/Rotation/Settlement/Rebind Prefab`，
 
 Unity的内联类序列化可能把结算快照的`current = null`写为全空方块对象。解码在校验原始JSON校验和之后，仅将非Playing状态下这种全空占位对象还原为null；有效方块残留、Playing状态缺失方块及其他无效数据仍拒绝保存或加载。此兼容处理保持原版本和已有存档键。
 
-修改基础玩法算法时同步更新`RotationBattleRules.Revision`；基础常量或关卡数据改变时摘要会自动改变。`rotation.battle.revive.*`只影响后续复活，不加入原有17项基础规则摘要。
+修改基础玩法算法时同步更新`RotationBattleRules.Revision`；基础常量或关卡数据改变时摘要会自动改变。`rotation_battle_revive_*`只影响后续复活，不加入原有17项基础规则摘要。生成摘要时仍使用原有`rotation.battle.*`逻辑名称，因此仅将表中点号改为下划线不会废弃旧续局。
+
+常量表的`name`同时用于生成代码字段，必须使用合法标识符，例如`rotation_battle_minX`，不能包含点号。工作表使用`常量|ConstConfig`标记，生成的强类型类为`ConstConfigCfg`，避免覆盖运行时读取JSON列表的`ConstCfg`键值行类型。18项玩法参数均由`RotationBattleRules`读取：场地边界属于结构配置，生命、消除门槛、计分、掉落、旋转、金币和复活预算属于全局规则配置。当前校验要求场地跨越原点、`maxY >= 16`、生命数为3；保留在表中不代表可绕过这些算法约束。每关目标、预算及轮廓继续由关卡表负责，动画和输入表现参数由对应资产负责。
 
 快照包含棋盘格ID、当前/下一块、失败时方块、袋与随机状态、关卡/阶段稳定ID、分数、生命、金币、已用及额外次数、连击及保底/奖励标记。完整落地结算、换关、暂停、后台、退出及复活都会保存；恢复结算状态直接显示结算，不再次发金币。未接入云存档和排行榜。
 
@@ -106,3 +108,50 @@ python -B -X utf8 tools/validate_framework_structure.py
 基础玩法测试、参考v5快照和验证产物保存在忽略目录`.codex-tmp/client/battle/`，结算/复活的对应产物保存在`.codex-tmp/client/settle/`，不属于交付源码或待提交内容。
 
 局内动作的逐帧等价、收拢路径、暂停续局及输入时序验证产物位于忽略目录`.codex-tmp/client/battle-motion/`。当前编辑器和微信、抖音真机仍需并排对照v5验收实际手感与画面。
+
+## 道具、功能方块与补给站
+
+Rotation 启动专用的 `RotationItemConfigContainer` / `RotationSpecialBlockConfigContainer`，分别读取新导出的 `ItemCfgs`、`SpecialBlockCfgs`；不再把新表按模板示例的旧 `ItemCfg` 结构解析。`RotationItemCatalog` 保存本轮配置快照，ID 显式对应 5 种普通道具和 7 种功能方块。名称、描述参数、零基解锁关卡、功能块额外投放成本和 `retain_torque` 以导出表为准。配置中的 `func_*` 通过显式映射关联现有 `square_*` 图片。
+
+库存按首次获得顺序排列，同种叠加，前三种进入快捷栏；数量归零后移除并自动补位，再次获得排到末尾。战斗右侧点击使用，快降、结算动画、暂停、弹窗和非 Playing 状态禁用。背包 `rotation.battleBag` 使用 Popup 层，只查看；点击外部背景或关闭按钮关闭。快捷栏标题显示 `N/3`，暂存区显示 `N种`，每件道具显示实际叠加数量。暂存区必须使用预制体中的 LoopScrollView，通过 SetItemCount 绑定隐藏条目模板并复用可见单元；Content 不挂 LayoutGroup 或 ContentSizeFitter。打开时暂停战斗，关闭后恢复。
+
+调色瓶使用全场最多的颜色，同数量按颜色 ID 排序；空场或已为该颜色不可用。生命之心按参数恢复，上限同时受基础生命上限约束。补给箱增加 `3 + round(基础投放预算 × 10%)` 次本关投放。换块从已解锁功能方块中随机获得一件道具。蔓延沿已有结构八邻域向外扩圈（空场以转轴为中心），沿用 v5 重心方向与角度排序，最多新增 32 格，主色概率 60%，随后执行正常轮廓消除及收拢。
+
+功能方块道具改造当前下落块，不更改其形状和颜色；使用前须有 `1 + cost` 次剩余预算。投放时按该成本结算；超重落空沿用 v5 的不扣生命规则。变色染所在列；金币格在被消除时按“本批消除格数 × 本批金币格数”加金币；收缩消耗自身并径向重排；超重各格沿所在列落下，消除自身及下方格后收拢；玻璃按落块所处一侧镜像到另一侧的空位，镜像格保留独立标记；钻石仅标记落地瞬间已有的同色格，按配置倍率增加这些格的基础格分；爆炸消除非镜像的同色格，并按配置百分比对效果前本关分数连乘，最后一次取整。落地效果只触发一次，金币、钻石与镜像标记随格子旋转、收拢及存档保留。实际可用的前三种解围道具及当前已改造的解围功能块参与死局检查。
+
+第三关通关后，点击成功结算的下一关先进入 `rotation.supply`（Popup 层），之后每次换关同样经过补给站；最后一关不进入。池子按刚通关关卡的零基索引筛选，三个选项不重复，包含可选的普通道具和功能块，并优先展示当关新解锁项。点击选项只选中，确认才免费领取 1 件；领取后停止刷新并显示“前往下一关”。启用商店时，右上角显示本轮金币并开放商店入口。本轮不接入结构旋转随机掉落。
+
+每次补给可免费刷新一次，之后最多广告刷新三次。广告使用现有服务的 `ExtraChance` 广告位，沿用微信实际广告/不支持平台或不可用时等待两秒模拟的策略；只有 Completed 且恢复前台、仍为原对局及原页面时刷新并消耗次数。跳过、失败、超时、页面取消不发奖。领取后不可刷新。可在常量表以后添加 `rotation_supply_unlockLevel`、`rotation_supply_freeRefreshes`、`rotation_supply_adRefreshes`，缺省值分别为 3、1、3；这些键不进入普通战斗原兼容摘要。
+
+库存、独立道具随机状态、当前块效果、棋盘持久标记、补给选项、选择、领取状态和刷新次数进入原版本 1 双槽存档。缺少新字段的旧普通存档归一化为空库存；补给中的续局直接回到原选项和剩余次数，已领取则回到前往下一关状态。使用、刷新、选中、领取及换关保存；重开清空本轮库存。普通七袋随机流不因道具抽取推进。
+
+动态图片统一使用 `RotationAtlasSprites`：主界面数字、道具图标和功能块纹理共享读取规则；编辑器模拟从显式 packables 克隆源 Sprite，正式包通过 SpriteAtlas.GetSprite。会话持有 `Item` 图集和 Sprite 缓存；背包及补给页分别持有 `BattleBagUI`、`SupplyUI`，关闭或离场释放对应句柄。新增三个图集均由统一图集工具生成、检查和收集，单张 PNG 不新增独立地址。
+
+PSD 重生成后执行 `MiniGameKit/Rotation/Items/Rebind Prefabs`，再执行 `Items/Validate Bindings` 和 `Audit Resources`；这套编辑器工具补齐交互组件、三个快捷槽、滚动列表与页面引用。随后重建 UI 图集及 YooAsset 资源。运行时不查找节点、不补组件。源码检查不替代 Unity 导入、图集打包、Play Mode 或设备验收。局部验证与临时证据仅保存在忽略目录 `.codex-tmp/client/items-supply/`。
+
+## 商店、购买弹窗与金币开关
+
+在 `MiniGameKit/Rotation/商店与金币设置` 选择 `Resources/Config/RotationFeatureSettings.asset`，通过 Inspector 的“启用商店”切换商店及金币功能。默认勾选；启动注册服务时读取为本次会话快照，修改后重新启动游戏会话生效。该资产位于 Resources 并随 Player 构建发布，编辑器和发布包读取相同开关；不使用 EditorPrefs、Editor-only 分支或基础存档摘要控制玩法。
+
+补给领取前后均可打开 `rotation.store`，广告处理中禁用入口。商店 `StoreView` 继续使用原有 LoopScrollView 三列网格及原有尺寸、间距设置，数据按普通道具、功能块及 ID 排序，显示刚通关关卡已解锁的全部商品。固定的 ItemTitle/BlockTitle 隐藏，购买、出售页签通过 CommonUI 图集的 tab_selected/tab_unselected 切换背景；出售页仅清空列表。返回按钮只回到原补给站，不重抽、不扣刷新次数、不推进关卡。
+
+点击商品打开 `rotation.storePopup`，显示名称、描述、图标、拥有数量和单件价格，金币不足或价格溢出时禁用购买。每次购买一件，成功后关闭弹窗并刷新商店数据；关闭按钮不交易，背景遮罩拦截底层输入。两个页面均使用 Popup 层，保留底层页面状态，用序列化 CanvasGroup 临时阻止交互；不关闭底层补给页面，因此不会触发其 ClosedToken。
+
+两张导出表的 base_price 由目录快照提供。售价沿用 v5 的累计购买倍率：1、2、3、5，后续为前一项加上 round(前两项中较早一项 × 0.6)，即 7、10、14、20……。只统计同种商品在本轮成功购买的次数，免费补给、换块或其他发放不涨价。次数跨关保留，重新开始归零。模型在更新前检查商店开关、补给阶段、解锁、余额及整数范围，再同时更新金币、库存和购买计数；保存失败时恢复购买前模型。旧存档缺少 shopPurchases 时按空列表读取，账号键、双槽版本和原摘要不变。
+
+关闭“启用商店”后，隐藏商店入口、战斗 HUD、补给站、结算和通用结算提示中的金币内容，购买接口拒绝交易，通关和金币格均不产生金币。金币方块从补给、换块、快捷栏及背包的可见池中排除；可见道具前三种组成快捷栏，隐藏的金币道具不占槽。已有金币格只显示普通颜色，当前/失败块上的金币效果取消。旧存档的金币余额、金币道具数量、棋盘持久标记和购买计数仍保留；重新开启后恢复可见库存，不补发关闭期间的金币。未领取补给中失效的金币选项用其他已解锁选项补齐，不消耗随机流或刷新次数；已领取状态保持，金币选项卡隐藏，仍可前往下一关。
+
+所有物品图标（战斗快捷栏、背包、补给、商店、购买弹窗）在预制体中默认禁用并清空 Sprite。绑定、复用和回收时先隐藏/清空，再从页面或会话持有的图集取得正确 Sprite 后显示；缺图保持隐藏并报告。Item 图集由战斗会话复用，StoreUI 图集由商店页面持有，购买弹窗复用物品缓存；退出取消页面请求并释放拥有的资源。图集加载在页面绑定前完成，读取 Sprite 本身同步执行，不创建逐条目的未跟踪异步请求。
+
+PSD 重生成后执行 `MiniGameKit/Rotation/Store/Rebind Prefabs` 和 `Store/Validate Bindings`，再执行 `Audit Resources`。工具绑定既有 LoopScrollView，不替换组件或改变三列配置。背包空态文字为可选装饰，缺失时保持现有结构，不重新创建节点。新增 StoreUI 图集继续由统一图集生成与构建审计维护。验证产物仅保存在忽略目录 `.codex-tmp/client/store/`；源码检查不替代 Unity 导入、Play Mode、图集打包和设备验收。
+
+
+## 通用 UI 资源与去重
+
+`UI/CommonUI` 统一保存长条按钮、关闭按钮、共享面板、金币及广告图标、页签背景。文件使用语义化英文下划线命名；纯色矩形统一引用 `Common_mask`（不透明白色），通过 Image.color 保留原颜色与透明度。圆角、渐变、棋盘轮廓和带纹理图片保留其原有形状。普通道具的重复裁剪图片复用 Item 图集，透明留边差异在 prefab 与 PSD bounds 中补偿。
+
+登录流程持有 CommonUI 图集，战斗入场也明确持有其句柄；商店页签使用页面持有的 CommonUI Sprite 缓存。原 Popup 图集的资源已并入 CommonUI，图集 GUID 保留。PauseUI、Setting 纳入统一生成与校验；当前全部 12 个 UI 图集均使用显式且唯一的源 Sprite 归属，源图片不压缩，最终图集压缩由平台设置管理。
+
+PSD 导入配置同步更新 exportPath/exportName，保留源图层标识；新增可选 imageTint（缺失时为白色），与 opacity 相乘，使共用遮罩在重新生成 prefab 后继续保留颜色。更改共享资源后执行 `MiniGameKit/Rotation/Rebuild UI Atlases` 与 `Audit Resources`。审计检查图集清单、命名、归属、纯色背景，并按裁去透明留边后的 RGBA 内容检查重复，忽略全透明像素的 RGB。
+
+图集缓存已失效清理，需由当前 Unity 编辑器重新导入并在资源构建时打包。静态引用、源码编译不代表实际打包内容或设备显示已经验收；本地验证证据保存在忽略目录 `.codex-tmp/client/common-ui/`。

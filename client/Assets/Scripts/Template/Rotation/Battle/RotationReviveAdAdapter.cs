@@ -9,13 +9,14 @@ namespace Rotation.Battle
     {
         private readonly IRewardedAdService service;
         private readonly bool supportsRealAds;
-        public RotationReviveAdAdapter(IRewardedAdService service, bool supportsRealAds)
-        { this.service = service ?? throw new ArgumentNullException(nameof(service)); this.supportsRealAds = supportsRealAds; }
+        private readonly RewardedAdPlacement placement;
+        public RotationReviveAdAdapter(IRewardedAdService service, bool supportsRealAds, RewardedAdPlacement placement = RewardedAdPlacement.Revive)
+        { this.service = service ?? throw new ArgumentNullException(nameof(service)); this.supportsRealAds = supportsRealAds; this.placement = placement; }
 
         public async Task<RewardedAdResult> ShowAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            var result = supportsRealAds ? await service.ShowRewardedAdAsync(RewardedAdPlacement.Revive, token) : RewardedAdResult.Unavailable;
+            var result = supportsRealAds ? await service.ShowRewardedAdAsync(placement, token) : RewardedAdResult.Unavailable;
             if (result != RewardedAdResult.Unavailable) return result;
             await Task.Delay(2000, token);
             return RewardedAdResult.Completed;

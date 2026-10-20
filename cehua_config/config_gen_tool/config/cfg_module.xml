@@ -13,12 +13,18 @@ MiniGameKit 模板说明：
 <root>
     <file excle_file='C_常量表.xlsx'>
         <export tpl='json_list.luacfg.tpl' type='c' out_file_name='ConstCfgs.json'>
-            <dict format='json' extension='Config' data_key='all_data' sheet='常量|Const' begin_row='2'></dict>
+            <!-- ConstConfig avoids overwriting the runtime key/value row type ConstCfg. -->
+            <dict format='json' extension='Config' data_key='all_data' sheet='常量|ConstConfig' begin_row='2'></dict>
         </export>
     </file>
     <file excle_file='D_道具表.xlsx'>
         <export tpl='json_list.luacfg.tpl' type='c' out_file_name='ItemCfgs.json'>
-            <dict format='json' extension='Config' data_key='all_data' sheet='道具表|Item' begin_row='4'></dict>
+            <dict format='json' extension='Config' data_key='all_data' sheet='道具表|ItemConfig' begin_row='4'></dict>
+        </export>
+    </file>
+    <file excle_file='G_功能方块表.xlsx'>
+        <export tpl='json_list.luacfg.tpl' type='c' out_file_name='SpecialBlockCfgs.json'>
+            <dict format='json' extension='Config' data_key='all_data' sheet='功能方块表|SpecialBlockConfig' begin_row='4'></dict>
         </export>
     </file>
 </root>

@@ -14,6 +14,7 @@ namespace Rotation
         [SerializeField] private Button continueButton, restartButton;
         [SerializeField] private TMP_Text restartText, bestScoreText, levelText, scoreText;
         [SerializeField] private Image[] levelDigits;
+        private RotationAtlasSprites atlasSprites;
         private readonly Sprite[] digits = new Sprite[10];
         private Action continueGame, restartGame;
         private bool busy, hasProgress;
@@ -50,12 +51,13 @@ namespace Rotation
                 && levelDigits[1] != null && levelDigits[0] != levelDigits[1];
             if (!usableDigits) resources.Error("levelDigits", "Expected two different Images; digit display is skipped.");
             resources.Check(atlas, "UI/Sprites/MainUI");
+            atlasSprites = new RotationAtlasSprites(atlas, "MainUI");
             try
             {
                 for (int i = 0; i < digits.Length; i++)
                 {
                     if (atlas != null)
-                        try { digits[i] = LoadDigit(atlas, "num_" + i); }
+                        try { digits[i] = atlasSprites.Get("num_" + i); }
                         catch (Exception error) { resources.Error("num_" + i, error.Message); }
                     if (digits[i] == null) resources.Error("num_" + i, "MainUI sprite unavailable; its display is skipped.");
                 }
@@ -66,19 +68,6 @@ namespace Rotation
                 busy = false;
             }
             catch { Unbind(); throw; }
-        }
-
-        private static Sprite LoadDigit(SpriteAtlas atlas, string name)
-        {
-#if UNITY_EDITOR
-            // YooAsset EditorSimulateMode loads source assets, not built bundles. Resolve explicit
-            // atlas packables without invoking Unity's native texture packer during Play transitions.
-            foreach (var packable in UnityEditor.U2D.SpriteAtlasExtensions.GetPackables(atlas))
-                if (packable is Sprite source && source.name == name) return Instantiate(source);
-            return null;
-#else
-            return atlas.GetSprite(name);
-#endif
         }
 
         public void Render(RotationMainProgress progress)
@@ -114,8 +103,8 @@ namespace Rotation
             continueGame = restartGame = null;
             if (levelDigits != null) foreach (var image in levelDigits) if (image != null) image.sprite = null;
             // Both built-atlas sprites and editor source sprites are owned clones.
-            for (int i = 0; i < digits.Length; i++)
-            { if (digits[i] != null) Destroy(digits[i]); digits[i] = null; }
+            for (int i = 0; i < digits.Length; i++) digits[i] = null;
+            atlasSprites?.Dispose(); atlasSprites = null;
         }
         private void OnDestroy() => Unbind();
     }

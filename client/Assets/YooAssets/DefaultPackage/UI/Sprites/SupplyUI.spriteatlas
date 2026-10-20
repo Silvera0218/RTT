@@ -1,0 +1,85 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!687078895 &4343727234628468602
+SpriteAtlas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: SupplyUI
+  m_EditorData:
+    serializedVersion: 2
+    textureSettings:
+      serializedVersion: 2
+      anisoLevel: 1
+      compressionQuality: 50
+      maxTextureSize: 2048
+      textureCompression: 0
+      filterMode: 1
+      generateMipMaps: 0
+      readable: 0
+      crunchedCompression: 0
+      sRGB: 1
+    platformSettings:
+    - serializedVersion: 3
+      m_BuildTarget: WebGL
+      m_MaxTextureSize: 2048
+      m_ResizeAlgorithm: 0
+      m_TextureFormat: 50
+      m_TextureCompression: 0
+      m_CompressionQuality: 50
+      m_CrunchedCompression: 0
+      m_AllowsAlphaSplitting: 0
+      m_Overridden: 1
+      m_IgnorePlatformSupport: 0
+      m_AndroidETC2FallbackOverride: 0
+      m_ForceMaximumCompressionQuality_BC6H_BC7: 0
+    packingSettings:
+      serializedVersion: 2
+      padding: 4
+      blockOffset: 1
+      allowAlphaSplitting: 0
+      enableRotation: 0
+      enableTightPacking: 0
+      enableAlphaDilation: 1
+    secondaryTextureSettings: {}
+    variantMultiplier: 1
+    packables:
+    - {fileID: 21300000, guid: 791dfec546d1ecb47944036afdd46d1a, type: 3}
+    - {fileID: 21300000, guid: cb5eacdfcacf69547a37ed498d112dd8, type: 3}
+    - {fileID: 21300000, guid: d6d043bfcd4afb94ca3282283d06c3f7, type: 3}
+    - {fileID: 21300000, guid: 1569cc116151e4f479925c2c0fdb4a77, type: 3}
+    - {fileID: 21300000, guid: 60f466c1cb6a84b47bae9228bfa26506, type: 3}
+    - {fileID: 21300000, guid: 7dac532011b5410428d17864da451c4b, type: 3}
+    - {fileID: 21300000, guid: 923162bed10bf4b4084a7e9fee7f1174, type: 3}
+    bindAsDefault: 0
+    isAtlasV2: 0
+    cachedData: {fileID: 0}
+    packedSpriteRenderDataKeys:
+    - 7dac532011b5410428d17864da451c4b: 21300000
+    - 1569cc116151e4f479925c2c0fdb4a77: 21300000
+    - 60f466c1cb6a84b47bae9228bfa26506: 21300000
+    - 791dfec546d1ecb47944036afdd46d1a: 21300000
+    - 923162bed10bf4b4084a7e9fee7f1174: 21300000
+    - d6d043bfcd4afb94ca3282283d06c3f7: 21300000
+    - cb5eacdfcacf69547a37ed498d112dd8: 21300000
+  m_MasterAtlas: {fileID: 0}
+  m_PackedSprites:
+  - {fileID: 21300000, guid: 7dac532011b5410428d17864da451c4b, type: 3}
+  - {fileID: 21300000, guid: 1569cc116151e4f479925c2c0fdb4a77, type: 3}
+  - {fileID: 21300000, guid: 60f466c1cb6a84b47bae9228bfa26506, type: 3}
+  - {fileID: 21300000, guid: 791dfec546d1ecb47944036afdd46d1a, type: 3}
+  - {fileID: 21300000, guid: 923162bed10bf4b4084a7e9fee7f1174, type: 3}
+  - {fileID: 21300000, guid: d6d043bfcd4afb94ca3282283d06c3f7, type: 3}
+  - {fileID: 21300000, guid: cb5eacdfcacf69547a37ed498d112dd8, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - "\u77E9\u5F62 2 \u62F7\u8D1D 3"
+  - "\u65B0"
+  - "\u6807\u9898\u5934"
+  - block-shrink-dark-blue-rings
+  - "\u77E9\u5F62 2 \u62F7\u8D1D 3_2"
+  - "\u5706\u89D2\u77E9\u5F62 1 \u62F7\u8D1D"
+  - "\u56FE\u5C42 4"
+  m_RenderDataMap: {}
+  m_Tag: SupplyUI
+  m_IsVariant: 0

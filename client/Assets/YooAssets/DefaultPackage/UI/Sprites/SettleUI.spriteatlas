@@ -25,7 +25,7 @@ SpriteAtlas:
       m_BuildTarget: WebGL
       m_MaxTextureSize: 2048
       m_ResizeAlgorithm: 0
-      m_TextureFormat: -1
+      m_TextureFormat: 50
       m_TextureCompression: 0
       m_CompressionQuality: 50
       m_CrunchedCompression: 0
@@ -45,13 +45,7 @@ SpriteAtlas:
     secondaryTextureSettings: {}
     variantMultiplier: 1
     packables:
-    - {fileID: 21300000, guid: 5973cd84c8bb0d6448d6e13d6c1be1ea, type: 3}
-    - {fileID: 21300000, guid: 5c8ed0e069029a34a937f31709bb2230, type: 3}
-    - {fileID: 21300000, guid: f5032403cf305b949ad06960775cc54f, type: 3}
-    - {fileID: 21300000, guid: b10607653c75f9047a4baeda26031bef, type: 3}
-    - {fileID: 21300000, guid: 0cd017da027ad564ca6783fc776c53d2, type: 3}
     - {fileID: 21300000, guid: e6658f79177881d4596f9236f39efef3, type: 3}
-    - {fileID: 21300000, guid: d7158f1b8fc89a144950f24ef1db8e5e, type: 3}
     - {fileID: 21300000, guid: ca032b34b6ca62b48b4f0675b54c5e45, type: 3}
     - {fileID: 21300000, guid: 5df748ac13cbf204c830dc84bcf2eab6, type: 3}
     - {fileID: 21300000, guid: 569c54260e2eceb44b212dad8d5fbdfa, type: 3}
@@ -59,10 +53,25 @@ SpriteAtlas:
     bindAsDefault: 0
     isAtlasV2: 0
     cachedData: {fileID: 0}
-    packedSpriteRenderDataKeys: []
+    packedSpriteRenderDataKeys:
+    - ca032b34b6ca62b48b4f0675b54c5e45: 21300000
+    - 569c54260e2eceb44b212dad8d5fbdfa: 21300000
+    - 58812f4770e44d4429dc9921fcb4bcb7: 21300000
+    - e6658f79177881d4596f9236f39efef3: 21300000
+    - 5df748ac13cbf204c830dc84bcf2eab6: 21300000
   m_MasterAtlas: {fileID: 0}
-  m_PackedSprites: []
-  m_PackedSpriteNamesToIndex: []
+  m_PackedSprites:
+  - {fileID: 21300000, guid: ca032b34b6ca62b48b4f0675b54c5e45, type: 3}
+  - {fileID: 21300000, guid: 569c54260e2eceb44b212dad8d5fbdfa, type: 3}
+  - {fileID: 21300000, guid: 58812f4770e44d4429dc9921fcb4bcb7, type: 3}
+  - {fileID: 21300000, guid: e6658f79177881d4596f9236f39efef3, type: 3}
+  - {fileID: 21300000, guid: 5df748ac13cbf204c830dc84bcf2eab6, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - "\u901A\u5173\u5931\u8D25"
+  - "\u901A\u5173\u6210\u529F"
+  - "\u901A\u5173\u6210\u529F\u80CC\u666F"
+  - "\u591A\u8FB9\u5F62 1"
+  - "\u901A\u5173\u5931\u8D25\u80CC\u666F"
   m_RenderDataMap: {}
   m_Tag: SettleUI
   m_IsVariant: 0

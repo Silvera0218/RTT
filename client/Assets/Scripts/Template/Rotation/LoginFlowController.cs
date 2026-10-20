@@ -51,7 +51,7 @@ namespace Rotation
                 {
                     State = LoginFlowState.Initializing;
                     SpriteAtlas mainAtlas = null;
-                    foreach (string atlas in new[] { "Loading", "MainUI", "Popup" })
+                    foreach (string atlas in new[] { "Loading", "MainUI", "CommonUI" })
                     {
                         var handle = await resources.LoadOptionalAtlasAsync(atlases, atlas, token);
                         if (handle == null) continue;

@@ -56,6 +56,7 @@ namespace MiniGameKit.Template.Editor
                 fields.FindProperty("adSettings").objectReferenceValue = AssetDatabase.LoadAssetAtPath<RewardedAdSettings>("Assets/Resources/Config/RewardedAdSettings.asset");
                 fields.ApplyModifiedPropertiesWithoutUndo();
                 Node(root, "SuccessPanel").gameObject.SetActive(false); Node(root, "FailPanel").gameObject.SetActive(false);
+                RotationStoreSetup.BindSettleCurrency(root);
                 view.ValidateBindings(); PrefabUtility.SaveAsPrefabAsset(root, Path);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }

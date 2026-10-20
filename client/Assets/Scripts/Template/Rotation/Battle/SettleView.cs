@@ -16,6 +16,7 @@ namespace Rotation.Battle
         [SerializeField] private Button nextLevelButton, returnButton, failReturnButton, restartButton, adButton;
         [SerializeField] private TMP_Text coinCount, reasonText, currentScore, historyScore, currentLevel, extraCount;
         [SerializeField] private Image background;
+        [SerializeField] private GameObject[] coinDisplays;
         [SerializeField] private UISafeAreaAdapter safeArea;
         [SerializeField] private RewardedAdSettings adSettings;
         private readonly CancellationTokenSource closed = new CancellationTokenSource();
@@ -40,6 +41,8 @@ namespace Rotation.Battle
         public void Render(RotationSettlementData data)
         {
             ValidateBindings(); successPanel.SetActive(false); failPanel.SetActive(false);
+            if (coinDisplays != null) foreach (var display in coinDisplays) if (display != null) display.SetActive(data.ShowCoins);
+            coinCount.gameObject.SetActive(data.ShowCoins);
             coinCount.text = "+" + data.Coins; reasonText.text = data.Reason;
             currentScore.text = data.TotalScore.ToString(); historyScore.text = data.BestScore.ToString();
             currentLevel.text = data.Level.ToString(); extraCount.text = "+" + data.ExtraDrops;

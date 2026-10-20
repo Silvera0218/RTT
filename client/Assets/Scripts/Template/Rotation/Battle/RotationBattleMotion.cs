@@ -137,6 +137,17 @@ namespace Rotation.Battle
         public RotationCompactTimeline(RotationBattleEvent animation)
         {
             foreach (var cell in animation.Before) paths.Add(cell.id, new List<Point> { new Point(cell.x, cell.y, 0) });
+            if (animation.Steps.Length == 0)
+            {
+                // Tool-created cells and radial repacking have explicit endpoints rather than grid steps.
+                foreach (var cell in animation.After)
+                {
+                    if (!paths.TryGetValue(cell.id, out var path)) paths.Add(cell.id, new List<Point> { new Point(cell.x, cell.y, 0) });
+                    else if (path[0].X != cell.x || path[0].Y != cell.y) path.Add(new Point(cell.x, cell.y, 1));
+                }
+                Steps = 1;
+                return;
+            }
             var occupied = new Dictionary<RotationCell, Occupancy>();
             foreach (var step in animation.Steps)
             {

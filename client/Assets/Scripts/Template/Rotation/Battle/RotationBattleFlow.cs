@@ -28,6 +28,13 @@ namespace Rotation.Battle
         private ILoadedUIViewHandle<BattleView> battle;
         private ILoadedUIViewHandle<PopupView> popup;
         private ILoadedUIViewHandle<SettleView> settle;
+        private ILoadedUIViewHandle<BattleBagView> bag;
+        private ILoadedUIViewHandle<SupplyView> supply;
+        private ILoadedUIViewHandle<StoreView> store;
+        private ILoadedUIViewHandle<StorePopupView> purchase;
+        private readonly bool shopEnabled;
+        private RotationItemCatalog items;
+        private RotationAtlasSprites itemSprites;
         private CancellationTokenSource settlementRequest;
         private RotationBattleController controller;
         private RotationBattleSaveService saves;
@@ -36,17 +43,22 @@ namespace Rotation.Battle
         private MainView main;
         private bool entering, dialog, disposed;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("BattleFlow");
-        public RotationBattleFlow(IUIViewLoader loader, IUISpriteAtlasService atlases, ILoadingOverlayService loading, DataManager data, EventSystem eventSystem)
-        { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; }
+        public RotationBattleFlow(IUIViewLoader loader, IUISpriteAtlasService atlases, ILoadingOverlayService loading, DataManager data, EventSystem eventSystem, bool shopEnabled = true)
+        { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.shopEnabled = shopEnabled; }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)
         {
             levels = data.GetContainer<RotationLevelConfigContainer>().CreateSnapshot();
             var constants = data.GetContainer<ConstCfgs>();
+            items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
+                data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value, shopEnabled);
+            items.ValidateComplete();
             rules = new RotationBattleRules(key => constants.GetData(key)?.value ?? throw new FormatException("缺少玩法常量：" + key));
-            string values = string.Join("\n", constants.GetDatas().Where(p => p.Key.StartsWith("rotation.battle.", StringComparison.Ordinal)
-                && !p.Key.StartsWith("rotation.battle.revive.", StringComparison.Ordinal))
-                .OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "=" + p.Value.value));
-            saves = new RotationBattleSaveService(new RotationBattlePrefsStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values);
+            // Keep the original signature names so a key-only rename preserves existing saves.
+            string values = string.Join("\n", constants.GetDatas().Where(p => p.Key.StartsWith("rotation_battle_", StringComparison.Ordinal)
+                && !p.Key.StartsWith("rotation_battle_revive_", StringComparison.Ordinal))
+                .OrderBy(p => p.Key, StringComparer.Ordinal)
+                .Select(p => "rotation.battle." + p.Key.Substring("rotation_battle_".Length) + "=" + p.Value.value));
+            saves = new RotationBattleSaveService(new RotationBattlePrefsStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items);
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas);
             RefreshMain();
@@ -77,13 +89,15 @@ namespace Rotation.Battle
                 else if (!new RotationMainProgress(state, saves.BestTotalScore).HasProgress)
                 { RefreshMain(); return; }
                 await loading.ShowAsync(token); loading.SetProgress(.3f, "正在准备战斗");
-                foreach (string name in new[] { "Block", "BattleUI" })
+                foreach (string name in new[] { "CommonUI", "Block", "BattleUI", "Item" })
                 {
                     var handle = await resources.LoadOptionalAtlasAsync(atlases, name, token);
                     if (handle != null) handles.Add(handle);
+                    if (name == "Item") itemSprites = new RotationAtlasSprites(handle?.Asset, "Item");
                 }
                 battle = await loader.LoadAsync<BattleView>(RotationViews.Battle, token);
                 token.ThrowIfCancellationRequested();
+                battle.View.ItemSprites = itemSprites;
                 Start(state);
                 main.gameObject.SetActive(false); loading.Hide();
             }
@@ -99,10 +113,10 @@ namespace Rotation.Battle
         private void Start(RotationRunState state)
         {
             controller?.Dispose(); controller = null;
-            var model = state == null ? new RotationBattleSimulation(levels, rules, unchecked((uint)DateTime.UtcNow.Ticks))
-                : new RotationBattleSimulation(levels, rules, state);
+            var model = state == null ? new RotationBattleSimulation(levels, rules, unchecked((uint)DateTime.UtcNow.Ticks), items)
+                : new RotationBattleSimulation(levels, rules, state, items);
             controller = new RotationBattleController(battle.View, eventSystem, model, rules, saves);
-            controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled;
+            controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled; controller.BagRequested += OnBagRequested;
             controller.Save();
         }
         private async void OnPauseRequested() => await ShowDialog(false);
@@ -121,11 +135,15 @@ namespace Rotation.Battle
                     return;
                 }
                 var owner = controller;
+                if (owner.Supply?.entered == true)
+                { await ShowSupply(owner, token); if (!disposed && owner == controller) owner.AdvanceLevel(); return; }
                 var action = await ShowSettlement(owner, token);
                 if (disposed || owner != controller) return;
                 switch (action)
                 {
-                    case SettleAction.NextLevel: controller.AdvanceLevel(); break;
+                    case SettleAction.NextLevel:
+                        if (owner.NeedsSupply) await ShowSupply(owner, token);
+                        if (!disposed && controller == owner) owner.AdvanceLevel(); break;
                     case SettleAction.Restart: Start(null); break;
                     case SettleAction.ReturnHall: Leave(); break;
                     case SettleAction.Revive: controller.Resume(); break;
@@ -134,6 +152,147 @@ namespace Rotation.Battle
             catch (OperationCanceledException) { if (!disposed && controller == dialogOwner) Leave(); }
             catch (Exception error) { Debug.LogError("[Rotation.Battle.Dialog] " + error); Leave(); }
             finally { dialog = false; }
+        }
+        private async void OnBagRequested()
+        {
+            if (disposed || dialog || controller == null || !controller.CanOpenBag) return;
+            var owner = controller; dialog = true; owner.Pause(false);
+            IAssetHandle<SpriteAtlas> atlas = null;
+            ILoadedUIViewHandle<BattleBagView> page = null;
+            try
+            {
+                atlas = await resources.LoadOptionalAtlasAsync(atlases, "BattleBagUI", lifetime.Token);
+                page = await loader.LoadAsync<BattleBagView>(RotationViews.BattleBag, lifetime.Token);
+                lifetime.Token.ThrowIfCancellationRequested(); bag = page;
+                page.View.Render(owner.Inventory, items, itemSprites);
+                await page.View.WaitForCloseAsync(lifetime.Token);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception error) { Debug.LogError("[Rotation.Bag] " + error); }
+            finally
+            {
+                if (bag == page) bag = null;
+                page?.Dispose(); atlas?.Dispose(); dialog = false;
+                if (!disposed && controller == owner) owner.Resume();
+            }
+        }
+        private async Task ShowSupply(RotationBattleController owner, CancellationToken token)
+        {
+            if (!owner.PrepareSupply()) throw new InvalidOperationException("Supply is unavailable.");
+            IAssetHandle<SpriteAtlas> atlas = null;
+            ILoadedUIViewHandle<SupplyView> page = null;
+            try
+            {
+                atlas = await resources.LoadOptionalAtlasAsync(atlases, "SupplyUI", token);
+                page = await loader.LoadAsync<SupplyView>(RotationViews.Supply, token);
+                token.ThrowIfCancellationRequested(); supply = page;
+                page.View.ValidateBindings();
+                using (var request = CancellationTokenSource.CreateLinkedTokenSource(token, page.View.ClosedToken))
+                {
+                    settlementRequest = request;
+                    var view = page.View;
+                    var ads = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(view.AdSettings, false),
+                        RotationPlatform.Current == RotationPlatformKind.Wechat, RewardedAdPlacement.ExtraChance);
+                    while (true)
+                    {
+                        view.Render(owner.Supply, owner.Snapshot.coins, items, itemSprites);
+                        var choice = await view.WaitForActionAsync(request.Token);
+                        if (disposed || controller != owner || supply != page) throw new OperationCanceledException();
+                        switch (choice.Action)
+                        {
+                            case RotationSupplyAction.Store:
+                                if (owner.CanShop)
+                                {
+                                    view.SetInteraction(false);
+                                    try { await ShowStore(owner, request.Token); }
+                                    finally { if (supply == page) view.SetInteraction(true); }
+                                }
+                                break;
+                            case RotationSupplyAction.Select: owner.SelectSupply(choice.ItemId); break;
+                            case RotationSupplyAction.Confirm: owner.ClaimSupply(); break;
+                            case RotationSupplyAction.Next: if (owner.Supply.claimed) return; break;
+                            case RotationSupplyAction.Refresh:
+                                if (owner.Supply.freeRefreshes > 0) { owner.RefreshSupply(false); break; }
+                                if (owner.Supply.adRefreshes <= 0 || owner.Supply.claimed) break;
+                                view.Render(owner.Supply, owner.Snapshot.coins, items, itemSprites, true);
+                                try
+                                {
+                                    var result = await ads.ShowAsync(request.Token);
+                                    await view.WaitForForegroundAsync(request.Token);
+                                    if (disposed || controller != owner || supply != page || owner.Snapshot.status != RotationRunStatus.LevelComplete)
+                                        throw new OperationCanceledException();
+                                    if (result == RewardedAdResult.Completed) owner.RefreshSupply(true);
+                                    else Debug.LogWarning("[Rotation.Supply] Refresh not granted: " + result);
+                                }
+                                catch (OperationCanceledException) { throw; }
+                                catch (Exception error) { Debug.LogError("[Rotation.Supply.Ad] " + error); }
+                                break;
+                        }
+                    }
+                }
+            }
+            finally
+            { settlementRequest = null; if (supply == page) supply = null; page?.Dispose(); atlas?.Dispose(); }
+        }
+        private async Task ShowStore(RotationBattleController owner, CancellationToken token)
+        {
+            if (!owner.CanShop) return;
+            IAssetHandle<SpriteAtlas> atlas = null, commonAtlas = null; ILoadedUIViewHandle<StoreView> page = null; RotationAtlasSprites sprites = null;
+            try
+            {
+                atlas = await resources.LoadOptionalAtlasAsync(atlases, "StoreUI", token);
+                commonAtlas = await resources.LoadOptionalAtlasAsync(atlases, "CommonUI", token);
+                sprites = new RotationAtlasSprites(commonAtlas?.Asset, "CommonUI");
+                page = await loader.LoadAsync<StoreView>(RotationViews.Store, token);
+                token.ThrowIfCancellationRequested(); store = page; bool selling = false, keepPosition = false;
+                using (var request = CancellationTokenSource.CreateLinkedTokenSource(token, page.View.ClosedToken))
+                {
+                    while (true)
+                    {
+                        if (disposed || controller != owner || !owner.CanShop) throw new OperationCanceledException();
+                        page.View.Render(owner, itemSprites, sprites, selling, keepPosition);
+                        var choice = await page.View.WaitForActionAsync(request.Token); keepPosition = true;
+                        switch (choice.Action)
+                        {
+                            case RotationStoreAction.Return: return;
+                            case RotationStoreAction.BuyTab: selling = false; keepPosition = false; break;
+                            case RotationStoreAction.SellTab: selling = true; keepPosition = false; break;
+                            case RotationStoreAction.Product:
+                                if (selling) break;
+                                page.View.SetInteraction(false);
+                                try { await ShowPurchase(owner, choice.ItemId, request.Token); }
+                                finally { if (store == page) page.View.SetInteraction(true); }
+                                break;
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception error) { Debug.LogError("[Rotation.Store] " + error); }
+            finally { if (store == page) store = null; page?.Dispose(); sprites?.Dispose(); commonAtlas?.Dispose(); atlas?.Dispose(); }
+        }
+        private async Task ShowPurchase(RotationBattleController owner, string id, CancellationToken token)
+        {
+            ILoadedUIViewHandle<StorePopupView> page = null;
+            try
+            {
+                if (!owner.CanShop || !owner.ShopItems.Any(i => i.Id == id)) return;
+                page = await loader.LoadAsync<StorePopupView>(RotationViews.StorePopup, token);
+                token.ThrowIfCancellationRequested(); purchase = page;
+                using (var request = CancellationTokenSource.CreateLinkedTokenSource(token, page.View.ClosedToken))
+                {
+                    while (true)
+                    {
+                        page.View.Render(id, owner, itemSprites);
+                        if (!await page.View.WaitForChoiceAsync(request.Token)) return;
+                        if (disposed || controller != owner || purchase != page) throw new OperationCanceledException();
+                        if (owner.TryBuyItem(id)) return;
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception error) { Debug.LogError("[Rotation.Store.Purchase] " + error); }
+            finally { if (purchase == page) purchase = null; page?.Dispose(); }
         }
         private async Task<SettleAction> ShowSettlement(RotationBattleController owner, CancellationToken token)
         {
@@ -191,7 +350,7 @@ namespace Rotation.Battle
         private async Task<SettleAction> FallbackSettlement(RotationBattleController owner, CancellationToken token)
         {
             var info = owner.SettlementData;
-            string message = info.Success ? "通关金币：+" + info.Coins : info.Reason;
+            string message = info.Success ? info.ShowCoins ? "通关金币：+" + info.Coins : "本关完成" : info.Reason;
             message += "\n本轮总分：" + info.TotalScore;
             if (info.Success && !info.CanAdvance)
             { await Choice("本轮完成", message, "返回大厅", null, token); return SettleAction.ReturnHall; }
@@ -214,9 +373,12 @@ namespace Rotation.Battle
         {
             var request = settlementRequest; settlementRequest = null;
             var page = settle; settle = null;
+            var bagPage = bag; bag = null; var supplyPage = supply; supply = null;
+            var storePage = store; store = null; var purchasePage = purchase; purchase = null;
             var owner = controller; controller = null;
-            request?.Cancel(); page?.Dispose(); owner?.Dispose();
+            request?.Cancel(); purchasePage?.Dispose(); storePage?.Dispose(); page?.Dispose(); bagPage?.Dispose(); supplyPage?.Dispose(); owner?.Dispose();
             battle?.Dispose(); battle = null;
+            itemSprites?.Dispose(); itemSprites = null;
             foreach (var handle in handles) handle.Dispose(); handles.Clear();
             loading.Hide();
             if (main != null && !disposed) { RefreshMain(); main.gameObject.SetActive(true); }

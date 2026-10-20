@@ -23,11 +23,14 @@ namespace Rotation
             var backend = new HttpBackendClient();
             registry.Register<IBackendClient>(backend);
             data = new DataManager(registry.Resolve<IAssetService>());
-            data.RegisterDefaults();
+            var provider = new ResourcesConfigAssetProvider(registry.Resolve<IAssetService>());
+            data.Register(new ConstCfgs(provider));
+            data.Register(new Battle.RotationItemConfigContainer(provider));
+            data.Register(new Battle.RotationSpecialBlockConfigContainer(provider));
             data.Register(new Levels.RotationLevelConfigContainer(new ResourcesConfigAssetProvider(registry.Resolve<IAssetService>())));
             registry.Register(data);
             battles = new Battle.RotationBattleFlow(registry.Resolve<IUIViewLoader>(), registry.Resolve<IUISpriteAtlasService>(),
-                registry.Resolve<ILoadingOverlayService>(), data, eventSystem);
+                registry.Resolve<ILoadingOverlayService>(), data, eventSystem, RotationFeatureSettings.ReadShopEnabled());
             registry.Register(battles);
             registry.Register(new LoginFlowController(registry.Resolve<IUIViewLoader>(),
                 registry.Resolve<ILoadingOverlayService>(), registry.Resolve<IUISpriteAtlasService>(), backend, battles));

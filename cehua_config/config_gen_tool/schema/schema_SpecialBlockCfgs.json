@@ -1,0 +1,49 @@
+[
+  {
+    "path": "G:\\ai_proj\\rotation\\cehua_config\\G_功能方块表.xlsx",
+    "exportfile": "G:/ai_proj/rotation/client/Assets/YooAssets/DefaultPackage/Config/Json\\SpecialBlockCfgs.json",
+    "root": "SpecialBlockConfigConfig",
+    "item": "SpecialBlockConfig",
+    "isitem": false,
+    "schema": {
+      "id": [
+        "string",
+        "功能方块ID"
+      ],
+      "name": [
+        "string",
+        "功能方块名称"
+      ],
+      "des": [
+        "string",
+        "功能方块描述模板"
+      ],
+      "des_params": [
+        [
+          "int"
+        ],
+        "描述数值参数"
+      ],
+      "res_path": [
+        "string",
+        "图标与贴图资源路径"
+      ],
+      "unlock_stage": [
+        "int",
+        "解锁关卡"
+      ],
+      "base_price": [
+        "int",
+        "基础价格"
+      ],
+      "cost": [
+        "int",
+        "投放消耗增加"
+      ],
+      "retain_torque": [
+        "bool",
+        "是否造成重心偏移"
+      ]
+    }
+  }
+]

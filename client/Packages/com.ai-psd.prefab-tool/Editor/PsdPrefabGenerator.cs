@@ -1128,7 +1128,7 @@ namespace AiPsd.PrefabTool.Editor
             image.sprite = null;
             image.type = Image.Type.Simple;
             image.preserveAspect = false;
-            image.color = ApplyAssetOpacity(Color.white, asset);
+            image.color = ApplyAssetOpacity(ToUnityColor(asset.imageTint), asset);
 
             if (bindSprite)
             {

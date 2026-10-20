@@ -13,13 +13,13 @@ namespace Rotation.Battle
         public readonly double FallSeconds, TorqueThreshold, ComboStep, ClearCoins, CoinLogMultiplier, OverflowDivisor;
         public RotationBattleRules(Func<string, string> read)
         {
-            int Integer(string key) => int.Parse(read("rotation.battle." + key), CultureInfo.InvariantCulture);
-            double Number(string key) => double.Parse(read("rotation.battle." + key), CultureInfo.InvariantCulture);
+            int Integer(string key) => int.Parse(read("rotation_battle_" + key), CultureInfo.InvariantCulture);
+            double Number(string key) => double.Parse(read("rotation_battle_" + key), CultureInfo.InvariantCulture);
             MinX = Integer("minX"); MaxX = Integer("maxX"); MinY = Integer("minY"); MaxY = Integer("maxY");
             InitialLives = Integer("lives"); PointsPerCell = Integer("pointsPerCell");
             LineMinimum = Integer("lineMinimum"); ConnectedMinimum = Integer("connectedMinimum");
             FirstBonus = Integer("firstBonus"); SecondBonus = Integer("secondBonus"); BonusEnd = Integer("bonusEnd");
-            ReviveExtraDrops = Integer("revive.extraDrops");
+            ReviveExtraDrops = Integer("revive_extraDrops");
             FallSeconds = Number("fallSeconds"); TorqueThreshold = Number("torqueThreshold");
             ComboStep = Number("comboStep"); ClearCoins = Number("clearCoins");
             CoinLogMultiplier = Number("coinLogMultiplier"); OverflowDivisor = Number("overflowDivisor");
@@ -28,7 +28,7 @@ namespace Rotation.Battle
                 || !Positive(FallSeconds) || !Positive(TorqueThreshold) || !Positive(OverflowDivisor)
                 || !Finite(ComboStep) || ComboStep < 0 || !Finite(ClearCoins) || ClearCoins < 0
                 || !Finite(CoinLogMultiplier) || CoinLogMultiplier < 0)
-                throw new FormatException("rotation.battle constants are invalid.");
+                throw new FormatException("rotation_battle_ constants are invalid.");
         }
         public bool InBounds(int x, int y) => x >= MinX && x <= MaxX && y >= MinY && y <= MaxY;
         public int ColorBonus(int count)

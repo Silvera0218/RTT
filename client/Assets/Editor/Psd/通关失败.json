@@ -9,7 +9,7 @@
     {
       "id": "矩形 2",
       "name": "矩形 2",
-      "exportName": "矩形 2",
+      "exportName": "Common_mask",
       "sourceName": "矩形 2",
       "sourceLayerPath": "通关失败/矩形 2",
       "sourceHasChildren": false,
@@ -24,6 +24,7 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
+      "imageTint": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0},
       "opacity": 0.7490196078431373,
       "bounds": {
         "x": -37,
@@ -31,7 +32,7 @@
         "width": 1139,
         "height": 2554
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -414,7 +415,7 @@
     {
       "id": "图层 1",
       "name": "图层 1",
-      "exportName": "图层 1",
+      "exportName": "btn_green",
       "sourceName": "图层 1",
       "sourceLayerPath": "通关失败/组 1/图层 1",
       "sourceHasChildren": false,
@@ -436,7 +437,7 @@
         "width": 924,
         "height": 128
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -444,7 +445,7 @@
     {
       "id": "图层 10 拷贝",
       "name": "图层 10 拷贝",
-      "exportName": "图层 10 拷贝",
+      "exportName": "btn_cyan",
       "sourceName": "图层 10 拷贝",
       "sourceLayerPath": "通关失败/组 1/图层 10 拷贝",
       "sourceHasChildren": false,
@@ -466,7 +467,7 @@
         "width": 924,
         "height": 128
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -564,7 +565,7 @@
     {
       "id": "图层 2",
       "name": "图层 2",
-      "exportName": "图层 2",
+      "exportName": "icon_rewarded_ad",
       "sourceName": "图层 2",
       "sourceLayerPath": "通关失败/组 1/图层 2",
       "sourceHasChildren": false,
@@ -586,7 +587,7 @@
         "width": 60,
         "height": 45
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true

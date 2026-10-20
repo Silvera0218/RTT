@@ -16,7 +16,7 @@
 		"_index" : 1
     },
     {
-		"name" : "rotation.battle.minX",
+		"name" : "rotation_battle_minX",
 		"value" : "-12",
 		"type" : "int",
 		"sign" : "client",
@@ -24,7 +24,7 @@
 		"_index" : 2
     },
     {
-		"name" : "rotation.battle.maxX",
+		"name" : "rotation_battle_maxX",
 		"value" : "12",
 		"type" : "int",
 		"sign" : "client",
@@ -32,7 +32,7 @@
 		"_index" : 3
     },
     {
-		"name" : "rotation.battle.minY",
+		"name" : "rotation_battle_minY",
 		"value" : "-12",
 		"type" : "int",
 		"sign" : "client",
@@ -40,7 +40,7 @@
 		"_index" : 4
     },
     {
-		"name" : "rotation.battle.maxY",
+		"name" : "rotation_battle_maxY",
 		"value" : "16",
 		"type" : "int",
 		"sign" : "client",
@@ -48,7 +48,7 @@
 		"_index" : 5
     },
     {
-		"name" : "rotation.battle.lives",
+		"name" : "rotation_battle_lives",
 		"value" : "3",
 		"type" : "int",
 		"sign" : "client",
@@ -56,7 +56,7 @@
 		"_index" : 6
     },
     {
-		"name" : "rotation.battle.pointsPerCell",
+		"name" : "rotation_battle_pointsPerCell",
 		"value" : "1",
 		"type" : "int",
 		"sign" : "client",
@@ -64,7 +64,7 @@
 		"_index" : 7
     },
     {
-		"name" : "rotation.battle.lineMinimum",
+		"name" : "rotation_battle_lineMinimum",
 		"value" : "4",
 		"type" : "int",
 		"sign" : "client",
@@ -72,7 +72,7 @@
 		"_index" : 8
     },
     {
-		"name" : "rotation.battle.connectedMinimum",
+		"name" : "rotation_battle_connectedMinimum",
 		"value" : "5",
 		"type" : "int",
 		"sign" : "client",
@@ -80,7 +80,7 @@
 		"_index" : 9
     },
     {
-		"name" : "rotation.battle.firstBonus",
+		"name" : "rotation_battle_firstBonus",
 		"value" : "4",
 		"type" : "int",
 		"sign" : "client",
@@ -88,7 +88,7 @@
 		"_index" : 10
     },
     {
-		"name" : "rotation.battle.secondBonus",
+		"name" : "rotation_battle_secondBonus",
 		"value" : "8",
 		"type" : "int",
 		"sign" : "client",
@@ -96,7 +96,7 @@
 		"_index" : 11
     },
     {
-		"name" : "rotation.battle.bonusEnd",
+		"name" : "rotation_battle_bonusEnd",
 		"value" : "10",
 		"type" : "int",
 		"sign" : "client",
@@ -104,7 +104,7 @@
 		"_index" : 12
     },
     {
-		"name" : "rotation.battle.fallSeconds",
+		"name" : "rotation_battle_fallSeconds",
 		"value" : "0.85",
 		"type" : "float",
 		"sign" : "client",
@@ -112,7 +112,7 @@
 		"_index" : 13
     },
     {
-		"name" : "rotation.battle.torqueThreshold",
+		"name" : "rotation_battle_torqueThreshold",
 		"value" : "1",
 		"type" : "float",
 		"sign" : "client",
@@ -120,7 +120,7 @@
 		"_index" : 14
     },
     {
-		"name" : "rotation.battle.comboStep",
+		"name" : "rotation_battle_comboStep",
 		"value" : "0.05",
 		"type" : "float",
 		"sign" : "client",
@@ -128,7 +128,7 @@
 		"_index" : 15
     },
     {
-		"name" : "rotation.battle.clearCoins",
+		"name" : "rotation_battle_clearCoins",
 		"value" : "5",
 		"type" : "float",
 		"sign" : "client",
@@ -136,7 +136,7 @@
 		"_index" : 16
     },
     {
-		"name" : "rotation.battle.coinLogMultiplier",
+		"name" : "rotation_battle_coinLogMultiplier",
 		"value" : "3",
 		"type" : "float",
 		"sign" : "client",
@@ -144,7 +144,7 @@
 		"_index" : 17
     },
     {
-		"name" : "rotation.battle.overflowDivisor",
+		"name" : "rotation_battle_overflowDivisor",
 		"value" : "10",
 		"type" : "float",
 		"sign" : "client",
@@ -152,7 +152,7 @@
 		"_index" : 18
     },
     {
-		"name" : "rotation.battle.revive.extraDrops",
+		"name" : "rotation_battle_revive_extraDrops",
 		"value" : "10",
 		"type" : "int",
 		"sign" : "client",

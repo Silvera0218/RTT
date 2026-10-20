@@ -9,7 +9,7 @@
     {
       "id": "图层 1",
       "name": "图层 1",
-      "exportName": "图层 1",
+      "exportName": "background_blue",
       "sourceName": "图层 1",
       "sourceLayerPath": "设置/图层 1",
       "sourceHasChildren": false,
@@ -31,7 +31,7 @@
         "width": 1080,
         "height": 2480
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Setting",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -39,7 +39,7 @@
     {
       "id": "组 4",
       "name": "组 4",
-      "exportName": "组 4",
+      "exportName": "panel_large",
       "sourceName": "组 4",
       "sourceLayerPath": "设置/组 3/组 4",
       "sourceHasChildren": false,
@@ -61,7 +61,7 @@
         "width": 1048,
         "height": 1432
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Setting",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -114,7 +114,7 @@
     {
       "id": "组 1",
       "name": "组 1",
-      "exportName": "组 1",
+      "exportName": "btn_close",
       "sourceName": "组 1",
       "sourceLayerPath": "设置/组 1",
       "sourceHasChildren": false,
@@ -136,7 +136,7 @@
         "width": 90,
         "height": 90
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Setting",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -144,7 +144,7 @@
     {
       "id": "矩形 1",
       "name": "矩形 1",
-      "exportName": "矩形 1",
+      "exportName": "Common_mask",
       "sourceName": "矩形 1",
       "sourceLayerPath": "设置/矩形 1",
       "sourceHasChildren": false,
@@ -159,6 +159,7 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
+      "imageTint": {"r": 0.615686274509804, "g": 0.7137254901960784, "b": 0.9372549019607843, "a": 1.0},
       "opacity": 1,
       "bounds": {
         "x": 78,
@@ -166,7 +167,7 @@
         "width": 922,
         "height": 6
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Setting",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -174,7 +175,7 @@
     {
       "id": "图层 7",
       "name": "图层 7",
-      "exportName": "图层 7",
+      "exportName": "btn_green",
       "sourceName": "图层 7",
       "sourceLayerPath": "设置/图层 7",
       "sourceHasChildren": false,
@@ -196,7 +197,7 @@
         "width": 924,
         "height": 128
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Setting",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -549,7 +550,7 @@
     {
       "id": "矩形 2 拷贝 17",
       "name": "矩形 2 拷贝 17",
-      "exportName": "矩形 2 拷贝 17",
+      "exportName": "section_header",
       "sourceName": "矩形 2 拷贝 17",
       "sourceLayerPath": "设置/组 5/组 6/矩形 2 拷贝 17",
       "sourceHasChildren": false,
@@ -571,7 +572,7 @@
         "width": 879,
         "height": 63
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Setting",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -624,7 +625,7 @@
     {
       "id": "矩形 2 拷贝 17_2",
       "name": "矩形 2 拷贝 17",
-      "exportName": "矩形 2 拷贝 17_2",
+      "exportName": "section_header",
       "sourceName": "矩形 2 拷贝 17",
       "sourceLayerPath": "设置/组 5/组 6 拷贝/矩形 2 拷贝 17",
       "sourceHasChildren": false,
@@ -646,7 +647,7 @@
         "width": 879,
         "height": 63
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Setting",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true

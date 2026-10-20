@@ -1,0 +1,78 @@
+[
+  {
+    "id": "20001",
+    "name": "变色方块",
+    "des": "下落后将所在列染成同色",
+    "res_path": "func_bianse",
+    "unlock_stage": 2,
+    "base_price": 5,
+    "cost": 1,
+    "retain_torque": true
+  },
+  {
+    "id": "20002",
+    "name": "金币方块",
+    "des": "被消除时按消除的方块数得金币",
+    "res_path": "func_jinbi",
+    "unlock_stage": 4,
+    "base_price": 5,
+    "cost": 1,
+    "retain_torque": true
+  },
+  {
+    "id": "20003",
+    "name": "收缩方块",
+    "des": "消耗自身将方块向内重排",
+    "res_path": "func_shousuo",
+    "unlock_stage": 6,
+    "base_price": 7,
+    "cost": 2,
+    "retain_torque": false
+  },
+  {
+    "id": "20004",
+    "name": "超重方块",
+    "des": "下落后消除下方整列所有方块",
+    "res_path": "func_chaozhong",
+    "unlock_stage": 7,
+    "base_price": 8,
+    "cost": 2,
+    "retain_torque": true
+  },
+  {
+    "id": "20005",
+    "name": "玻璃方块",
+    "des": "将一侧方块镜像至另一侧",
+    "res_path": "func_mirror",
+    "unlock_stage": 8,
+    "base_price": 8,
+    "cost": 5,
+    "retain_torque": false
+  },
+  {
+    "id": "20006",
+    "name": "钻石方块",
+    "des": "标记当前的同色方块，消除分×{0}",
+    "des_params": [
+      3
+    ],
+    "res_path": "func_zhuanshi",
+    "unlock_stage": 9,
+    "base_price": 10,
+    "cost": 3,
+    "retain_torque": true
+  },
+  {
+    "id": "20007",
+    "name": "爆炸方块",
+    "des": "全消同色，每格加分{0}%",
+    "des_params": [
+      3
+    ],
+    "res_path": "func_baozha",
+    "unlock_stage": 10,
+    "base_price": 12,
+    "cost": 4,
+    "retain_torque": false
+  }
+]

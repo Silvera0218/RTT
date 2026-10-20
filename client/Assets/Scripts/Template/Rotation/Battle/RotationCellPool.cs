@@ -30,13 +30,15 @@ namespace Rotation.Battle
             rect.localScale = Vector3.one; rect.localRotation = Quaternion.Euler(0, 0, rotation);
             return image;
         }
-        public void DrawTiledLine(Vector2 position, float length, float thickness, Sprite sprite, Color color, float rotation)
+        public void DrawTiledLine(Vector2 position, float length, float thickness, Sprite sprite, Color color, float rotation,
+            float pitch, float phase, int startTurn, int endTurn)
         {
             var image = Draw(position, new Vector2(length, thickness), sprite, color, rotation);
             image.type = Image.Type.Tiled; image.preserveAspect = false; image.fillCenter = true;
             // Fit one complete tile across the thickness, retaining the texture's aspect ratio.
             // pixelsPerUnit accounts for both the sprite import PPU and the owning Canvas.
             image.pixelsPerUnitMultiplier = sprite.rect.height / (thickness * image.pixelsPerUnit);
+            ((RotationCellImage)image).SetStroke(length, thickness, pitch, phase, startTurn, endTurn);
         }
         public void End() { for (int i = used; i < images.Count; i++) images[i].gameObject.SetActive(false); }
         public void Dispose() { foreach (var image in images) if (image != null) UnityEngine.Object.Destroy(image.gameObject); images.Clear(); }

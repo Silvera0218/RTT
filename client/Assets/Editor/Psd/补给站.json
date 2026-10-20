@@ -9,7 +9,7 @@
     {
       "id": "背景",
       "name": "背景",
-      "exportName": "背景",
+      "exportName": "Common_mask",
       "sourceName": "背景",
       "sourceLayerPath": "补给站/背景",
       "sourceHasChildren": false,
@@ -24,6 +24,7 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
+      "imageTint": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
       "opacity": 1,
       "bounds": {
         "x": 0,
@@ -31,7 +32,7 @@
         "width": 1080,
         "height": 2480
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -39,7 +40,7 @@
     {
       "id": "图层 1",
       "name": "图层 1",
-      "exportName": "图层 1 (1)",
+      "exportName": "background_blue",
       "sourceName": "图层 1",
       "sourceLayerPath": "补给站/图层 1",
       "sourceHasChildren": false,
@@ -61,7 +62,7 @@
         "width": 1080,
         "height": 2480
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -219,7 +220,7 @@
     {
       "id": "矩形 2 拷贝",
       "name": "矩形 2 拷贝",
-      "exportName": "矩形 2 拷贝",
+      "exportName": "item_icon_bg",
       "sourceName": "矩形 2 拷贝",
       "sourceLayerPath": "补给站/1/矩形 2 拷贝",
       "sourceHasChildren": false,
@@ -241,7 +242,7 @@
         "width": 203,
         "height": 203
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -271,7 +272,7 @@
         "width": 144,
         "height": 138
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/StoreUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -399,7 +400,7 @@
     {
       "id": "矩形 2 拷贝_2",
       "name": "矩形 2 拷贝",
-      "exportName": "矩形 2 拷贝_2",
+      "exportName": "item_icon_bg",
       "sourceName": "矩形 2 拷贝",
       "sourceLayerPath": "补给站/2/矩形 2 拷贝",
       "sourceHasChildren": false,
@@ -421,7 +422,7 @@
         "width": 203,
         "height": 203
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -534,7 +535,7 @@
     {
       "id": "圆角矩形 3 拷贝",
       "name": "圆角矩形 3 拷贝",
-      "exportName": "圆角矩形 3 拷贝",
+      "exportName": "balance_bg",
       "sourceName": "圆角矩形 3 拷贝",
       "sourceLayerPath": "补给站/资源/圆角矩形 3 拷贝",
       "sourceHasChildren": false,
@@ -556,7 +557,7 @@
         "width": 344,
         "height": 61
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -609,7 +610,7 @@
     {
       "id": "gold-coin-brown-outline",
       "name": "gold-coin-brown-outline",
-      "exportName": "gold-coin-brown-outline (1)",
+      "exportName": "icon_coin",
       "sourceName": "gold-coin-brown-outline",
       "sourceLayerPath": "补给站/资源/gold-coin-brown-outline",
       "sourceHasChildren": false,
@@ -631,7 +632,7 @@
         "width": 74,
         "height": 78
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -744,7 +745,7 @@
     {
       "id": "图层 2",
       "name": "图层 2",
-      "exportName": "图层 2 (1)",
+      "exportName": "btn_green",
       "sourceName": "图层 2",
       "sourceLayerPath": "补给站/组 4/图层 2",
       "sourceHasChildren": false,
@@ -766,7 +767,7 @@
         "width": 924,
         "height": 128
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -774,7 +775,7 @@
     {
       "id": "图层 10 拷贝",
       "name": "图层 10 拷贝",
-      "exportName": "图层 10 拷贝",
+      "exportName": "btn_cyan",
       "sourceName": "图层 10 拷贝",
       "sourceLayerPath": "补给站/组 4/图层 10 拷贝",
       "sourceHasChildren": false,
@@ -796,7 +797,7 @@
         "width": 924,
         "height": 128
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -894,7 +895,7 @@
     {
       "id": "图层 3",
       "name": "图层 3",
-      "exportName": "图层 3",
+      "exportName": "icon_rewarded_ad",
       "sourceName": "图层 3",
       "sourceLayerPath": "补给站/组 4/图层 3",
       "sourceHasChildren": false,
@@ -916,7 +917,7 @@
         "width": 60,
         "height": 45
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true

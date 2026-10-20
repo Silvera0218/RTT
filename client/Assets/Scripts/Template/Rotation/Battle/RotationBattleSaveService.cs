@@ -40,16 +40,17 @@ namespace Rotation.Battle
         private readonly string configHash;
         private readonly RotationLevelDocument levels;
         private readonly RotationBattleRules rules;
+        private readonly RotationItemCatalog catalog;
         public string LastError { get; private set; }
         public int BestTotalScore => int.TryParse(store.Read(key + "BestTotalScore"), NumberStyles.None,
             CultureInfo.InvariantCulture, out int score) ? Math.Max(0, score) : 0;
 
         public RotationBattleSaveService(IRotationBattleLocalStore store, string fixedAccountKey,
-            RotationLevelDocument levels, RotationBattleRules rules, string ruleValues)
+            RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             key = fixedAccountKey + ".Rotation.1003.Battle.v1.";
-            this.levels = levels.Clone(); this.rules = rules;
+            this.levels = levels.Clone(); this.rules = rules; this.catalog = catalog;
             configHash = Hash(RotationLevelJson.Serialize(levels) + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
         }
         public RotationSaveReadResult Read(out RotationRunState state)
@@ -72,7 +73,7 @@ namespace Rotation.Battle
             LastError = null;
             try
             {
-                new RotationBattleSimulation(levels, rules, state);
+                new RotationBattleSimulation(levels, rules, state, catalog);
                 var a = ReadSlot(0, out _); var b = ReadSlot(1, out _);
                 int slot = a == null ? 0 : b == null ? 1 : a.generation <= b.generation ? 0 : 1;
                 long generation = checked(Math.Max(a?.generation ?? 0, b?.generation ?? 0) + 1);
@@ -117,10 +118,10 @@ namespace Rotation.Battle
             if (state != null && state.status != RotationRunStatus.Playing && IsEmptyPiece(state.current))
                 state.current = null;
             if (state != null && IsEmptyPiece(state.failedPiece)) state.failedPiece = null;
-            new RotationBattleSimulation(levels, rules, state); return state;
+            return new RotationBattleSimulation(levels, rules, state, catalog).Snapshot;
         }
         private static bool IsEmptyPiece(RotationPiece piece) => piece != null
-            && string.IsNullOrEmpty(piece.type) && string.IsNullOrEmpty(piece.color)
+            && string.IsNullOrEmpty(piece.type) && string.IsNullOrEmpty(piece.color) && string.IsNullOrEmpty(piece.effectId)
             && piece.x == 0 && piece.y == 0 && (piece.shape == null || piece.shape.Length == 0);
         private static string Checksum(Envelope e) => Hash(e.version.ToString(CultureInfo.InvariantCulture) + ":"
             + e.generation.ToString(CultureInfo.InvariantCulture) + ":" + e.configHash + ":" + e.payload);

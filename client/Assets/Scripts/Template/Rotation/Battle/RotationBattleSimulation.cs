@@ -6,7 +6,7 @@ using Rotation.Levels;
 namespace Rotation.Battle
 {
     /// <summary>v5 ordinary-block model. A command always finishes all model settlement before returning.</summary>
-    public sealed class RotationBattleSimulation
+    public sealed partial class RotationBattleSimulation
     {
         private readonly RotationLevelDocument levels;
         private readonly RotationBattleRules rules;
@@ -24,7 +24,7 @@ namespace Rotation.Battle
         public RotationCell[] Target => (RotationCell[])CurrentPhase.cells.Clone();
         public int Goal => CurrentLevel.Goal;
         public int DropsRemaining => Math.Max(0, checked(CurrentLevel.Drops + state.extraDrops) - state.dropsUsed);
-        public int ClearReward => CalculateClearReward(state.levelIndex, state.levelScore, Goal, rules);
+        public int ClearReward => catalog.ShopEnabled ? CalculateClearReward(state.levelIndex, state.levelScore, Goal, rules) : 0;
         public static int CalculateClearReward(int levelIndex, int score, int goal, RotationBattleRules rules)
             => checked(RotationBattleRules.Round(rules.ClearCoins * (1 + rules.CoinLogMultiplier * Math.Log(levelIndex + 1)))
                 + RotationBattleRules.Round(Math.Max(0, score - goal) / rules.OverflowDivisor));
@@ -34,17 +34,18 @@ namespace Rotation.Battle
         private long MaxRotatedCoordinate => Math.Max(Math.Max(Math.Abs((long)rules.MinX), Math.Abs((long)rules.MaxX)),
             Math.Max(Math.Abs((long)rules.MinY), Math.Abs((long)rules.MaxY)));
 
-        public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, uint seed)
+        public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, uint seed, RotationItemCatalog catalog = null)
         {
             RotationLevelValidator.Validate(document).ThrowIfInvalid();
+            this.catalog = catalog ?? RotationItemCatalog.Empty;
             levels = document.Clone(); this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
             state = new RotationRunState { randomState = seed, lives = rules.InitialLives, bag = new List<string> { "L", "L" } };
-            UpdateIds(); state.next = Take(); Spawn();
+            InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
         }
-        public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationRunState saved)
-            : this(document, rules, saved?.randomState ?? 0)
+        public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationRunState saved, RotationItemCatalog catalog = null)
+            : this(document, rules, saved?.randomState ?? 0, catalog)
         {
-            ValidateState(saved); state = saved.Clone(); events.Clear();
+            ValidateState(saved); state = saved.Clone(); InitializeItems(); events.Clear();
         }
         public bool Execute(RotationBattleCommand command)
         {
@@ -74,8 +75,8 @@ namespace Rotation.Battle
         public bool AdvanceLevel()
         {
             events.Clear();
-            if (state.status != RotationRunStatus.LevelComplete) return false;
-            state.levelIndex++; state.phaseIndex = 0;
+            if (state.status != RotationRunStatus.LevelComplete || NeedsSupply && state.supply?.claimed != true) return false;
+            state.levelIndex++; state.phaseIndex = 0; state.supply = null;
             state.board.Clear(); state.current = state.failedPiece = null; state.extraDrops = 0;
             state.dropsUsed = state.levelScore = state.chain = state.clearStreak = 0;
             state.fallbackUsed = state.rewardPaid = false; state.reason = null; state.status = RotationRunStatus.Playing;
@@ -143,7 +144,7 @@ namespace Rotation.Battle
         }
         private RotationBoardCell[] Cells(RotationPiece piece, int dx = 0, int dy = 0) => piece == null
             ? Array.Empty<RotationBoardCell>() : piece.shape.Select(c => new RotationBoardCell
-            { x = c.x + piece.x + dx, y = c.y + piece.y + dy, color = piece.color }).ToArray();
+            { x = c.x + piece.x + dx, y = c.y + piece.y + dy, color = piece.color, effectId = piece.effectId }).ToArray();
         private bool Valid(IEnumerable<RotationBoardCell> cells, bool ignoreBoard = false)
         {
             var occupied = ignoreBoard ? new HashSet<RotationCell> { new RotationCell(0, 0) } : RotationBattleGeometry.Occupied(state.board);
@@ -192,17 +193,27 @@ namespace Rotation.Battle
         private void Lock()
         {
             if (CheckDropLimit()) return;
-            var cells = Cells(state.current); state.current = null; state.chain = 0;
+            var piece = state.current;
+            var definition = catalog.Get(piece.effectId);
+            if (definition?.Effect == RotationItemEffect.Heavy) { LockHeavy(piece, definition); return; }
+            var cells = Cells(piece); state.current = null; state.chain = 0;
             var occupied = RotationBattleGeometry.Occupied(state.board);
             bool attached = cells.Any(c => RotationBattleGeometry.Neighbours.Any(d => occupied.Contains(new RotationCell(c.x + d.x, c.y + d.y))));
             var before = state.board.Select(c => c.Clone()).ToArray();
             if (attached)
             {
-                state.dropsUsed++;
+                state.dropsUsed = checked(state.dropsUsed + 1 + (definition?.Cost ?? 0));
                 foreach (var c in cells) { c.id = state.nextCellId++; state.board.Add(c); }
                 Emit(RotationBattleEventKind.Lock, before, cells);
                 double meanX = cells.Average(c => (double)c.x);
-                int direction = meanX >= rules.TorqueThreshold ? -1 : meanX <= -rules.TorqueThreshold ? 1 : 0;
+                int direction = definition != null && !definition.RetainTorque ? 0 : meanX >= rules.TorqueThreshold ? -1 : meanX <= -rules.TorqueThreshold ? 1 : 0;
+                bool compact = ApplyLandingEffect(cells, definition);
+                if (compact && direction == 0)
+                {
+                    settlement = Settlement.Clear;
+                    return;
+                }
+                if (compact) Compact();
                 if (CheckClear() || Complete()) return;
                 if (direction != 0)
                 {
@@ -214,6 +225,7 @@ namespace Rotation.Battle
             }
             else
             {
+                if (definition != null) state.dropsUsed = checked(state.dropsUsed + 1 + definition.Cost);
                 state.lives--; state.clearStreak = 0; Emit(RotationBattleEventKind.Miss, before, cells);
                 if (state.lives == 0) { Fail("落空次数用尽：把落点对准转轴或已有结构"); return; }
             }
@@ -246,8 +258,11 @@ namespace Rotation.Battle
                 || g.Count >= rules.LineMinimum && g.Any(c => lineKeys.Contains(c.Position))).Sum(g => rules.ColorBonus(g.Count));
             if (state.chain == 0) state.clearStreak++;
             state.chain++;
-            int points = RotationBattleRules.Round((cells.Length + bonus) * rules.PointsPerCell * (1 + rules.ComboStep * (Math.Max(state.chain, state.clearStreak) - 1)));
-            state.totalScore = checked(state.totalScore + points); state.levelScore = checked(state.levelScore + points); return points;
+            int diamondBonus = cells.Sum(c => Math.Max(0, c.diamondMultiplier - 1));
+            int points = RotationBattleRules.Round((cells.Length + bonus + diamondBonus) * rules.PointsPerCell * (1 + rules.ComboStep * (Math.Max(state.chain, state.clearStreak) - 1)));
+            state.totalScore = checked(state.totalScore + points); state.levelScore = checked(state.levelScore + points);
+            if (catalog.ShopEnabled) state.coins = checked(state.coins + cells.Length * cells.Count(c => c.coin));
+            return points;
         }
         private void Resolve()
         {
@@ -347,6 +362,7 @@ namespace Rotation.Battle
         private bool Deadlock()
         {
             if (state.status != RotationRunStatus.Playing) return false;
+            if (CanRescue()) return false;
             if (!RotationBattleGeometry.Enclosed(state.board, CurrentPhase.cells)
                 && !RotationBattleGeometry.Unreachable(state.board, CurrentPhase.cells, SpawnHeight, rules)) return false;
             Fail("内部空缺被堵住，当前可用操作无法解围或达标。"); return true;
@@ -362,6 +378,7 @@ namespace Rotation.Battle
         {
             if (saved == null || saved.version != 1 || saved.levelIndex < 0 || saved.levelIndex >= levels.levels.Length)
                 throw new FormatException("存档关卡或版本无效");
+            ValidateItems(saved);
             var level = levels.levels[saved.levelIndex];
             if (saved.phaseIndex < 0 || saved.phaseIndex >= level.phases.Length || saved.levelId != level.id || saved.phaseId != level.phases[saved.phaseIndex].id
                 || saved.board == null || saved.bag == null || saved.bag.Count > 7 || saved.bag.Any(t => !RotationShapes.IsType(t))

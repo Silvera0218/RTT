@@ -11,8 +11,10 @@ namespace Rotation.Battle
         private readonly RectTransform root;
         private readonly RotationBattlePresentation settings;
         private readonly RotationCellPool pool;
-        public BlockPreviewPresenter(RectTransform root, Image template, RotationBattlePresentation settings)
-        { this.root = root; this.settings = settings; pool = new RotationCellPool(template, root); }
+        private readonly RotationItemCatalog items;
+        private readonly RotationAtlasSprites itemSprites;
+        public BlockPreviewPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null)
+        { this.items = items; this.itemSprites = itemSprites; this.root = root; this.settings = settings; pool = new RotationCellPool(template, root); }
         public static Vector2[] Layout(RotationCell[] shape, Vector2 area, float padding, out float cellSize)
         {
             if (shape == null || shape.Length == 0) { cellSize = 0; return Array.Empty<Vector2>(); }
@@ -29,6 +31,8 @@ namespace Rotation.Battle
                 var positions = Layout(piece.shape, root.rect.size, settings.PreviewPadding, out float size);
                 var sprite = settings.Sprite(piece.color);
                 if (sprite != null) foreach (var position in positions) pool.Draw(position, Vector2.one * size * (1 - settings.CellGapRatio), sprite, Color.white);
+                var item = items?.IsVisible(piece.effectId) == true ? items.Get(piece.effectId) : null; var overlay = item != null ? itemSprites?.Get(item.SpriteName) : null;
+                if (overlay != null) foreach (var position in positions) pool.Draw(position, Vector2.one * size * .72f, overlay, Color.white);
             }
             pool.End();
         }

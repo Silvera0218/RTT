@@ -1,18 +1,40 @@
 [
   {
-    "path": "G:\\minigames/common_project\\cehua_config\\D_道具表.xlsx",
-    "exportfile": "G:/minigames/common_project/client/Assets/YooAssets/DefaultPackage/Config/Json\\ItemCfgs.json",
-    "root": "ItemConfig",
-    "item": "Item",
+    "path": "G:\\ai_proj\\rotation\\cehua_config\\D_道具表.xlsx",
+    "exportfile": "G:/ai_proj/rotation/client/Assets/YooAssets/DefaultPackage/Config/Json\\ItemCfgs.json",
+    "root": "ItemConfigConfig",
+    "item": "ItemConfig",
     "isitem": false,
     "schema": {
       "id": [
-        "int",
-        "id"
+        "string",
+        "道具ID"
       ],
-      "item_name": [
+      "name": [
         "string",
         "道具名称"
+      ],
+      "des": [
+        "string",
+        "道具描述"
+      ],
+      "des_params": [
+        [
+          "int"
+        ],
+        "描述数值参数"
+      ],
+      "res_path": [
+        "string",
+        "美术资源"
+      ],
+      "unlock_stage": [
+        "int",
+        "解锁关卡索引"
+      ],
+      "base_price": [
+        "int",
+        "基础价格"
       ]
     }
   }

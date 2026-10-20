@@ -37,3 +37,19 @@ MonoBehaviour:
       value: rotation.settle
     address: UIPrefab/SettleView
     layer: 3
+  - viewKey:
+      value: rotation.battleBag
+    address: UIPrefab/BattleBagView
+    layer: 3
+  - viewKey:
+      value: rotation.supply
+    address: UIPrefab/SupplyView
+    layer: 3
+  - viewKey:
+      value: rotation.store
+    address: UIPrefab/StoreView
+    layer: 3
+  - viewKey:
+      value: rotation.storePopup
+    address: UIPrefab/StorePopupView
+    layer: 3
