@@ -11,11 +11,20 @@ namespace MiniGameKit.UI
     {
         private readonly IUIViewLoader viewLoader;
         private readonly UIViewKey loadingViewKey;
+        private readonly LoadingView builtInView;
         private ILoadedUIViewHandle<LoadingView> viewHandle;
         private PendingLoadOperation pendingLoad;
         private int visibilityVersion;
         private bool isDisposed;
         private bool loadFailureReported;
+
+        /// <summary>Uses a persistent, scene-authored view without acquiring a remote asset handle.</summary>
+        public LoadingOverlayService(LoadingView builtInView)
+        {
+            this.builtInView = builtInView != null ? builtInView : throw new ArgumentNullException(nameof(builtInView));
+            builtInView.ValidateStartupBindings();
+            builtInView.SetProgress(0f, string.Empty);
+        }
 
         /// <summary>Creates the service with the loader that owns the overlay view lifetime.</summary>
         public LoadingOverlayService(IUIViewLoader viewLoader, UIViewKey loadingViewKey)
@@ -29,8 +38,18 @@ namespace MiniGameKit.UI
         public Task ShowAsync(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
-            if (viewHandle != null)
+            cancellationToken.ThrowIfCancellationRequested();
+            if (builtInView != null)
+            {
+                visibilityVersion++;
+                builtInView.Show();
                 return Task.CompletedTask;
+            }
+            if (viewHandle != null)
+            {
+                visibilityVersion++;
+                return Task.CompletedTask;
+            }
 
             PendingLoadOperation operation = pendingLoad;
             if (operation != null)
@@ -88,7 +107,27 @@ namespace MiniGameKit.UI
         public void SetProgress(float progress, string status)
         {
             ThrowIfDisposed();
-            viewHandle?.View.SetProgress(progress, status);
+            if (builtInView != null) builtInView.SetProgress(progress, status);
+            else viewHandle?.View.SetProgress(progress, status);
+        }
+
+        /// <summary>Keeps coverage through a rendered frame of the destination UI.</summary>
+        public async Task HideAfterPresentationAsync(CancellationToken cancellationToken)
+        {
+            ThrowIfDisposed();
+            int version = visibilityVersion;
+            LoadingView view = builtInView != null ? builtInView : viewHandle?.View;
+            if (view != null) await view.WaitForPresentationAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!isDisposed && version == visibilityVersion) Hide();
+        }
+
+        public async Task<bool> WaitForRetryAsync(string title, string message, bool canEditAccount, CancellationToken cancellationToken)
+        {
+            await ShowAsync(cancellationToken);
+            LoadingView view = builtInView != null ? builtInView : viewHandle?.View;
+            if (view == null) throw new InvalidOperationException("Loading recovery view is unavailable.");
+            return await view.WaitForRetryAsync(title, message, canEditAccount, cancellationToken);
         }
 
         /// <summary>Hides and releases the loading overlay when it is visible.</summary>
@@ -99,6 +138,7 @@ namespace MiniGameKit.UI
 
             visibilityVersion++;
             pendingLoad = null;
+            if (builtInView != null) builtInView.gameObject.SetActive(false);
             viewHandle?.Dispose();
             viewHandle = null;
         }
@@ -109,7 +149,9 @@ namespace MiniGameKit.UI
             if (isDisposed)
                 return;
 
-            Hide();
+            // The application root owns the built-in view, including startup failure/retry coverage.
+            if (builtInView == null) Hide();
+            visibilityVersion++;
             isDisposed = true;
         }
 

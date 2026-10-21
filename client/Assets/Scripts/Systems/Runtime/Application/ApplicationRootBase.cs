@@ -68,6 +68,10 @@ namespace MiniGameKit.Application
         /// <summary>Releases product-owned references after coordinator shutdown, including failure paths.</summary>
         protected virtual void OnApplicationShutdown() { }
 
+        /// <summary>Lets a product offer recovery using UI that survives disposal of a failed service scope.</summary>
+        protected virtual Task<bool> WaitForStartupRetryAsync(Exception error, CancellationToken token)
+            => Task.FromResult(false);
+
         protected void Awake()
         {
             if (current != null && current != this)
@@ -110,7 +114,25 @@ namespace MiniGameKit.Application
 
             try
             {
-                await applicationFlow.InitializeAsync(startupCancellation.Token);
+                while (!startupCancellation.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await applicationFlow.InitializeAsync(startupCancellation.Token);
+                        return;
+                    }
+                    catch (OperationCanceledException) when (startupCancellation.IsCancellationRequested) { throw; }
+                    catch (Exception error)
+                    {
+                        Debug.LogException(error, this);
+                        await applicationFlow.ShutdownAsync();
+                        if (!await WaitForStartupRetryAsync(error, startupCancellation.Token)) return;
+                        startupCancellation.Token.ThrowIfCancellationRequested();
+                        OnApplicationShutdown();
+                        AppServiceContext context = CreateApplicationContext(out IEnumerable<IApplicationModule> modules);
+                        applicationFlow = new ApplicationFlowCoordinator(context, modules);
+                    }
+                }
             }
             catch (OperationCanceledException) when (startupCancellation.IsCancellationRequested)
             {

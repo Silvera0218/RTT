@@ -5,18 +5,22 @@
 `Bootstrap → AppRoot/RotationApplicationRoot → RotationApplicationModule → SampleScene/RotationSceneInstaller → LoginFlowController`。
 `Scenes/SampleScene` 保留原资源地址作为宿主，场景内已替换为 Rotation 安装器，不再创建 SampleContent。
 
-所有页面由 `IUIViewLoader` 创建，UIConfig 是资源地址和层级的唯一映射：
+业务页面由 `IUIViewLoader` 创建，UIConfig 是页面身份和层级的唯一映射。Loading 标记为 `isBuiltIn`，由 Bootstrap 的 AppRoot 预置，远程加载器禁止再次创建它：
 
 | Key | 地址 | 层级 |
 | --- | --- | --- |
-| rotation.loading | UIPrefab/LoadingView | Top |
+| rotation.loading | UIPrefab/LoadingView（内置页面身份，不是远程地址） | Top |
 | rotation.login | UIPrefab/LoginView | Main |
 | rotation.main | UIPrefab/MainView | Main |
 | rotation.popup | UIPrefab/PopupView | Popup |
 
-根页面组件使用序列化绑定，编辑器及构建检查严格检查引用。运行时图片、图集和非必需表现绑定失败记录明确Error并跳过失败项，不创建替代图片、不调用Find或AddComponent修补，不因此重走认证或终止主界面准备。Loading绑定`Panel/Slider`的实际Fill，不改写已有健康游戏文案；当前美术没有状态标签，状态文本字段允许为空。Loading页面或Slider缺失只报错，不终止启动。
+根页面组件使用序列化绑定，编辑器及构建检查严格检查引用。运行时图片、图集和非必需表现绑定失败记录明确Error并跳过失败项，不创建替代图片、不调用Find或AddComponent修补，不因此重走认证或终止主界面准备。Loading绑定`Panel/Slider`的实际Fill，不改写已有健康游戏文案；状态文本字段允许为空。内置 Loading 的页面、Slider、本地错误面板及重试按钮是启动必需绑定，缺失时明确失败。
 Login 使用 `Panel/InputField` 和 `Panel/Btn`。Popup 绑定现有 Title、Text、Btn1、Btn2、CloseBtn。
 Main 绑定继续游戏和重新开始入口，展示当前关卡、分数与历史最高分；战斗、结算、补给、背包和商店页面由 RotationBattleFlow 持有并释放。
+
+启动顺序为 `Unity Logo → 本地 Loading → Main`，手动登录平台在 Main 前显示 Login。`Assets/Resources/Prefabs/LoadingView.prefab` 以保留 GUID 的方式迁入本地，并作为 AppRoot/Top 下默认激活的唯一实例。背景和输入遮挡全屏覆盖，不缩到安全区；原美术和健康游戏文案保留，失败面板默认隐藏。相机使用与遮挡底色一致的 Solid Color。
+
+Loading 服务接管该实例，Show/Hide 只切换显隐，退出应用时随 AppRoot 销毁。资源初始化、配置、登录、场景准备和战斗切换复用它。首次进入 Main 或手动 Login 时，保持 Loading 到目标页面经过一帧渲染后才隐藏，不用固定秒数代替页面就绪。
 
 ## 登录和错误恢复
 
@@ -26,8 +30,9 @@ Main 绑定继续游戏和重新开始入口，展示当前关卡、分数与历
 - `/v1/login` 的 game_id 为 1003。必须收到有效 account_id、game_id、tm、secret，才进入 Main。
 - 本入口显式使用 HttpBackendClient，编辑器不自动走 Mock。Mock 和旧登录重载保留供模板使用。
 - 请求期间禁用重复提交。取消启动、销毁页面和退出会取消等待；请求超时或取消后到达的结果不能建立会话。
-- 登录失败先隐藏 Top 层 Loading，再显示 Popup。自动登录只能重试；手动登录还可返回修改账号。
-- Main 加载失败只重试页面准备，不重新认证。Main 就绪后进度到 100%，由启动协调器关闭 Loading。
+- 登录或 Main 准备失败保留 Loading，通过其本地 FailurePanel 显示错误，无需下载 Popup，也不会被 Top 层遮挡。自动登录只能重试；手动登录还可返回修改账号。
+- Main 加载失败只重试页面准备，不重新认证。Main 就绪后进度到 100%，由启动协调器等待一帧呈现后关闭 Loading。
+- 资源初始化、配置或首场景准备失败时，先在 Loading 覆盖下回滚失败服务，再用同一本地面板等待重试。重试创建新的服务上下文和资产服务，不复用已经失败或被释放的初始化 Task；应用销毁取消等待并解除按钮监听。
 
 ## 后端环境
 
@@ -46,16 +51,16 @@ Main 绑定继续游戏和重新开始入口，展示当前关卡、分数与历
 
 ## 图集和打包
 
-目录图集位于 `Assets/YooAssets/DefaultPackage/UI/Sprites`：Loading、MainUI、CommonUI、PauseUI、Setting、Block、BattleUI、SettleUI、Item、BattleBagUI、SupplyUI、StoreUI。`RotationAtlasSetup` 维护图集清单；构建必需页面地址从 UIConfig 读取，必需图集地址从同一图集清单派生。
+远程目录图集位于 `Assets/YooAssets/DefaultPackage/UI/Sprites`：MainUI、CommonUI、PauseUI、Setting、Block、BattleUI、SettleUI、Item、BattleBagUI、SupplyUI、StoreUI。Loading 图片位于 `Assets/Resources/UI/Loading`，图集为 `Assets/Resources/UI/Loading.spriteatlas`，开启 Include In Build，随 Player 内置，不再远程预载。`RotationAtlasSetup` 同时维护本地图集和远程图集；远程必需页面从 UIConfig 排除 `isBuiltIn` 项，必需远程图集地址从远程清单派生。
 使用 `DirectorySpriteAtlasService` 生成，地址为 `UI/Sprites/<名称>`；Login 使用 MainUI 内共享图片，不额外建图集。
 
-图集关闭 Include In Build、Rotation、Tight Packing、MipMap 和 Read/Write，Padding 为 4、Bilinear、sRGB、WebGL 最大尺寸 2048。
+远程图集关闭 Include In Build；本地 Loading 图集开启。两类图集均关闭 Rotation、Tight Packing、MipMap 和 Read/Write，Padding 为 4、Bilinear、sRGB、WebGL 最大尺寸 2048。
 通过 `IUISpriteAtlasService` 加载，由应用/页面资源句柄控制生命周期。UI 收集器仅将 `UI/Sprites/` 下的 `.spriteatlas` 作为可寻址主资源；各 UI 目录中的原图均通过 Prefab 或图集依赖进入，保留文件 GUID 和九宫格，避免中文图片名触发地址 ASCII 校验。加载取消后取得的句柄立即释放；页面关闭时释放页面和所属资源句柄，配置表解析完成后释放 TextAsset 句柄。
 
 运行时图集预加载失败返回到业务流程继续执行，失败地址和字段通过`[Rotation.Resource]`或`[UI.Resource]`输出Error，同一拥有者的同一项只记录一次，避免逐帧刷屏。取消仍传播为取消，迟到的资源句柄释放；成功句柄保持原页面/应用所有权。主界面数字缺图时跳过对应Image；战斗方块或轴心图片缺失时跳过绘制，不替换为纯色方块。必需页面根组件、输入组件、棋盘根节点、关卡规则和有效登录会话不伪造成功。
 
 `MiniGameKit/Rotation/Audit Resources`只读检查业务Resources、YooAssets和场景的GUID引用、页面序列化绑定、图集归属与参数、UI地址层级及表现配置，一次汇总全部错误后返回，不修改或打包资源。YooAsset资源构建和标准Player构建调用同一检查，拒绝已知无效配置。微信 Profile 还检查资源路由、OBS 配置、SDK 导出参数及实际使用的广告位；静态检查不能证明 CDN 可用。
-项目使用 Sprite Atlas V1 - Enabled For Builds（EditorSettings 的 Sprite Packer Mode），Play 阶段不打包图集。新增或修改图片后执行 `MiniGameKit/Rotation/Rebuild UI Atlases`。`MiniGameKit/Rotation/Prepare UI Atlases` 检查源图片归属、重名、参数和 MainUI 的 `num_0`～`num_9`，不调用原生打包器。编辑器的 YooAsset EditorSimulateMode 从已加载图集的显式 packables 取得数字 Sprite 克隆；非编辑器严格通过 `SpriteAtlas.GetSprite` 获取打包图片。资源构建交由 Unity/YooAsset 正常流水线完成，Include In Build 仍保持关闭。源配置检查不等于打包内容验收，需在实际资源构建和真机中验证图片。
+项目使用 Sprite Atlas V1 - Enabled For Builds（EditorSettings 的 Sprite Packer Mode），Play 阶段不打包图集。新增或修改图片后执行 `MiniGameKit/Rotation/Rebuild UI Atlases`。`MiniGameKit/Rotation/Prepare UI Atlases` 检查源图片归属、重名、参数和 MainUI 的 `num_0`～`num_9`，不调用原生打包器。编辑器的 YooAsset EditorSimulateMode 从已加载图集的显式 packables 取得数字 Sprite 克隆；非编辑器严格通过 `SpriteAtlas.GetSprite` 获取打包图片。资源构建交由 Unity/YooAsset 正常流水线完成。构建检查要求 AppRoot 预置唯一 Loading、本地图集随 Player 内置，禁止远程资源重新引用本地 Loading 图片或页面；远程清单中出现旧 Loading 地址时拒绝导出。迁移后必须重新构建并发布资源，再导出小游戏，不能复用旧清单。源配置检查不等于打包内容验收，需在实际资源构建和真机中验证图片。
 
 当前 Unity 2022.3.62f3c1 曾在 `ExitingEditMode → SpriteAtlasUtility.PackAtlases → GenerateAtlasTextures → GetRowSize` 路径原生崩溃。业务代码不得在 Play 切换回调、重建菜单或构建前置步骤中手工调用该打包 API。
 

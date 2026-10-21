@@ -23,7 +23,8 @@ namespace MiniGameKit.Application
             Transform servicesRoot,
             string mainSceneAddress,
             IAssetService assetService,
-            IScreenSafeAreaSource screenSafeAreaSource = null)
+            IScreenSafeAreaSource screenSafeAreaSource = null,
+            LoadingView startupLoadingView = null)
         {
             MainCamera = mainCamera != null ? mainCamera : throw new ArgumentNullException(nameof(mainCamera));
             UIRoot = uiRoot != null ? uiRoot : throw new ArgumentNullException(nameof(uiRoot));
@@ -36,6 +37,7 @@ namespace MiniGameKit.Application
             MainSceneAddress = mainSceneAddress;
             AssetService = assetService ?? throw new ArgumentNullException(nameof(assetService));
             ScreenSafeAreaSource = screenSafeAreaSource;
+            StartupLoadingView = startupLoadingView;
         }
 
         /// <summary>Gets the persistent application camera.</summary>
@@ -56,5 +58,7 @@ namespace MiniGameKit.Application
         public IAssetService AssetService { get; }
         /// <summary>Gets the optional product-selected platform safe-area reader.</summary>
         public IScreenSafeAreaSource ScreenSafeAreaSource { get; }
+        /// <summary>Gets the optional scene-authored overlay available before asset initialization.</summary>
+        public LoadingView StartupLoadingView { get; }
     }
 }

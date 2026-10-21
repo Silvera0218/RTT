@@ -143,7 +143,7 @@ namespace MiniGameKit.Template.Editor
         public void Validate(WechatMiniGameBuildContext context)
         {
             RotationWechatBuild.ValidateForExport();
-            string expectedOutput = Path.GetFullPath(Path.Combine(Application.dataPath, "..", RotationWechatBuild.OutputDirectory));
+            string expectedOutput = Path.GetFullPath(Path.Combine(UnityEngine.Application.dataPath, "..", RotationWechatBuild.OutputDirectory));
             if (!string.Equals(context.AbsoluteOutputDirectory, expectedOutput, StringComparison.OrdinalIgnoreCase))
                 throw new BuildFailedException("Rotation WeChat output must be " + expectedOutput + ".");
             RotationBuildPolicy.ValidateManifestJson(context.RemoteManifestJson,

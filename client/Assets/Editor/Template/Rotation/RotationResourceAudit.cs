@@ -14,6 +14,7 @@ namespace MiniGameKit.Template.Editor
     /// <summary>Read-only project resource checks. The menu reports all errors; builds reject invalid assets.</summary>
     public static class RotationResourceAudit
     {
+        public const string LoadingPrefabPath = "Assets/Resources/Prefabs/LoadingView.prefab";
         private static readonly string[] Roots = { "Assets/YooAssets", "Assets/Resources", "Assets/Scenes" };
         private static readonly HashSet<string> Extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".prefab", ".unity", ".asset", ".mat", ".spriteatlas" };
@@ -26,7 +27,8 @@ namespace MiniGameKit.Template.Editor
             if (config == null) throw new InvalidOperationException("Rotation UIConfig is missing.");
             config.ValidateForStartup();
             return ViewNames.Where(name => !excludesLogin || name != "login")
-                .Select(name => config.Get(new UIViewKey("rotation." + name)).Address)
+                .Select(name => config.Get(new UIViewKey("rotation." + name)))
+                .Where(item => !item.IsBuiltIn).Select(item => item.Address)
                 .Concat(RotationAtlasSetup.RequiredAddresses)
                 .Concat(new[] { TemplateYooAssetBuild.Settings.MainSceneAddress, "Config/ConstCfgs",
                     "Config/ItemCfgs", "Config/SpecialBlockCfgs", "Config/RotationLevelCfgs" }).ToArray();
@@ -63,7 +65,8 @@ namespace MiniGameKit.Template.Editor
                             errors.Add(path + ": unresolved GUID " + guid);
                 });
             }
-            CheckPage(errors, "LoadingView", typeof(LoadingView), new[] { "progressSlider" });
+            CheckPage(errors, "LoadingView", typeof(LoadingView), new[] { "progressSlider", "failurePanel", "failureText", "retryButton", "editAccountButton" });
+            Check(errors, "Built-in startup Loading", ValidateStartupLoading);
             CheckPage(errors, "LoginView", typeof(LoginView), new[] { "accountInput", "loginButton" });
             CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
@@ -95,16 +98,63 @@ namespace MiniGameKit.Template.Editor
                 Check(errors, "UIConfig/rotation." + names[i], () =>
                 {
                     var item = config.Get(new UIViewKey("rotation." + names[index]));
-                    if (item.Address != "UIPrefab/" + pages[index] || (int)item.Layer != layers[index])
+                    if (item.Address != "UIPrefab/" + pages[index] || (int)item.Layer != layers[index]
+                        || item.IsBuiltIn != (names[index] == "loading"))
                         throw new InvalidOperationException("Unexpected address or UI layer.");
                 });
             }
             return errors.Distinct().ToList();
         }
 
+        public static void ValidateNoRemoteStartupLoading(IEnumerable<string> paths)
+        {
+            foreach (string path in paths)
+                foreach (string dependency in AssetDatabase.GetDependencies(path, true))
+                    if (dependency == LoadingPrefabPath || dependency.StartsWith("Assets/Resources/UI/Loading", StringComparison.Ordinal))
+                        throw new InvalidOperationException("Built-in Loading must not also be included in a remote bundle: " + path + " -> " + dependency);
+        }
+
+        private static void ValidateStartupLoading()
+        {
+            const string appPath = "Assets/Resources/Prefabs/AppRoot.prefab";
+            GameObject app = PrefabUtility.LoadPrefabContents(appPath);
+            try
+            {
+                var entry = app.GetComponent<RotationApplicationRoot>();
+                var serialized = new SerializedObject(entry);
+                var view = serialized.FindProperty("startupLoadingView").objectReferenceValue as LoadingView;
+                var uiRoot = serialized.FindProperty("uiRoot").objectReferenceValue as UIRoot;
+                var camera = serialized.FindProperty("mainCamera").objectReferenceValue as Camera;
+                if (view == null || uiRoot == null || camera == null)
+                    throw new InvalidOperationException("AppRoot startup infrastructure is missing.");
+                view.ValidateStartupBindings();
+                if (!view.gameObject.activeSelf || view.transform.parent != uiRoot.GetLayer(UILayer.Top)
+                    || app.GetComponentsInChildren<LoadingView>(true).Length != 1)
+                    throw new InvalidOperationException("AppRoot requires exactly one active LoadingView on Top.");
+                if (AssetDatabase.GetAssetPath(PrefabUtility.GetCorrespondingObjectFromOriginalSource(view)) != LoadingPrefabPath)
+                    throw new InvalidOperationException("AppRoot must reference the canonical built-in Loading prefab.");
+                if (camera.clearFlags != CameraClearFlags.SolidColor)
+                    throw new InvalidOperationException("Startup camera must clear to a solid color.");
+                var failure = new SerializedObject(view).FindProperty("failurePanel").objectReferenceValue as GameObject;
+                if (failure.activeSelf) throw new InvalidOperationException("Loading failure panel must be hidden by default.");
+                var cover = view.GetComponent<UnityEngine.UI.Image>();
+                if (cover == null || cover.color.a != 1f || !cover.raycastTarget)
+                    throw new InvalidOperationException("Loading requires an opaque full-screen input cover.");
+                foreach (var image in view.GetComponentsInChildren<UnityEngine.UI.Image>(true))
+                    if (image.sprite != null && !AssetDatabase.GetAssetPath(image.sprite).StartsWith("Assets/Resources/UI/Loading/", StringComparison.Ordinal))
+                        throw new InvalidOperationException("Loading image must be built in: " + image.name);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(app); }
+            if (!AssetDatabase.GetDependencies(appPath, true).Contains(LoadingPrefabPath))
+                throw new InvalidOperationException("Loading must be included by the startup AppRoot dependency graph.");
+            if (AssetDatabase.LoadAssetAtPath<GameObject>("Assets/YooAssets/DefaultPackage/UIPrefab/LoadingView.prefab") != null
+                || AssetDatabase.IsValidFolder("Assets/YooAssets/DefaultPackage/UI/Loading"))
+                throw new InvalidOperationException("Remove the remote Loading copy; startup uses the built-in instance.");
+        }
+
         private static void CheckPage(List<string> errors, string page, Type type, string[] fields)
         {
-            string path = "Assets/YooAssets/DefaultPackage/UIPrefab/" + page + ".prefab";
+            string path = page == "LoadingView" ? LoadingPrefabPath : "Assets/YooAssets/DefaultPackage/UIPrefab/" + page + ".prefab";
             Check(errors, path, () =>
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);

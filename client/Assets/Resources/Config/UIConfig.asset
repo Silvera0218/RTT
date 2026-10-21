@@ -17,6 +17,7 @@ MonoBehaviour:
       value: rotation.loading
     address: UIPrefab/LoadingView
     layer: 5
+    isBuiltIn: 1
   - viewKey:
       value: rotation.login
     address: UIPrefab/LoginView

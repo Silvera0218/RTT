@@ -51,7 +51,7 @@ namespace Rotation
                 {
                     State = LoginFlowState.Initializing;
                     SpriteAtlas mainAtlas = null;
-                    foreach (string atlas in new[] { "Loading", "MainUI", "CommonUI" })
+                    foreach (string atlas in new[] { "MainUI", "CommonUI" })
                     {
                         var handle = await resources.LoadOptionalAtlasAsync(atlases, atlas, token);
                         if (handle == null) continue;
@@ -65,7 +65,7 @@ namespace Rotation
                         {
                             if (login == null) login = await loader.LoadAsync<LoginView>(RotationViews.Login, token);
                             login.View.gameObject.SetActive(true);
-                            loading.Hide();
+                            await loading.HideAfterPresentationAsync(token);
                             State = LoginFlowState.WaitingForAccount;
                             account = await login.View.WaitForAccountAsync(account, token);
                             askAccount = false;
@@ -105,16 +105,12 @@ namespace Rotation
                         catch (Exception error)
                         {
                             main?.Dispose(); main = null;
-                            loading.Hide();
                             State = LoginFlowState.WaitingForRetry;
                             Debug.LogWarning("[Rotation.Login] " + error.Message);
-                            using (var popup = await loader.LoadAsync<PopupView>(RotationViews.Popup, token))
-                            {
-                                bool retry = await popup.View.WaitForChoiceAsync(authenticated ? "主界面加载失败" : "登录失败",
-                                    (authenticated ? "主界面资源准备失败，请重试。\n" : "连接失败，请稍后重试。\n") + error.Message,
-                                    "重试", manual && !authenticated ? "返回修改账号" : null, token);
-                                askAccount = !retry;
-                            }
+                            bool retry = await loading.WaitForRetryAsync(authenticated ? "主界面加载失败" : "登录失败",
+                                (authenticated ? "主界面资源准备失败，请重试。\n" : "连接失败，请稍后重试。\n") + error.Message,
+                                manual && !authenticated, token);
+                            askAccount = !retry;
                         }
                     }
                 }

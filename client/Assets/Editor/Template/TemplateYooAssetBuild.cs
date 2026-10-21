@@ -25,7 +25,7 @@ namespace MiniGameKit.Template.Editor
         {
             var settings = Settings;
             settings.ValidateForStartup();
-            string[] required = { Root + "UIPrefab/LoadingView.prefab", Root + "Scenes/SampleScene.unity", Root + "Config/Json" };
+            string[] required = { RotationResourceAudit.LoadingPrefabPath, Root + "Scenes/SampleScene.unity", Root + "Config/Json" };
             foreach (string path in required)
                 if (string.IsNullOrEmpty(AssetDatabase.AssetPathToGUID(path)))
                     throw new InvalidOperationException("Template asset is missing; run Bootstrap migration: " + path);
@@ -77,6 +77,7 @@ namespace MiniGameKit.Template.Editor
             RotationSettlementSetup.Validate();
             var result = Y.AssetBundleCollectorSettingData.Setting.BeginCollect(Settings.PackageName, false, true);
             RotationBuildPolicy.ValidateDependencies(result.CollectAssets.Select(asset => asset.AssetInfo.AssetPath));
+            RotationResourceAudit.ValidateNoRemoteStartupLoading(result.CollectAssets.Select(asset => asset.AssetInfo.AssetPath));
             return YooAssetAddressValidator.Validate(Settings.PackageName,
                 result.CollectAssets.Select(asset => asset.Address),
                 RotationResourceAudit.GetRequiredAddresses(RotationBuildPolicy.ExcludesLogin));

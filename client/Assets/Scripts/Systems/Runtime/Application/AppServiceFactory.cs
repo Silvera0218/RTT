@@ -32,9 +32,14 @@ namespace MiniGameKit.Application
                     context.UIConfig,
                     deviceService);
                 var viewLoader = new UIViewLoader(assetService, uiService, context.UIConfig);
-                var loadingOverlayService = new LoadingOverlayService(
-                    viewLoader,
-                    context.LoadingViewKey);
+                if (context.StartupLoadingView != null)
+                {
+                    var safeArea = context.StartupLoadingView.GetComponent<UISafeAreaAdapter>();
+                    if (safeArea != null) safeArea.Bind(deviceService);
+                }
+                var loadingOverlayService = context.StartupLoadingView != null
+                    ? new LoadingOverlayService(context.StartupLoadingView)
+                    : new LoadingOverlayService(viewLoader, context.LoadingViewKey);
 
                 scope.Register<IAssetService>(assetService);
                 scope.Register<IUISpriteAtlasService>(uiSpriteAtlasService);

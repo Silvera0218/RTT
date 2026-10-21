@@ -3,6 +3,7 @@
   "rootNamespace": "MiniGameKit.Template.Editor",
   "references": [
     "MiniGameKit.UI",
+    "MiniGameKit.Application",
     "MiniGameKit.Assets.YooAsset",
     "MiniGameKit.Editor.YooAsset",
     "MiniGameKit.Editor.YooAsset.Publish",

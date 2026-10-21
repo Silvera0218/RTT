@@ -8,6 +8,8 @@ namespace MiniGameKit.UI
     {
         Task ShowAsync(CancellationToken cancellationToken);
         void SetProgress(float progress, string status);
+        Task HideAfterPresentationAsync(CancellationToken cancellationToken);
+        Task<bool> WaitForRetryAsync(string title, string message, bool canEditAccount, CancellationToken cancellationToken);
         void Hide();
     }
 }

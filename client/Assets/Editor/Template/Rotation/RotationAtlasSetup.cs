@@ -15,12 +15,14 @@ namespace MiniGameKit.Template.Editor
     public static class RotationAtlasSetup
     {
         private const string Root = "Assets/YooAssets/DefaultPackage/UI/";
-        private static readonly string[] AtlasNames = { "Loading", "MainUI", "CommonUI", "PauseUI", "Setting", "Block", "BattleUI", "SettleUI", "Item", "BattleBagUI", "SupplyUI", "StoreUI" };
+        private static readonly string[] AtlasNames = { "MainUI", "CommonUI", "PauseUI", "Setting", "Block", "BattleUI", "SettleUI", "Item", "BattleBagUI", "SupplyUI", "StoreUI" };
         public static IEnumerable<string> RequiredAddresses => AtlasNames.Select(name => "UI/Sprites/" + name);
         private static DirectorySpriteAtlasRequest[] Requests() => AtlasNames
             .Select(name => new DirectorySpriteAtlasRequest(Root + name, Root + "Sprites/" + name + ".spriteatlas",
                 false, false, 4, false, false, true, FilterMode.Bilinear,
-                "WebGL", true, 2048, false, path => !path.Contains("/_DuplicateImages/"))).ToArray();
+                "WebGL", true, 2048, false, path => !path.Contains("/_DuplicateImages/")))
+            .Concat(new[] { new DirectorySpriteAtlasRequest("Assets/Resources/UI/Loading", "Assets/Resources/UI/Loading.spriteatlas",
+                false, false, 4, false, false, true, FilterMode.Bilinear, "WebGL", true, 2048, true, path => true) }).ToArray();
 
         [MenuItem("MiniGameKit/Rotation/Rebuild UI Atlases")]
         public static void Rebuild()
@@ -46,9 +48,10 @@ namespace MiniGameKit.Template.Editor
             if (!expected.SetEquals(actual)) throw new InvalidOperationException("Rotation atlas files and generation requests disagree.");
             var owners = new Dictionary<string, string>(StringComparer.Ordinal);
             var pixels = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (string name in AtlasNames)
+            foreach (DirectorySpriteAtlasRequest request in Requests())
             {
-                var atlas = AssetDatabase.LoadAssetAtPath<UnityEngine.U2D.SpriteAtlas>(Root + "Sprites/" + name + ".spriteatlas");
+                string name = Path.GetFileNameWithoutExtension(request.AtlasPath);
+                var atlas = AssetDatabase.LoadAssetAtPath<UnityEngine.U2D.SpriteAtlas>(request.AtlasPath);
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var sprite in UnityEditor.U2D.SpriteAtlasExtensions.GetPackables(atlas))
                 {

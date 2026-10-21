@@ -74,6 +74,10 @@ namespace MiniGameKit.Template.Editor
                 || manifest.BundleList == null || manifest.BundleList.Length == 0
                 || manifest.BuildPipeline != "ScriptableBuildPipeline")
                 throw new BuildFailedException("Expected a built Rotation resource manifest for " + packageName + "/" + version + ".");
+            if (manifest.AssetList.Any(asset => asset != null && (asset.Address == "UIPrefab/LoadingView"
+                || asset.Address == "UI/Sprites/Loading" || asset.AssetPath == RotationResourceAudit.LoadingPrefabPath
+                || (asset.AssetPath ?? string.Empty).StartsWith("Assets/Resources/UI/Loading", StringComparison.Ordinal))))
+                throw new BuildFailedException("Loading is built into the Player and must not appear in a remote manifest. Rebuild Rotation resources.");
             if (excludesLogin && manifest.AssetList.Any(asset => asset == null
                 || asset.Address == "UIPrefab/LoginView" || asset.AssetPath == LoginPath))
                 throw new BuildFailedException("LoginView must not appear in a mini-game manifest.");

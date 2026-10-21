@@ -38,6 +38,8 @@ namespace MiniGameKit.UI
             where TView : Component
         {
             ThrowIfDisposed();
+            if (uiConfig.Get(viewKey).IsBuiltIn)
+                throw new InvalidOperationException("UI view is authored on the application root: " + viewKey);
             IAssetHandle<GameObject> assetHandle = await LoadPrefabAsync(
                 uiConfig.Get(viewKey).Address,
                 cancellationToken);

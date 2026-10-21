@@ -181,7 +181,7 @@ namespace MiniGameKit.Application
                     if (overlayShown)
                     {
                         loadingOverlay.SetProgress(1f, "READY");
-                        loadingOverlay.Hide();
+                        await loadingOverlay.HideAfterPresentationAsync(token);
                         loadingOverlay = null;
                     }
 
@@ -197,6 +197,8 @@ namespace MiniGameKit.Application
                 }
                 catch
                 {
+                    // Keep the authored cover visible while rollback unloads the failed destination.
+                    if (context.StartupLoadingView != null) context.StartupLoadingView.Show();
                     await BeginCleanupAsync();
                     throw;
                 }
@@ -344,8 +346,8 @@ namespace MiniGameKit.Application
         {
             var steps = new List<StartupStepEntry>
             {
-                new StartupStepEntry(new FrameRateStartupStep(), false),
-                new StartupStepEntry(new AssetInitializationStartupStep(), false)
+                new StartupStepEntry(new FrameRateStartupStep(), context.StartupLoadingView != null),
+                new StartupStepEntry(new AssetInitializationStartupStep(), context.StartupLoadingView != null)
             };
             for (int moduleIndex = 0; moduleIndex < modules.Count; moduleIndex++)
             {
