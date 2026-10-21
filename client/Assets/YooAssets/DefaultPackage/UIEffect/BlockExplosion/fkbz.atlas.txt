@@ -1,0 +1,139 @@
+
+fkbz.png
+size: 1794,963
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+bzqq01_00000
+  rotate: false
+  xy: 2, 603
+  size: 358, 358
+  orig: 358, 358
+  offset: 0, 0
+  index: -1
+bzqq01_00001
+  rotate: false
+  xy: 362, 603
+  size: 358, 358
+  orig: 358, 358
+  offset: 0, 0
+  index: -1
+bzqq01_00002
+  rotate: false
+  xy: 722, 603
+  size: 358, 358
+  orig: 358, 358
+  offset: 0, 0
+  index: -1
+bzqq01_00003
+  rotate: true
+  xy: 1439, 121
+  size: 358, 353
+  orig: 358, 358
+  offset: 0, 5
+  index: -1
+bzqq01_00004
+  rotate: false
+  xy: 1082, 603
+  size: 358, 358
+  orig: 358, 358
+  offset: 0, 0
+  index: -1
+bzqq01_00005
+  rotate: false
+  xy: 2, 243
+  size: 358, 358
+  orig: 358, 358
+  offset: 0, 0
+  index: -1
+bzqq01_00006
+  rotate: false
+  xy: 1082, 243
+  size: 355, 358
+  orig: 358, 358
+  offset: 0, 0
+  index: -1
+bzqq01_00007
+  rotate: true
+  xy: 722, 244
+  size: 357, 358
+  orig: 358, 358
+  offset: 1, 0
+  index: -1
+bzqq01_00008
+  rotate: false
+  xy: 362, 243
+  size: 358, 358
+  orig: 358, 358
+  offset: 0, 0
+  index: -1
+bzxx01_00000
+  rotate: false
+  xy: 1442, 722
+  size: 239, 239
+  orig: 239, 239
+  offset: 0, 0
+  index: -1
+bzxx01_00001
+  rotate: false
+  xy: 1442, 481
+  size: 239, 239
+  orig: 239, 239
+  offset: 0, 0
+  index: -1
+bzxx01_00002
+  rotate: false
+  xy: 722, 3
+  size: 239, 239
+  orig: 239, 239
+  offset: 0, 0
+  index: -1
+bzxx01_00003
+  rotate: false
+  xy: 963, 2
+  size: 239, 239
+  orig: 239, 239
+  offset: 0, 0
+  index: -1
+bzxx01_00004
+  rotate: false
+  xy: 2, 2
+  size: 239, 239
+  orig: 239, 239
+  offset: 0, 0
+  index: -1
+bzxx01_00005
+  rotate: false
+  xy: 243, 2
+  size: 239, 239
+  orig: 239, 239
+  offset: 0, 0
+  index: -1
+bzxx01_00006
+  rotate: true
+  xy: 1683, 792
+  size: 169, 99
+  orig: 239, 239
+  offset: 0, 70
+  index: -1
+bzxx01_00007
+  rotate: false
+  xy: 1683, 776
+  size: 1, 1
+  orig: 1, 1
+  offset: 0, 0
+  index: -1
+bzxx01_00008
+  rotate: false
+  xy: 1683, 776
+  size: 1, 1
+  orig: 1, 1
+  offset: 0, 0
+  index: -1
+fk
+  rotate: true
+  xy: 1683, 779
+  size: 11, 10
+  orig: 11, 11
+  offset: 0, 1
+  index: -1

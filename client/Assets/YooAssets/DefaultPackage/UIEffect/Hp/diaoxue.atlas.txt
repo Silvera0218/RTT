@@ -1,0 +1,118 @@
+
+diaoxue.png
+size: 1260,335
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+01fenshutiao01
+  rotate: false
+  xy: 406, 224
+  size: 206, 109
+  orig: 710, 271
+  offset: 3, 113
+  index: -1
+fklv
+  rotate: false
+  xy: 406, 202
+  size: 39, 20
+  orig: 42, 22
+  offset: 0, 2
+  index: -1
+xin01_00000
+  rotate: false
+  xy: 783, 178
+  size: 165, 155
+  orig: 224, 224
+  offset: 36, 33
+  index: -1
+xin01_00002
+  rotate: false
+  xy: 950, 182
+  size: 165, 151
+  orig: 224, 224
+  offset: 27, 34
+  index: -1
+xin01_00004
+  rotate: true
+  xy: 338, 23
+  size: 163, 149
+  orig: 224, 224
+  offset: 27, 40
+  index: -1
+xin01_00006
+  rotate: true
+  xy: 1117, 168
+  size: 165, 141
+  orig: 224, 224
+  offset: 27, 42
+  index: -1
+xin01_00008
+  rotate: true
+  xy: 186, 2
+  size: 164, 150
+  orig: 224, 224
+  offset: 36, 36
+  index: -1
+xin01_00010
+  rotate: true
+  xy: 1076, 19
+  size: 147, 148
+  orig: 224, 224
+  offset: 42, 33
+  index: -1
+xin01_00012
+  rotate: true
+  xy: 928, 21
+  size: 155, 146
+  orig: 224, 224
+  offset: 31, 42
+  index: -1
+xin01_00013
+  rotate: false
+  xy: 489, 67
+  size: 114, 155
+  orig: 224, 224
+  offset: 53, 33
+  index: -1
+xin01_00014
+  rotate: false
+  xy: 605, 30
+  size: 160, 154
+  orig: 224, 224
+  offset: 26, 37
+  index: -1
+xin01_00016
+  rotate: true
+  xy: 767, 19
+  size: 157, 159
+  orig: 224, 224
+  offset: 25, 36
+  index: -1
+xin01_00018
+  rotate: false
+  xy: 228, 188
+  size: 176, 145
+  orig: 224, 224
+  offset: 25, 42
+  index: -1
+xin01_00020
+  rotate: false
+  xy: 614, 186
+  size: 167, 147
+  orig: 224, 224
+  offset: 26, 32
+  index: -1
+xin01_00021
+  rotate: false
+  xy: 2, 6
+  size: 182, 167
+  orig: 224, 224
+  offset: 19, 32
+  index: -1
+xin01_00022
+  rotate: false
+  xy: 2, 175
+  size: 224, 158
+  orig: 224, 224
+  offset: 0, 28
+  index: -1

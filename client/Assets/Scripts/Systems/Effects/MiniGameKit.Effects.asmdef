@@ -1,0 +1,6 @@
+{
+  "name": "MiniGameKit.Effects",
+  "rootNamespace": "MiniGameKit.Effects",
+  "references": ["MiniGameKit.Core", "MiniGameKit.Core.Contracts"],
+  "autoReferenced": true
+}

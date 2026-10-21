@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f88de2ec3e7512e810f05b1b1957aec, type: 3}
+  m_Name: RotationUIEffects
+  m_EditorClassIdentifier:
+  effects:
+  - id: 1
+    prefab: {fileID: 1140, guid: 6c0170cfbcf15bad89870f5777c18787, type: 3}
+    playback: 0
+    animation: animation
+    loopAnimation:
+    capacity: 32
+    scale: 1
+  - id: 2
+    prefab: {fileID: 1140, guid: 117979ecc5885efc8f59bbc72db48841, type: 3}
+    playback: 0
+    animation: animation
+    loopAnimation:
+    capacity: 4
+    scale: 1
+  - id: 3
+    prefab: {fileID: 1140, guid: 8eaef2e30587575687cd1abd80e1dfb7, type: 3}
+    playback: 1
+    animation: animation
+    loopAnimation:
+    capacity: 1
+    scale: 1
+  - id: 4
+    prefab: {fileID: 1140, guid: 8d68675bf4145899adaad822233beada, type: 3}
+    playback: 2
+    animation: animation
+    loopAnimation: animation2
+    capacity: 1
+    scale: 1
+  - id: 5
+    prefab: {fileID: 1140, guid: a600acb8433959dd8453179d33b6b18d, type: 3}
+    playback: 3
+    animation: animation
+    loopAnimation:
+    capacity: 1
+    scale: 1
+  - id: 6
+    prefab: {fileID: 1140, guid: cf7157f73bb4599bbbe4df931eb7958d, type: 3}
+    playback: 0
+    animation: animation
+    loopAnimation:
+    capacity: 3
+    scale: 1

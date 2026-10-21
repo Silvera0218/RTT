@@ -1,0 +1,160 @@
+
+daojudianji.png
+size: 1693,966
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+xsgq01_01
+  rotate: false
+  xy: 887, 142
+  size: 124, 125
+  orig: 358, 358
+  offset: 115, 120
+  index: -1
+xsgq01_02
+  rotate: true
+  xy: 620, 4
+  size: 263, 265
+  orig: 358, 358
+  offset: 43, 52
+  index: -1
+xsgq01_03
+  rotate: false
+  xy: 1390, 31
+  size: 287, 274
+  orig: 358, 358
+  offset: 36, 46
+  index: -1
+xsgq01_04
+  rotate: true
+  xy: 1390, 307
+  size: 305, 301
+  orig: 358, 358
+  offset: 26, 36
+  index: -1
+xsgq01_05
+  rotate: false
+  xy: 1049, 276
+  size: 339, 336
+  orig: 358, 358
+  offset: 13, 19
+  index: -1
+xsgq01_06
+  rotate: true
+  xy: 708, 269
+  size: 348, 339
+  orig: 358, 358
+  offset: 9, 19
+  index: -1
+xsgq01_07
+  rotate: false
+  xy: 354, 274
+  size: 352, 343
+  orig: 358, 358
+  offset: 6, 15
+  index: -1
+xsgq01_08
+  rotate: true
+  xy: 2, 262
+  size: 354, 342
+  orig: 358, 358
+  offset: 4, 16
+  index: -1
+xsgq01_09
+  rotate: true
+  xy: 1060, 614
+  size: 350, 345
+  orig: 358, 358
+  offset: 7, 13
+  index: -1
+xsgq01_10
+  rotate: false
+  xy: 354, 619
+  size: 351, 345
+  orig: 358, 358
+  offset: 7, 13
+  index: -1
+xsgq01_11
+  rotate: false
+  xy: 707, 619
+  size: 351, 345
+  orig: 358, 358
+  offset: 7, 13
+  index: -1
+xsgq01_12
+  rotate: false
+  xy: 2, 618
+  size: 350, 346
+  orig: 358, 358
+  offset: 8, 12
+  index: -1
+xsgq01_13
+  rotate: false
+  xy: 346, 2
+  size: 272, 270
+  orig: 358, 358
+  offset: 43, 50
+  index: -1
+xsgq01_14
+  rotate: false
+  xy: 1049, 6
+  size: 272, 268
+  orig: 358, 358
+  offset: 43, 51
+  index: -1
+xsgq01_15
+  rotate: false
+  xy: 2, 2
+  size: 269, 258
+  orig: 358, 358
+  offset: 43, 57
+  index: -1
+xsgq01_16
+  rotate: true
+  xy: 1407, 692
+  size: 272, 265
+  orig: 358, 358
+  offset: 43, 50
+  index: -1
+xx00_01
+  rotate: false
+  xy: 273, 150
+  size: 20, 20
+  orig: 43, 45
+  offset: 11, 14
+  index: -1
+xx00_02
+  rotate: false
+  xy: 273, 200
+  size: 26, 26
+  orig: 43, 45
+  offset: 10, 11
+  index: -1
+xx00_03
+  rotate: false
+  xy: 273, 228
+  size: 31, 32
+  orig: 43, 45
+  offset: 9, 8
+  index: -1
+xx00_04
+  rotate: false
+  xy: 273, 112
+  size: 14, 14
+  orig: 43, 45
+  offset: 14, 17
+  index: -1
+xx00_05
+  rotate: false
+  xy: 273, 128
+  size: 20, 20
+  orig: 43, 45
+  offset: 13, 14
+  index: -1
+xx00_06
+  rotate: false
+  xy: 273, 172
+  size: 26, 26
+  orig: 43, 45
+  offset: 12, 11
+  index: -1

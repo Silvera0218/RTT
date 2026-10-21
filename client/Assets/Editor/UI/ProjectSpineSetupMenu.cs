@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace MiniGameKit.Editor.UI
 {
-    /// <summary>Sets up Spine 3.8 exports in a selected Project folder using the PMA workflow.</summary>
+    /// <summary>Sets up Spine 3.8 exports using the explicitly selected texture alpha workflow.</summary>
     internal static class ProjectSpineSetupMenu
     {
         private const string Title = "一键设置 Spine 参数";
@@ -31,12 +31,15 @@ namespace MiniGameKit.Editor.UI
                     EditorUtility.DisplayDialog(Title, "选中文件夹及子文件夹中没有 Spine 图集。", "确定");
                     return;
                 }
-                if (!EditorUtility.DisplayDialog(Title,
+                int workflow = EditorUtility.DisplayDialogComplex(Title,
                     $"文件夹：{folder}（包含子文件夹）\n版本标记修改：{plan.Patches.Count}\n后缀修正：{plan.Moves.Count}\n图集贴图：{plan.Textures.Count}\n\n" +
-                    "使用 PMA 参数：Default、sRGB 开、Alpha Is Transparency 关、Mipmaps 关、NPOT None、Clamp、Bilinear、Max Size 2048、无压缩。\n" +
-                    "清除桌面、Android、iOS、WebGL 贴图覆盖，关闭关联材质 Straight Alpha Texture。\n\n" +
+                    "按美术导出方式选择：非预乘贴图使用 Straight Alpha；已预乘贴图使用 PMA。此操作不转换 PNG 像素。\n" +
+                    "同步贴图 Alpha Is Transparency 与关联材质 Straight Alpha Texture；所选目录内专用 SkeletonGraphic 材质也会同步。\n" +
+                    "通用参数：Default、sRGB 开、Mipmaps 关、NPOT None、Clamp、Bilinear、Max Size 2048、无压缩，清除平台覆盖。\n\n" +
                     "执行前备份到项目外。本操作不修改骨骼版本标记；特定版本兼容修补使用独立菜单。",
-                    "设置", "取消")) return;
+                    "Straight Alpha（非预乘）", "取消", "PMA（已预乘）");
+                if (workflow == 1) return;
+                plan.StraightAlpha = workflow == 0;
 
                 stage = "备份";
                 backup = Backup(plan);
@@ -45,7 +48,7 @@ namespace MiniGameKit.Editor.UI
                 stage = "设置贴图";
                 int textureCount = ConfigureTextures(plan);
                 stage = "导入骨骼与图集";
-                // Textures must have the correct dimensions and PMA settings before parsing atlas UVs.
+                // Configure texture dimensions and alpha workflow before parsing atlas UVs.
                 foreach (string atlas in plan.Atlases)
                     AssetDatabase.ImportAsset(plan.FinalPath(atlas), ImportAssetOptions.ForceUpdate);
                 foreach (string skeleton in plan.Skeletons)
@@ -53,7 +56,7 @@ namespace MiniGameKit.Editor.UI
 
                 stage = "设置材质";
                 int materialCount = ConfigureMaterials(plan);
-                string result = $"版本标记修改：{plan.Patches.Count}\n后缀修正：{plan.Moves.Count}\n贴图修改：{textureCount}\n材质修改：{materialCount}\n\n备份：{backup}\n\n请检查 Console 和 SkeletonData 预览，确认实际导入与播放效果。";
+                string result = $"Alpha 工作流：{(plan.StraightAlpha ? "Straight Alpha" : "PMA")}\n版本标记修改：{plan.Patches.Count}\n后缀修正：{plan.Moves.Count}\n贴图修改：{textureCount}\n材质修改：{materialCount}\n\n备份：{backup}\n\n请检查 Console、SkeletonData 预览及游戏内 SkeletonGraphic，确认实际导入与播放效果。";
                 Debug.Log($"[GrayUITool Spine] {folder}\n{result}");
                 EditorUtility.DisplayDialog(Title, result, "确定");
             }
@@ -233,7 +236,7 @@ namespace MiniGameKit.Editor.UI
                     var importer = AssetImporter.GetAtPath(path) as TextureImporter;
                     if (importer == null) throw new InvalidOperationException("贴图导入器不可用：" + path);
                     bool differs = importer.textureType != TextureImporterType.Default || !importer.sRGBTexture
-                        || importer.alphaSource != TextureImporterAlphaSource.FromInput || importer.alphaIsTransparency
+                        || importer.alphaSource != TextureImporterAlphaSource.FromInput || importer.alphaIsTransparency != plan.StraightAlpha
                         || importer.isReadable || importer.mipmapEnabled || importer.npotScale != TextureImporterNPOTScale.None
                         || importer.wrapModeU != TextureWrapMode.Clamp || importer.wrapModeV != TextureWrapMode.Clamp
                         || importer.filterMode != FilterMode.Bilinear || importer.maxTextureSize != 2048
@@ -246,7 +249,7 @@ namespace MiniGameKit.Editor.UI
                     importer.textureType = TextureImporterType.Default;
                     importer.sRGBTexture = true;
                     importer.alphaSource = TextureImporterAlphaSource.FromInput;
-                    importer.alphaIsTransparency = false;
+                    importer.alphaIsTransparency = plan.StraightAlpha;
                     importer.isReadable = false;
                     importer.mipmapEnabled = false;
                     importer.npotScale = TextureImporterNPOTScale.None;
@@ -278,7 +281,10 @@ namespace MiniGameKit.Editor.UI
                     return material != null && material.shader != null
                         && material.shader.name.StartsWith("Spine/", StringComparison.Ordinal)
                         && material.HasProperty("_MainTex")
-                        && plan.Textures.Contains(AssetDatabase.GetAssetPath(material.GetTexture("_MainTex")));
+                        && (plan.Textures.Contains(AssetDatabase.GetAssetPath(material.GetTexture("_MainTex")))
+                            // SkeletonGraphic receives its atlas texture through CanvasRenderer.
+                            || material.shader.name.StartsWith("Spine/SkeletonGraphic", StringComparison.Ordinal)
+                                && material.GetTexture("_MainTex") == null);
                 }).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         }
 
@@ -290,10 +296,13 @@ namespace MiniGameKit.Editor.UI
                 plan.FullPath(path);
                 Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
                 if (!material.HasProperty("_StraightAlphaInput")) continue;
-                if (material.GetFloat("_StraightAlphaInput") == 0 && !material.IsKeywordEnabled("_STRAIGHT_ALPHA_INPUT")) continue;
+                float straightAlphaInput = plan.StraightAlpha ? 1 : 0;
+                if (material.GetFloat("_StraightAlphaInput") == straightAlphaInput
+                    && material.IsKeywordEnabled("_STRAIGHT_ALPHA_INPUT") == plan.StraightAlpha) continue;
                 Undo.RecordObject(material, Title);
-                material.SetFloat("_StraightAlphaInput", 0);
-                material.DisableKeyword("_STRAIGHT_ALPHA_INPUT");
+                material.SetFloat("_StraightAlphaInput", straightAlphaInput);
+                if (plan.StraightAlpha) material.EnableKeyword("_STRAIGHT_ALPHA_INPUT");
+                else material.DisableKeyword("_STRAIGHT_ALPHA_INPUT");
                 EditorUtility.SetDirty(material);
                 AssetDatabase.SaveAssetIfDirty(material);
                 changed++;
@@ -305,6 +314,7 @@ namespace MiniGameKit.Editor.UI
         {
             internal readonly string Folder;
             internal readonly string FolderFullPath;
+            internal bool StraightAlpha;
             internal readonly List<string> Atlases = new List<string>();
             internal readonly List<string> Skeletons = new List<string>();
             internal readonly HashSet<string> Textures = new HashSet<string>(StringComparer.Ordinal);

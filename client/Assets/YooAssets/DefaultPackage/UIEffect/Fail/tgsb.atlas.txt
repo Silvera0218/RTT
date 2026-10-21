@@ -1,0 +1,27 @@
+
+tgsb.png
+size: 1005,215
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+01sb01
+  rotate: false
+  xy: 661, 92
+  size: 342, 121
+  orig: 463, 121
+  offset: 0, 0
+  index: -1
+01sbbj01
+  rotate: false
+  xy: 2, 2
+  size: 657, 211
+  orig: 657, 211
+  offset: 0, 0
+  index: -1
+fk
+  rotate: false
+  xy: 661, 79
+  size: 11, 11
+  orig: 11, 11
+  offset: 0, 0
+  index: -1

@@ -1,7 +1,7 @@
 {
   "name": "MiniGameKit.Animation.Spine",
   "rootNamespace": "MiniGameKit.Animation.Spine",
-  "references": ["MiniGameKit.Core.Contracts", "spine-unity"],
+  "references": ["MiniGameKit.Core.Contracts", "MiniGameKit.Effects", "spine-unity", "UnityEngine.UI"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,
