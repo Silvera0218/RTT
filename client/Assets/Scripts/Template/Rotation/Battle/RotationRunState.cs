@@ -92,7 +92,7 @@ namespace Rotation.Battle
         { var copy = (RotationSupplyState)MemberwiseClone(); copy.options = options == null ? null : (string[])options.Clone(); return copy; }
     }
 
-    public enum RotationBattleEventKind { Lock, Miss, Rotate, Clear, Compact, Phase, Complete, Lose }
+    public enum RotationBattleEventKind { Lock, Miss, Rotate, Clear, Compact, Phase, Complete, Lose, Effect }
 
     public readonly struct RotationCompactStep
     {

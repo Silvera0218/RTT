@@ -202,6 +202,7 @@ namespace Rotation.Battle
                 token.ThrowIfCancellationRequested();
                 if (disposed || controller != owner) throw new OperationCanceledException();
                 pause = page;
+                page.View.BindDemo(levels, rules, items, owner.Snapshot.levelIndex, itemSprites, battle.View.Presentation);
                 action = await page.View.WaitForActionAsync(token);
             }
             catch (OperationCanceledException) { token.ThrowIfCancellationRequested(); }
@@ -209,6 +210,7 @@ namespace Rotation.Battle
             finally
             {
                 if (pause == page) pause = null;
+                page?.View.Unbind();
                 page?.Dispose(); atlas?.Dispose();
             }
             // Closing or failing to load a pause page must preserve the current battle.

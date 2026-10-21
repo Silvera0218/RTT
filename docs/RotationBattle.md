@@ -75,6 +75,14 @@ PSD重生成结算页后执行`MiniGameKit/Rotation/Settlement/Rebind Prefab`，
 
 存档继续使用版本1及双槽，新增`extraDrops`和`failedPiece`。缺失时分别按0和空处理；全空Unity内联方块对象解码为null。额外预算随换关、重开归零；剩余投放为原预算加额外预算减已用次数。失败存档没有方块快照时从下一块继续。基础兼容摘要保持原17项，复活常量不废弃旧续局。
 
+## 暂停页效果演示
+
+PauseView的Item/SpecialBlock页签按当前关卡零基解锁值和功能开关筛选配置，按ID排序，不要求持有道具。ScrollView使用现有LoopScrollView单行横向复用隐藏Item模板；页签切换选中图片，条目使用PauseUI的Select/Unselect。每次打开默认道具第一页首项，本次打开期间分别记住两类选择。Name/DesText读取配置名称和说明，原静态棋盘占位图隐藏，演示绘制和数值提示裁剪在DesContent内。
+
+教学场景使用独立模型、固定种子、当前规则与投放预算；教学轮廓与高目标分防止无关换关。首次选中按真实使用、落地和结算逻辑编译播放片段，金币/钻石包含后续消除，换块只展示获得道具。初始停留0.6秒、结果停留1.5秒并循环，再点同项重播。片段缓存仅存本次暂停会话，格子池按片段最大需求预热，循环复用对象和已准备的帧；静态停留不重复绘制。复用旋转、消除、收拢表现，不接UIEffect服务，不播放粒子、闪光、震屏、回弹或额外音效。后台冻结且恢复不补算时间，退出先停止演示、清理回调并释放棋盘池。演示不接正式对局、存档、广告或奖励服务。
+
+PSD重生成后执行`MiniGameKit/Rotation/Pause/Rebind Prefab`及`Validate Bindings`；工具仅补齐暂停页组件、演示子节点与引用，保留手工布局。演示基础验证产物保存在忽略目录`.codex-tmp/client/pause-demo/`，Unity画面、真机触摸、后台恢复与Profiler分配仍需在现有编辑器中验收。
+
 ## 本地续局
 
 键前缀在进入战斗时由`LocalAccountPrefs.AccountKey("Save")`固定，再附加`.Rotation.1003.Battle.v1.`和槽号0/1。进行中的会话不会因当前账号发生变化而写入另一账号。

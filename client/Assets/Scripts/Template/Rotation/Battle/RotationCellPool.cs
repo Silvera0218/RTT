@@ -12,14 +12,19 @@ namespace Rotation.Battle
         private readonly List<Image> images = new List<Image>();
         private int used;
         public RotationCellPool(Image template, RectTransform root) { this.template = template; this.root = root; }
+        public void Reserve(int count)
+        {
+            while (images.Count < count)
+            {
+                var created = UnityEngine.Object.Instantiate(template, root, false);
+                created.name = "BattleCell"; created.raycastTarget = false; created.gameObject.SetActive(false); images.Add(created);
+            }
+        }
         public void Begin() => used = 0;
         public Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation = 0)
         {
             if (used == images.Count)
-            {
-                var created = UnityEngine.Object.Instantiate(template, root, false);
-                created.name = "BattleCell"; created.raycastTarget = false; images.Add(created);
-            }
+                Reserve(used + 1);
             var image = images[used++]; image.gameObject.SetActive(true); image.sprite = sprite; image.color = color;
             // A pooled line can become a block or preview on the next render.
             image.type = Image.Type.Simple; image.pixelsPerUnitMultiplier = 1;

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Rotation.Levels;
 using UnityEngine;
@@ -19,6 +18,7 @@ namespace Rotation.Battle
         private RotationOutlineRun[] contourRuns = Array.Empty<RotationOutlineRun>();
         private Vector2 projectionOrigin;
         private float cellPitch;
+        private RotationBoardFrame animationFrame;
         public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
         public float CellWorldSize => cellPitch * root.lossyScale.x;
         public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null)
@@ -26,23 +26,39 @@ namespace Rotation.Battle
 
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
         {
-            var state = model.Snapshot; var target = animation?.Target ?? model.Target;
-            var active = animation == null ? model.ActiveCells() : Array.Empty<RotationBoardCell>();
-            var ghost = animation == null ? model.Ghost() : Array.Empty<RotationBoardCell>();
-            var displayed = animation?.Before ?? state.board.ToArray();
-            if (animation?.Kind == RotationBattleEventKind.Compact)
+            if (animation == null) Render(new RotationBoardFrame(model), progress, visual);
+            else
             {
-                var existing = new HashSet<int>(displayed.Select(c => c.id));
-                displayed = displayed.Concat(animation.After.Where(c => !existing.Contains(c.id))).ToArray();
+                if (animationFrame == null || !ReferenceEquals(animationFrame.Animation, animation)) animationFrame = new RotationBoardFrame(model, animation);
+                Render(animationFrame, progress, visual);
             }
-            // Include every event endpoint and the full core-turn radius when fitting the board.
-            var extent = displayed.Concat(animation?.After ?? state.board.ToArray()).ToArray();
-            float radius = Mathf.Max(3, target.Max(c => Mathf.Max(Mathf.Abs(c.x), Mathf.Abs(c.y))));
-            foreach (var c in extent) radius = Mathf.Max(radius, Mathf.Sqrt(c.x * c.x + c.y * c.y));
-            foreach (var c in active.Concat(ghost)) radius = Mathf.Max(radius, Mathf.Abs(c.x));
-            float maxY = Mathf.Max(radius, model.SpawnHeight + 2);
-            float minY = -radius;
-            foreach (var c in active.Concat(ghost)) { minY = Mathf.Min(minY, c.y); maxY = Mathf.Max(maxY, c.y); }
+        }
+
+        public void Prewarm(RotationBoardFrame frame)
+        {
+            PrepareContour(frame.Target);
+            int count = contourRuns.Length + 1 + frame.Ghost.Length;
+            foreach (var cell in frame.Displayed)
+                count += HasMark(cell) || frame.After != null && frame.After.TryGetValue(cell.id, out var after) && HasMark(after) ? 2 : 1;
+            foreach (var cell in frame.Active) count += HasMark(cell) ? 2 : 1;
+            pool.Reserve(count);
+        }
+        private static bool HasMark(RotationBoardCell cell)
+            => !string.IsNullOrEmpty(cell.effectId) || cell.coin || cell.mirror || cell.diamondMultiplier > 1;
+        private void PrepareContour(RotationCell[] target)
+        {
+            if (!ReferenceEquals(target, contourCells) && !target.SequenceEqual(contourCells))
+                contourRuns = RotationOutlineGeometry.BuildRuns(target);
+            contourCells = target;
+        }
+
+        public void Clear() { pool.Begin(); pool.End(); }
+
+        public void Render(RotationBoardFrame frame, float progress = 1, RotationBattleVisualFrame visual = null)
+        {
+            var animation = frame.Animation; var target = frame.Target;
+            var active = frame.Active; var ghost = frame.Ghost; var displayed = frame.Displayed;
+            float radius = frame.Radius, maxY = frame.MaxY, minY = frame.MinY;
             if (visual != null && visual.FreezeProjection) { radius = visual.Radius; minY = visual.MinY; maxY = visual.MaxY; }
             float size = Mathf.Max(1, Mathf.Min(root.rect.width / (2 * radius + 3), root.rect.height / (maxY - minY + 3)));
             Vector2 origin = new Vector2(0, -(maxY + minY) * size * .5f);
@@ -55,10 +71,7 @@ namespace Rotation.Battle
             var outlineSprite = settings.OutlineSprite;
             if (outlineSprite != null)
             {
-                if (!target.SequenceEqual(contourCells))
-                {
-                    contourRuns = RotationOutlineGeometry.BuildRuns(target); contourCells = (RotationCell[])target.Clone();
-                }
+                PrepareContour(target);
                 float pitch = RotationOutlineGeometry.Pitch(size, outlineSprite.rect.width * settings.OutlineWidth / outlineSprite.rect.height);
                 float phase = settings.OutlineDashPixels / (2 * outlineSprite.rect.width);
                 foreach (var run in contourRuns)
@@ -77,7 +90,7 @@ namespace Rotation.Battle
                 if (ghostSprite != null) foreach (var c in ghost)
                     pool.Draw(Position(c.x, c.y), cellSize, ghostSprite, new Color(1, 1, 1, settings.GhostAlpha));
             }
-            var after = animation?.After.ToDictionary(c => c.id);
+            var after = frame.After;
             foreach (var c in displayed)
             {
                 var position = Position(c.x, c.y); float scale = 1, angle = 0;
@@ -90,17 +103,19 @@ namespace Rotation.Battle
                         position = Position(c.x * Mathf.Cos(radians) - c.y * Mathf.Sin(radians), c.x * Mathf.Sin(radians) + c.y * Mathf.Cos(radians));
                     }
                     else if (animation.Kind == RotationBattleEventKind.Clear && !after.ContainsKey(c.id)) scale = 1 - progress;
+                    else if (animation.Kind == RotationBattleEventKind.Effect && !frame.Before.Contains(c.id)) scale = progress;
                     else if (animation.Kind == RotationBattleEventKind.Compact && visual?.Compact != null)
                     {
                         visual.Compact.Position(c.id, progress, out float x, out float y); position = Position(x, y);
                         if (!after.ContainsKey(c.id)) scale = 1 - progress;
-                        else if (!animation.Before.Any(old => old.id == c.id)) scale = progress;
+                        else if (!frame.Before.Contains(c.id)) scale = progress;
                     }
                     else if (after.TryGetValue(c.id, out var destination)) position = Vector2.Lerp(position, Position(destination.x, destination.y), progress);
                 }
                 if (visual?.Landing != null) scale *= visual.Landing.Scale(c.id);
-                DrawBlock(position, cellSize * scale, c.color, Color.white, angle);
-                DrawEffect(position, cellSize * scale, c, angle);
+                var shown = animation?.Kind == RotationBattleEventKind.Effect && progress >= .5f && after.TryGetValue(c.id, out var changed) ? changed : c;
+                DrawBlock(position, cellSize * scale, shown.color, Color.white, angle);
+                DrawEffect(position, cellSize * scale, shown, angle);
             }
             if (animation == null) foreach (var c in active)
             { var p = Position(c.x, c.y + (visual?.ActiveOffsetY ?? 0)); DrawBlock(p, cellSize, c.color, Color.white); DrawEffect(p, cellSize, c); }

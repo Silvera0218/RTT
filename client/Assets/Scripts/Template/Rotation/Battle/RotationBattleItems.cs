@@ -177,6 +177,7 @@ namespace Rotation.Battle
             // Landing powers are single-use; persistent coin/diamond/mirror marks live on cells.
             foreach (var c in state.board) if (ids.Contains(c.id)) c.effectId = null;
             if (compact && item.Effect != RotationItemEffect.Blast) Emit(RotationBattleEventKind.Compact, before);
+            else if (!compact) Emit(RotationBattleEventKind.Effect, before);
             return compact;
         }
         private void LockHeavy(RotationPiece piece, RotationItemDefinition item)
