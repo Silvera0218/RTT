@@ -12,6 +12,7 @@
     "MiniGameKit.Editor.UI",
     "MiniGameKit.Template.Rotation.LevelEditor",
     "MiniGameKit.Template",
+    "MiniGameKit.Effects",
     "UnityEngine.UI",
     "Unity.TextMeshPro"
   ],

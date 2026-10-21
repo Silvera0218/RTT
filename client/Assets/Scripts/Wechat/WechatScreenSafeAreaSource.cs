@@ -1,5 +1,5 @@
 using MiniGameKit.Core;
-#if UNITY_WEBGL && WEIXINMINIGAME && !UNITY_EDITOR
+#if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
 using System;
 using UnityEngine;
 using WeChatWASM;
@@ -10,7 +10,7 @@ namespace MiniGameKit.Wechat
     /// <summary>Shared, throttled WeChat metrics reader. Owns no SDK callbacks or Unity objects.</summary>
     public sealed class WechatScreenSafeAreaSource : IScreenSafeAreaSource
     {
-#if UNITY_WEBGL && WEIXINMINIGAME && !UNITY_EDITOR
+#if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
         private const float RefreshIntervalSeconds = 1f;
         private int screenWidth;
         private int screenHeight;
@@ -23,7 +23,7 @@ namespace MiniGameKit.Wechat
 
         public bool TryGetSafeArea(bool forceRefresh, out SafeAreaInsets insets)
         {
-#if UNITY_WEBGL && WEIXINMINIGAME && !UNITY_EDITOR
+#if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
             if (!forceRefresh && hasAttempt && screenWidth == Screen.width && screenHeight == Screen.height
                 && Time.unscaledTime < nextRefresh)
             {

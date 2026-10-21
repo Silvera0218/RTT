@@ -22,13 +22,19 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         [SerializeField] private int multipartThresholdMb = 100;
         [SerializeField] private int multipartPartSizeMb = 8;
         [SerializeField] private int multipartConcurrency = 4;
+        [SerializeField] private int maximumBundleMb = 6;
+        [SerializeField] private int maximumConfigKb = 256;
 
         public string Endpoint { get => endpoint.Trim(); set => endpoint = value ?? string.Empty; }
+        public int MaximumBundleMb { get => maximumBundleMb; set => maximumBundleMb = value; }
+        public int MaximumConfigKb { get => maximumConfigKb; set => maximumConfigKb = value; }
+        public long MaximumBundleBytes => maximumBundleMb * 1024L * 1024L;
+        public long MaximumConfigBytes => maximumConfigKb * 1024L;
         public string BucketName { get => bucketName.Trim(); set => bucketName = value ?? string.Empty; }
         public string PackageName { get => packageName.Trim(); set => packageName = value ?? string.Empty; }
         public string ObjectPrefix { get => objectPrefix.Trim().Trim('/'); set => objectPrefix = value ?? string.Empty; }
         public string CdnBaseUrl { get => cdnBaseUrl.Trim().TrimEnd('/'); set => cdnBaseUrl = value ?? string.Empty; }
-        public int Concurrency { get => Mathf.Clamp(concurrency, 4, 32); set => concurrency = Mathf.Clamp(value, 4, 32); }
+        public int Concurrency { get => Mathf.Clamp(concurrency, 1, 32); set => concurrency = Mathf.Clamp(value, 1, 32); }
         public int RetryCount { get => Mathf.Clamp(retryCount, 0, 3); set => retryCount = Mathf.Clamp(value, 0, 3); }
         public int RequestTimeoutSeconds { get => Mathf.Clamp(requestTimeoutSeconds, 10, 300); set => requestTimeoutSeconds = Mathf.Clamp(value, 10, 300); }
         public long MultipartThresholdBytes => Math.Max(5, multipartThresholdMb) * 1024L * 1024L;
@@ -58,6 +64,8 @@ namespace MiniGameKit.Editor.YooAsset.Publish
 
         public void ValidateOrThrow()
         {
+            if (maximumBundleMb <= 0 || maximumConfigKb <= 0)
+                throw new InvalidOperationException("Bundle budgets must be positive.");
             if (string.IsNullOrWhiteSpace(Endpoint))
                 throw new InvalidOperationException("OBS Endpoint must be configured explicitly.");
             if (string.IsNullOrWhiteSpace(BucketName))

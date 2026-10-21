@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using MiniGameKit.Editor.YooAsset;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -35,7 +37,9 @@ namespace MiniGameKit.Template.Editor
             if (!Enum.IsDefined(typeof(RotationBuildPlatform), Selected))
                 throw new BuildFailedException("Unknown Rotation build profile.");
             string[] symbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL).Split(';');
-            bool wx = symbols.Contains("WEIXINMINIGAME"), tt = symbols.Contains("ROTATION_DOUYIN");
+            if (symbols.Contains("WEIXINMINIGAME"))
+                throw new BuildFailedException("WEIXINMINIGAME changes the SDK's Bee artifact path to WeixinMiniGame. Select a Rotation build profile to use ROTATION_WECHAT for Unity WebGL.");
+            bool wx = symbols.Contains("ROTATION_WECHAT"), tt = symbols.Contains("ROTATION_DOUYIN");
             if (wx && tt || Selected == RotationBuildPlatform.Wechat && (!wx || tt)
                 || Selected == RotationBuildPlatform.Douyin && (!tt || wx)
                 || Selected == RotationBuildPlatform.Manual && target == BuildTarget.WebGL && (wx || tt))
@@ -52,15 +56,50 @@ namespace MiniGameKit.Template.Editor
                     throw new BuildFailedException("LoginView is included by a mini-game asset: " + path);
         }
 
-        public static void ValidateManifest(string directory)
+        public static void ValidateManifest(string directory, string packageName, string version)
         {
-            if (!ExcludesLogin) return;
-            string[] manifests = Directory.GetFiles(directory, "PackageManifest*.json", SearchOption.AllDirectories);
-            if (manifests.Length == 0) throw new BuildFailedException("Cannot verify Rotation package: JSON manifest is missing.");
-            foreach (string manifest in manifests)
-                if (File.ReadAllText(manifest).Contains("UIPrefab/LoginView"))
-                    throw new BuildFailedException("LoginView must not appear in a mini-game manifest.");
+            string manifestPath = Path.Combine(directory, packageName + "_" + version + ".json");
+            if (!File.Exists(manifestPath))
+                throw new BuildFailedException("Cannot verify Rotation package: JSON manifest is missing: " + manifestPath);
+            ValidateManifestJson(File.ReadAllText(manifestPath), packageName, version,
+                RotationResourceAudit.GetRequiredAddresses(ExcludesLogin), ExcludesLogin);
         }
+
+        public static void ValidateManifestJson(string json, string packageName, string version,
+            IEnumerable<string> requiredAddresses, bool excludesLogin)
+        {
+            var manifest = JsonUtility.FromJson<ReleaseManifest>(json);
+            if (manifest == null || manifest.PackageName != packageName || manifest.PackageVersion != version
+                || manifest.AssetList == null || manifest.AssetList.Length == 0
+                || manifest.BundleList == null || manifest.BundleList.Length == 0
+                || manifest.BuildPipeline != "ScriptableBuildPipeline")
+                throw new BuildFailedException("Expected a built Rotation resource manifest for " + packageName + "/" + version + ".");
+            if (excludesLogin && manifest.AssetList.Any(asset => asset == null
+                || asset.Address == "UIPrefab/LoginView" || asset.AssetPath == LoginPath))
+                throw new BuildFailedException("LoginView must not appear in a mini-game manifest.");
+            YooAssetAddressValidator.Validate(packageName,
+                manifest.AssetList.Select(asset => asset?.Address), requiredAddresses);
+        }
+
+        [Serializable]
+        private sealed class ReleaseManifest
+        {
+            public string PackageName = string.Empty;
+            public string PackageVersion = string.Empty;
+            public string BuildPipeline = string.Empty;
+            public ManifestAsset[] AssetList = null;
+            public ManifestBundle[] BundleList = null;
+        }
+
+        [Serializable]
+        private sealed class ManifestAsset
+        {
+            public string Address = string.Empty;
+            public string AssetPath = string.Empty;
+        }
+
+        [Serializable]
+        private sealed class ManifestBundle { public string FileHash = string.Empty; }
 
         [Serializable]
         private sealed class BuiltInProfile
@@ -107,8 +146,9 @@ namespace MiniGameKit.Template.Editor
             var profile = AssetDatabase.LoadAssetAtPath<RotationBuildProfile>(ProfilePath);
             if (profile == null) throw new InvalidOperationException("Rotation build profile is missing.");
             var symbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL).Split(';')
-                .Where(s => !string.IsNullOrWhiteSpace(s) && s != "WEIXINMINIGAME" && s != "ROTATION_DOUYIN").ToList();
-            if (platform != RotationBuildPlatform.Manual) symbols.Add(platform == RotationBuildPlatform.Wechat ? "WEIXINMINIGAME" : "ROTATION_DOUYIN");
+                .Where(s => !string.IsNullOrWhiteSpace(s) && s != "WEIXINMINIGAME"
+                    && s != "ROTATION_WECHAT" && s != "ROTATION_DOUYIN").ToList();
+            if (platform != RotationBuildPlatform.Manual) symbols.Add(platform == RotationBuildPlatform.Wechat ? "ROTATION_WECHAT" : "ROTATION_DOUYIN");
             PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL, string.Join(";", symbols));
             profile.platform = platform;
             EditorUtility.SetDirty(profile); AssetDatabase.SaveAssetIfDirty(profile);

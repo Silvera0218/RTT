@@ -46,7 +46,7 @@ Bootstrap Editor 位于 Editor/MiniGameKit/Bootstrap；LoopScroll Editor 位于 
 | --- | --- | --- |
 | YooAsset Runtime | Assets/Scripts/Systems/Remote/Assets，父级 MiniGameKit.Assets.YooAsset.asmdef | MiniGameKit.Assets.YooAsset → Core.Contracts、YooAsset |
 | YooAsset Editor | Assets/Editor/YooAsset | MiniGameKit.Editor.YooAsset → YooAsset.Editor |
-| 微信文件系统 | 上述 Assets/Wechat 子目录 | YooAsset.MiniGame → YooAsset、Wx，WebGL + WEIXINMINIGAME |
+| 微信文件系统 | 上述 Assets/Wechat 子目录 | YooAsset.MiniGame → YooAsset、Wx，WebGL + ROTATION_WECHAT |
 | 微信构建 | 上述 Editor/YooAsset/Wechat 子目录 | MiniGameKit.Editor.Wechat → Assets.YooAsset、WxEditor |
 | OBS 发布 | 上述 Editor/YooAsset/Publish 与 ThirdParty | MiniGameKit.Editor.YooAsset.Publish，Editor-only OBS 插件 |
 | 微信安全区 | Assets/Scripts/Wechat | MiniGameKit.Wechat → Core.Contracts、Wx |

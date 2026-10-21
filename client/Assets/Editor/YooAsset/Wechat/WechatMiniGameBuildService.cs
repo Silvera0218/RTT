@@ -41,12 +41,15 @@ namespace MiniGameKit.Editor.Wechat
             string remoteVersion = VerifyRemoteRelease(
                 settings.RemotePrimaryUrl,
                 settings.PackageName,
+                settings.VersionPointerFileName,
                 request.ExpectedRemoteVersion,
-                settings.RequestTimeoutSeconds);
+                settings.RequestTimeoutSeconds,
+                out string remoteManifestJson);
             var context = new WechatMiniGameBuildContext(
                 request,
                 absoluteOutput,
-                remoteVersion);
+                remoteVersion,
+                remoteManifestJson);
 
             WechatMiniGameBuildExtensionRunner.Validate(orderedExtensions, context);
             WechatMiniGameBuildExtensionRunner.BeforeBuild(orderedExtensions, context);
@@ -102,10 +105,25 @@ namespace MiniGameKit.Editor.Wechat
         private static void ValidateWechatDefine()
         {
             string symbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL);
+            if (symbols.Split(';').Any(symbol =>
+                string.Equals(symbol.Trim(), "WEIXINMINIGAME", StringComparison.Ordinal)))
+                throw new InvalidOperationException("Remove WEIXINMINIGAME from WebGL scripting defines; it makes the SDK read symbols from the WeixinMiniGame artifact directory. Use ROTATION_WECHAT instead.");
             bool found = symbols.Split(';').Any(symbol =>
-                string.Equals(symbol.Trim(), "WEIXINMINIGAME", StringComparison.Ordinal));
+                string.Equals(symbol.Trim(), "ROTATION_WECHAT", StringComparison.Ordinal));
             if (!found)
-                throw new InvalidOperationException("WebGL scripting define WEIXINMINIGAME is required.");
+                throw new InvalidOperationException("WebGL scripting define ROTATION_WECHAT is required.");
+            ValidateSdkEnvironment();
+        }
+
+        /// <summary>Checks the loaded SDK environment as well as project settings; package DLLs may be stale.</summary>
+        public static void ValidateSdkEnvironment()
+        {
+#if !TUANJIE_2022_3_OR_NEWER
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL) return;
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(WXExtDef).TypeHandle);
+            if (WXExtEnvDef.GETDEF("WEIXINMINIGAME"))
+                throw new InvalidOperationException("The loaded WeChat SDK still targets WeixinMiniGame instead of WebGL. Reapply the WeChat build profile and recompile scripts before exporting; project settings alone do not refresh cached SDK assemblies.");
+#endif
         }
 
         private static void ValidateSdkConfiguration(string outputDirectory)
@@ -117,7 +135,8 @@ namespace MiniGameKit.Editor.Wechat
 
             string yaml = File.ReadAllText(absoluteConfig);
             string normalizedOutput = outputDirectory.Replace('\\', '/').TrimEnd('/');
-            if (!yaml.Contains("relativeDST: " + normalizedOutput))
+            if (!string.Equals(ReadYamlValue(yaml, "relativeDST").Replace('\\', '/').TrimEnd('/'),
+                normalizedOutput, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(
                     "MiniGameConfig relativeDST must target " + normalizedOutput + ".");
@@ -160,13 +179,15 @@ namespace MiniGameKit.Editor.Wechat
         private static string VerifyRemoteRelease(
             string remoteBaseUrl,
             string packageName,
+            string versionPointerFileName,
             string expectedVersion,
-            int timeoutSeconds)
+            int timeoutSeconds,
+            out string manifestJson)
         {
             using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(timeoutSeconds) })
             {
                 string nonce = DateTime.UtcNow.Ticks.ToString();
-                string pointerUrl = remoteBaseUrl + "/" + packageName + ".version?t=" + nonce;
+                string pointerUrl = remoteBaseUrl + "/" + versionPointerFileName + "?t=" + nonce;
                 string version = client.GetStringAsync(pointerUrl).GetAwaiter().GetResult().Trim();
                 if (string.IsNullOrWhiteSpace(version))
                     throw new InvalidOperationException("CDN returned an empty YooAsset version pointer.");
@@ -182,6 +203,7 @@ namespace MiniGameKit.Editor.Wechat
                 string manifest = client.GetStringAsync(manifestUrl).GetAwaiter().GetResult();
                 if (string.IsNullOrWhiteSpace(manifest))
                     throw new InvalidOperationException("CDN returned an empty YooAsset manifest.");
+                manifestJson = manifest;
                 return version;
             }
         }

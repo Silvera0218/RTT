@@ -28,6 +28,7 @@ namespace Rotation.Battle
         private readonly RotationDoubleTap doubleTap = new RotationDoubleTap();
         private readonly Queue<RotationBattleEvent> animationQueue = new Queue<RotationBattleEvent>();
         private RotationBattleEvent animation;
+        private RotationBattleEvent pendingClearEffect;
         private float animationTime, fallTime, repeatTime, clock;
         private float animationDuration;
         private RotationBattleCommandButton held;
@@ -67,14 +68,16 @@ namespace Rotation.Battle
         public bool CanUseItem(string id) => !disposed && !Paused && !Busy && model.CanUseItem(id);
         public bool CanOpenBag => !disposed && !Paused && !Busy && model.Status == RotationRunStatus.Playing && model.Inventory.Length > 0;
         public void RequestBag() { if (CanOpenBag) BagRequested?.Invoke(); }
-        public void UseItem(string id)
+        public void UseItem(string id) => TryUseItem(id);
+        public bool TryUseItem(string id)
         {
-            if (!CanUseItem(id)) return;
+            if (!CanUseItem(id)) return false;
             string next = model.Snapshot.next;
             FreezeProjection();
-            if (!model.TryUseItem(id)) return;
+            if (!model.TryUseItem(id)) return false;
             fall.Reset(); ClearInput(); fallTime = 0; Save(); QueueAnimations(next); Render();
             if (!Busy) NotifySettlement();
+            return true;
         }
         public bool PrepareSupply() { bool changed = model.PrepareSupply(); if (changed) Save(); return changed; }
         public void SelectSupply(string id) { if (model.SelectSupply(id)) Save(); }
@@ -194,6 +197,7 @@ namespace Rotation.Battle
             var before = model.Snapshot;
             int serial = model.PieceSerial;
             if (!model.Execute(command)) return;
+            view.PlayHpLoss(before.lives, model.Lives);
             bool settled = serial != model.PieceSerial || model.Events.Count > 0;
             if (settled)
             {
@@ -226,6 +230,7 @@ namespace Rotation.Battle
                 visual.Compact = new RotationCompactTimeline(animation);
                 animationDuration = Math.Max(animationDuration, visual.Compact.Steps * view.Presentation.Motion.compactStepSeconds);
             }
+            if (animation.Kind == RotationBattleEventKind.Clear) pendingClearEffect = animation;
         }
         private void FreezeProjection()
         {
@@ -243,10 +248,16 @@ namespace Rotation.Battle
             visual.ActiveOffsetY = fall.OffsetY;
             if (!Busy && !fall.Soft && !landing.Active) visual.FreezeProjection = false;
             view.Render(model, animation, animation == null ? 1 : Mathf.Clamp01(animationTime / animationDuration), visual);
+            if (pendingClearEffect != null)
+            {
+                var entry = pendingClearEffect; pendingClearEffect = null;
+                view.PlayClearEffects(entry);
+            }
         }
         private void ResetMotion()
         {
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
+            pendingClearEffect = null;
             visual.ActiveOffsetY = visual.TurnDegrees = 0; visual.Compact = null; visual.Resolving = visual.FreezeProjection = false;
         }
         private void NotifySettlement()
@@ -259,14 +270,16 @@ namespace Rotation.Battle
             if (disposed) return;
             bool changed = !Paused;
             Paused = true; ClearInput(); fallTime = 0;
+            view.Effects.SetPaused(true);
             Save(); Render();
             if (changed && showDialog) PauseRequested?.Invoke();
         }
-        public void Resume() { if (disposed) return; Paused = false; fallTime = 0; ClearInput(); Render(); }
+        public void Resume() { if (disposed) return; Paused = false; view.Effects.SetPaused(false); fallTime = 0; ClearInput(); Render(); }
         public void AdvanceLevel()
         {
             if (!model.AdvanceLevel()) return;
             ResetMotion(); notified = false; Paused = false; fallTime = 0; ClearInput(); Save(); Render();
+            view.Effects.Bind();
         }
         public bool TryRevive()
         {

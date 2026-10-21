@@ -12,4 +12,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8c4487bbded148d2bc2f6bfaae89bb25, type: 3}
   m_Name: RotationBuildProfile
   m_EditorClassIdentifier:
-  platform: 0
+  platform: 1

@@ -1,4 +1,4 @@
-﻿#if UNITY_WEBGL && WEIXINMINIGAME
+﻿#if UNITY_WEBGL && ROTATION_WECHAT
 using System;
 using System.Collections.Generic;
 using System.Linq;

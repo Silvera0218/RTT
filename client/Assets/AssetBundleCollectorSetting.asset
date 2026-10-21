@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 185f6993d5150494d98da50e26cb1c25, type: 3}
   m_Name: AssetBundleCollectorSetting
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   ShowPackageView: 0
   ShowEditorAlias: 0
   UniqueBundleName: 0
@@ -26,8 +26,8 @@ MonoBehaviour:
     IgnoreRuleName: NormalIgnoreRule
     Groups:
     - GroupName: Config
-      GroupDesc:
-      AssetTags:
+      GroupDesc: 
+      AssetTags: 
       ActiveRuleName: EnableGroup
       Collectors:
       - CollectPath: Assets/YooAssets/DefaultPackage/Config/Json
@@ -37,10 +37,10 @@ MonoBehaviour:
         PackRuleName: PackSeparately
         FilterRuleName: TemplateConfigJsonFilterRule
         AssetTags: config
-        UserData:
+        UserData: 
     - GroupName: Scenes
-      GroupDesc:
-      AssetTags:
+      GroupDesc: 
+      AssetTags: 
       ActiveRuleName: EnableGroup
       Collectors:
       - CollectPath: Assets/YooAssets/DefaultPackage/Scenes
@@ -50,10 +50,10 @@ MonoBehaviour:
         PackRuleName: PackSeparately
         FilterRuleName: CollectScene
         AssetTags: scene
-        UserData:
+        UserData: 
     - GroupName: UI
-      GroupDesc:
-      AssetTags:
+      GroupDesc: 
+      AssetTags: 
       ActiveRuleName: EnableGroup
       Collectors:
       - CollectPath: Assets/YooAssets/DefaultPackage/UIPrefab
@@ -63,10 +63,10 @@ MonoBehaviour:
         PackRuleName: PackSeparately
         FilterRuleName: RotationPrefabFilter
         AssetTags: ui
-        UserData:
+        UserData: 
     - GroupName: UIAssets
-      GroupDesc:
-      AssetTags:
+      GroupDesc: 
+      AssetTags: 
       ActiveRuleName: EnableGroup
       Collectors:
       - CollectPath: Assets/YooAssets/DefaultPackage/UI
@@ -76,4 +76,17 @@ MonoBehaviour:
         PackRuleName: PackSeparately
         FilterRuleName: RotationUiAssetFilter
         AssetTags: ui
-        UserData:
+        UserData: 
+    - GroupName: InputAssets
+      GroupDesc: 
+      AssetTags: 
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/YooAssets/DefaultPackage/Input
+        CollectorGUID: 6494e8bb83774dd38df249af2e5a0055
+        CollectorType: 0
+        AddressRuleName: TemplateAddressRule
+        PackRuleName: PackSeparately
+        FilterRuleName: CollectAll
+        AssetTags: input
+        UserData: 

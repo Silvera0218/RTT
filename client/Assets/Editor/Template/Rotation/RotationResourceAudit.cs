@@ -17,6 +17,20 @@ namespace MiniGameKit.Template.Editor
         private static readonly string[] Roots = { "Assets/YooAssets", "Assets/Resources", "Assets/Scenes" };
         private static readonly HashSet<string> Extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".prefab", ".unity", ".asset", ".mat", ".spriteatlas" };
+        private static readonly string[] ViewNames =
+            { "loading", "login", "main", "popup", "battle", "settle", "battleBag", "supply", "store", "storePopup", "pause" };
+
+        public static IEnumerable<string> GetRequiredAddresses(bool excludesLogin)
+        {
+            var config = AssetDatabase.LoadAssetAtPath<UIConfig>("Assets/Resources/Config/UIConfig.asset");
+            if (config == null) throw new InvalidOperationException("Rotation UIConfig is missing.");
+            config.ValidateForStartup();
+            return ViewNames.Where(name => !excludesLogin || name != "login")
+                .Select(name => config.Get(new UIViewKey("rotation." + name)).Address)
+                .Concat(RotationAtlasSetup.RequiredAddresses)
+                .Concat(new[] { TemplateYooAssetBuild.Settings.MainSceneAddress, "Config/ConstCfgs",
+                    "Config/ItemCfgs", "Config/SpecialBlockCfgs", "Config/RotationLevelCfgs" }).ToArray();
+        }
 
         [MenuItem("MiniGameKit/Rotation/Audit Resources")]
         public static void Run()
@@ -53,6 +67,7 @@ namespace MiniGameKit.Template.Editor
             CheckPage(errors, "LoginView", typeof(LoginView), new[] { "accountInput", "loginButton" });
             CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
+            CheckPage(errors, "PauseView", typeof(PauseView), new[] { "continueButton", "returnButton", "closeButton", "mask" });
             CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "coinCount", "dropCount", "progress", "hearts", "pauseButton", "commandButtons", "itemGroup", "bagButton", "itemSlots", "coinDisplays" });
             CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea", "coinDisplays" });
             CheckPage(errors, "BattleBagView", typeof(BattleBagView), new[] { "background", "closeButton", "quickSlots", "reserveTemplate", "scroll", "reserveList", "quickCount", "reserveCount" });
@@ -62,15 +77,18 @@ namespace MiniGameKit.Template.Editor
             Check(errors, "Store bindings/features", RotationStoreSetup.Validate);
             Check(errors, "Item config and bindings", RotationItemSetup.Validate);
             Check(errors, "Settlement bindings", RotationSettlementSetup.Validate);
+            Check(errors, "Pause bindings", RotationPauseSetup.Validate);
             Check(errors, "MainView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.MainPath).GetComponent<MainView>().ValidateBindings());
             Check(errors, "BattleView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.BattlePath).GetComponent<BattleView>().ValidateBindings());
             Check(errors, "Atlas configuration/ownership", RotationAtlasSetup.Validate);
+            if (RotationBuildPolicy.Selected == RotationBuildPlatform.Wechat)
+                Check(errors, "WeChat release configuration", RotationWechatBuild.ValidateConfiguration);
             Check(errors, "Interaction targets and presentation", RotationBattleSetup.Validate);
             Check(errors, "Score style", () => AssetDatabase.LoadAssetAtPath<RotationScoreStyle>(RotationBattleSetup.ScoreStylePath).Validate());
             var config = AssetDatabase.LoadAssetAtPath<UIConfig>("Assets/Resources/Config/UIConfig.asset");
-            var names = new[] { "loading", "login", "main", "popup", "battle", "settle", "battleBag", "supply", "store", "storePopup" };
-            var pages = new[] { "LoadingView", "LoginView", "MainView", "PopupView", "BattleView", "SettleView", "BattleBagView", "SupplyView", "StoreView", "StorePopupView" };
-            var layers = new[] { 5, 1, 1, 3, 1, 3, 3, 3, 3, 3 };
+            var names = ViewNames;
+            var pages = new[] { "LoadingView", "LoginView", "MainView", "PopupView", "BattleView", "SettleView", "BattleBagView", "SupplyView", "StoreView", "StorePopupView", "PauseView" };
+            var layers = new[] { 5, 1, 1, 3, 1, 3, 3, 3, 3, 3, 3 };
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;

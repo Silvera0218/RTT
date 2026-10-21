@@ -14,7 +14,7 @@
   "precompiledReferences": [],
   "autoReferenced": true,
   "defineConstraints": [
-    "WEIXINMINIGAME"
+    "ROTATION_WECHAT"
   ],
   "versionDefines": [],
   "noEngineReferences": false

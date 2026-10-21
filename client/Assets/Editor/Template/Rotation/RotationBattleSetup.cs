@@ -89,6 +89,7 @@ namespace MiniGameKit.Template.Editor
                 Get<Image>(root, "Bg").raycastTarget = false;
                 Node(root, "Panel/RightArea/ItemGroup").gameObject.SetActive(false);
                 Node(root, "Panel/RightArea/BagBtn").gameObject.SetActive(false);
+                RotationEffectsSetup.BindBattle(root);
                 view.ValidateBindings();
             });
             Edit(MainPath, root =>

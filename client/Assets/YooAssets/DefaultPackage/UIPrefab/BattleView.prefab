@@ -336,6 +336,76 @@ MonoBehaviour:
   layerPath: "\u5C40\u5185/\u5DE6\u8FB9/10"
   generatedType: text
   generatedTags: []
+--- !u!1 &880100000000000001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 880100000000000002}
+  m_Layer: 5
+  m_Name: EffectsOverlay
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &880100000000000002
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 880100000000000001}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1982776449009209545}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!1 &880100000000000003
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 880100000000000004}
+  m_Layer: 5
+  m_Name: EffectPool
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &880100000000000004
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 880100000000000003}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1326944099465260020}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &890000000000000000
 GameObject:
   m_ObjectHideFlags: 0
@@ -1656,6 +1726,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1326944099465260020}
   - component: {fileID: 890000000000000017}
+  - component: {fileID: 880100000000000005}
   m_Layer: 5
   m_Name: BattleView
   m_TagString: Untagged
@@ -1678,6 +1749,7 @@ RectTransform:
   - {fileID: 8520079793685889174}
   - {fileID: 1982776449009209545}
   - {fileID: 890000000000000003}
+  - {fileID: 880100000000000004}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -1698,6 +1770,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   presentation: {fileID: 11400000, guid: deaf7b320c364e37b3d4b1313175d97c, type: 2}
+  effects: {fileID: 880100000000000005}
   boardRoot: {fileID: 890000000000000001}
   cellTemplate: {fileID: 890000000000000005}
   currentPreview: {fileID: 1364182186823055839}
@@ -1728,6 +1801,27 @@ MonoBehaviour:
   - {fileID: 7000000000000000063}
   - {fileID: 7000000000000000067}
   - {fileID: 7000000000000000071}
+--- !u!114 &880100000000000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3184378008917265348}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 65e628d1d6fb57e4805fd20e3f64d38a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  catalog: {fileID: 11400000, guid: 4fd0d88f0eb059ff80bb9f22066fa17a, type: 2}
+  poolRoot: {fileID: 880100000000000004}
+  overlay: {fileID: 880100000000000002}
+  progress: {fileID: 567274438902255365}
+  progressFill: {fileID: 6591326666405078262}
+  hearts:
+  - {fileID: 5901354198590800080}
+  - {fileID: 8184354946919458793}
+  - {fileID: 4505544919281894846}
 --- !u!1 &3246828395785551280
 GameObject:
   m_ObjectHideFlags: 0
@@ -2772,6 +2866,7 @@ RectTransform:
   - {fileID: 3508752330228443740}
   - {fileID: 8897767791107076272}
   - {fileID: 6396001800040354111}
+  - {fileID: 880100000000000002}
   m_Father: {fileID: 1326944099465260020}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}

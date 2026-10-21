@@ -1,4 +1,4 @@
-﻿#if UNITY_WEBGL && WEIXINMINIGAME
+﻿#if UNITY_WEBGL && ROTATION_WECHAT
 using YooAsset;
 
 namespace MiniGameKit.Assets.YooAsset.Wechat

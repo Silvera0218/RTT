@@ -14,6 +14,14 @@ namespace Rotation.Battle
         [SerializeField] private GameObject selected, newTag;
         private string id;
         private Action<string> clicked;
+        public event Action<RotationItemSlot, string> SourceClicked;
+        public RectTransform IconTransform => icon.rectTransform;
+        private bool listening;
+        private void Awake() { EnsureListener(); }
+        private void EnsureListener()
+        {
+            if (!listening && button != null) { button.onClick.AddListener(Click); listening = true; }
+        }
         public void ValidateBindings(bool interactive = false)
         {
             if (icon == null || itemName == null || count == null || interactive && (button == null || button.targetGraphic == null || !button.targetGraphic.raycastTarget))
@@ -30,10 +38,11 @@ namespace Rotation.Battle
             if (description != null) description.text = item.Description;
             if (selected != null) selected.SetActive(isSelected);
             if (newTag != null) newTag.SetActive(isNew);
-            if (button != null) { button.onClick.RemoveListener(Click); button.interactable = onClick != null && enabled; button.onClick.AddListener(Click); }
+            EnsureListener();
+            if (button != null) button.interactable = onClick != null && enabled;
         }
-        private void Click() => clicked?.Invoke(id);
-        public void Clear() { clicked = null; if (button != null) button.onClick.RemoveListener(Click); if (icon != null) { icon.enabled = false; icon.sprite = null; } }
-        private void OnDestroy() => Clear();
+        private void Click() { if (clicked == null) return; if (SourceClicked != null) SourceClicked(this, id); else clicked(id); }
+        public void Clear() { clicked = null; if (icon != null) { icon.enabled = false; icon.sprite = null; } }
+        private void OnDestroy() { Clear(); if (listening && button != null) button.onClick.RemoveListener(Click); SourceClicked = null; }
     }
 }

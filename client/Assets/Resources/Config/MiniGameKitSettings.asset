@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: MiniGameKitSettings
   m_EditorClassIdentifier:
   packageName: DefaultPackage
+  clientVersion: 1.0
   mainSceneAddress: Scenes/SampleScene
-  remotePrimaryUrl: https://cdn-your-game.example.com/yoo/WebGL/DefaultPackage
+  remotePrimaryUrl: https://ai-minigame.lxguoyuan.com/game_res/1003/yoo/WebGL/DefaultPackage
   remoteFallbackUrl:
   requestTimeoutSeconds: 60

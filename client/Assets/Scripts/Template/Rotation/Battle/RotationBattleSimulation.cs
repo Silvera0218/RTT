@@ -18,6 +18,7 @@ namespace Rotation.Battle
         private Settlement settlement;
         public RotationRunState Snapshot => state.Clone();
         public RotationRunStatus Status => state.status;
+        public int Lives => state.lives;
         public int PieceSerial => state.pieceSerial;
         public IReadOnlyList<RotationBattleEvent> Events => events;
         public RotationLevelConfig Level => levels.levels[state.levelIndex].Clone();

@@ -16,8 +16,11 @@ namespace Rotation.Battle
         public async Task<RewardedAdResult> ShowAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            var result = supportsRealAds ? await service.ShowRewardedAdAsync(placement, token) : RewardedAdResult.Unavailable;
-            if (result != RewardedAdResult.Unavailable) return result;
+            // A real WeChat ad must complete before gameplay grants a reward.
+            if (supportsRealAds)
+                return await service.ShowRewardedAdAsync(placement, token);
+
+            // Preserve the existing preview simulation outside the WeChat host.
             await Task.Delay(2000, token);
             return RewardedAdResult.Completed;
         }

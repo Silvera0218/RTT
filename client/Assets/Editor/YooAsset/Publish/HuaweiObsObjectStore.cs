@@ -24,10 +24,17 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         GetBucketVersioningResponse GetBucketVersioning(GetBucketVersioningRequest request);
     }
 
-    public sealed class HuaweiObsObjectStore : IRemoteObjectStore
+    internal interface IHuaweiObsMaintenanceClient
+    {
+        DeleteObjectResponse DeleteObject(DeleteObjectRequest request);
+    }
+
+    public sealed class HuaweiObsObjectStore : IRemoteObjectStore, IRemoteObjectMaintenance
     {
         private readonly IHuaweiObsSdkClient client;
         private readonly MiniGameKitYooAssetPublishSettings settings;
+        private readonly string bucketName;
+        private readonly string objectPrefix;
 
         public HuaweiObsObjectStore(MiniGameKitYooAssetPublishSettings settings)
             : this(settings, CreateSdkClient(settings))
@@ -38,6 +45,8 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         {
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             this.client = client ?? throw new ArgumentNullException(nameof(client));
+            bucketName = settings.BucketName;
+            objectPrefix = settings.ObjectPrefix;
         }
 
         private static IHuaweiObsSdkClient CreateSdkClient(MiniGameKitYooAssetPublishSettings settings)
@@ -48,12 +57,13 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             ObsConfig config = new ObsConfig
             {
                 Endpoint = settings.Endpoint,
-                ConnectionLimit = settings.Concurrency * 2,
                 Timeout = settings.RequestTimeoutSeconds * 1000,
                 ReadWriteTimeout = settings.RequestTimeoutSeconds * 1000,
                 AsyncSocketTimeout = settings.RequestTimeoutSeconds * 1000,
                 MaxErrorRetry = 0,
-                KeepAlive = true,
+                // Unity's HttpWebRequest can retain half-closed OBS sockets in CLOSE_WAIT.
+                // Upload concurrency is already bounded by YooAssetPublishService.
+                KeepAlive = false,
             };
             string token = MiniGameKitYooAssetPublishSettings.SecurityTokenFromEnvironment;
             ObsClient obsClient = string.IsNullOrWhiteSpace(token)
@@ -72,7 +82,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         public async Task<RemotePackageSnapshot> ListPackageAsync(CancellationToken token)
         {
             RemotePackageSnapshot snapshot = new RemotePackageSnapshot();
-            string prefix = settings.ObjectPrefix.TrimEnd('/') + "/";
+            string prefix = objectPrefix.TrimEnd('/') + "/";
             string marker = null;
             do
             {
@@ -80,7 +90,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 using (ListObjectsResponse response = await ExecuteWithRetryAsync(
                     () => Task.Run(() => client.ListObjects(new ListObjectsRequest
                     {
-                        BucketName = settings.BucketName,
+                        BucketName = bucketName,
                         Prefix = prefix,
                         Marker = marker,
                         MaxKeys = 1000,
@@ -118,7 +128,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             using (GetBucketVersioningResponse response = await ExecuteWithRetryAsync(
                 () => Task.Run(() => client.GetBucketVersioning(new GetBucketVersioningRequest
                 {
-                    BucketName = settings.BucketName,
+                    BucketName = bucketName,
                 }), token), token))
             {
                 return response.Configuration?.Status?.ToString() ?? "Disabled";
@@ -132,7 +142,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 using (GetObjectMetadataResponse response = await ExecuteWithRetryAsync(
                     () => Task.Run(() => client.GetObjectMetadata(new GetObjectMetadataRequest
                     {
-                        BucketName = settings.BucketName,
+                        BucketName = bucketName,
                         ObjectKey = ToFullKey(objectKey),
                     }), token), token))
                 {
@@ -175,7 +185,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 {
                     PutObjectRequest put = new PutObjectRequest
                     {
-                        BucketName = settings.BucketName,
+                        BucketName = bucketName,
                         ObjectKey = ToFullKey(request.ObjectKey),
                         InputStream = stream,
                         ContentLength = bytes.Length,
@@ -199,7 +209,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 using (GetObjectResponse response = await ExecuteWithRetryAsync(
                     () => Task.Run(() => client.GetObject(new GetObjectRequest
                     {
-                        BucketName = settings.BucketName,
+                        BucketName = bucketName,
                         ObjectKey = ToFullKey(objectKey),
                     }), token), token))
                 {
@@ -221,7 +231,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 token.ThrowIfCancellationRequested();
                 PutObjectRequest put = new PutObjectRequest
                 {
-                    BucketName = settings.BucketName,
+                    BucketName = bucketName,
                     ObjectKey = ToFullKey(request.ObjectKey),
                     FilePath = request.LocalPath,
                     ContentLength = request.ContentLength,
@@ -243,7 +253,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 {
                     InitiateMultipartUploadRequest start = new InitiateMultipartUploadRequest
                     {
-                        BucketName = settings.BucketName,
+                        BucketName = bucketName,
                         ObjectKey = ToFullKey(request.ObjectKey),
                         ContentType = request.ContentType,
                     };
@@ -276,7 +286,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                                 using (UploadPartResponse response = await ExecuteWithRetryAsync(
                                     () => Task.Run(() => client.UploadPart(new UploadPartRequest
                                     {
-                                        BucketName = settings.BucketName,
+                                        BucketName = bucketName,
                                         ObjectKey = ToFullKey(request.ObjectKey),
                                         UploadId = uploadId,
                                         PartNumber = capturedIndex + 1,
@@ -304,7 +314,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 {
                     CompleteMultipartUploadRequest complete = new CompleteMultipartUploadRequest
                     {
-                        BucketName = settings.BucketName,
+                        BucketName = bucketName,
                         ObjectKey = ToFullKey(request.ObjectKey),
                         UploadId = uploadId,
                     };
@@ -322,7 +332,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 {
                     using (AbortMultipartUploadResponse response = await Task.Run(() => client.AbortMultipartUpload(new AbortMultipartUploadRequest
                     {
-                        BucketName = settings.BucketName,
+                        BucketName = bucketName,
                         ObjectKey = ToFullKey(request.ObjectKey),
                         UploadId = uploadId,
                     })))
@@ -332,6 +342,14 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 catch { /* The original multipart error is more useful. */ }
                 throw;
             }
+        }
+
+        public async Task DeleteObjectAsync(string objectKey, CancellationToken token)
+        {
+            if (!(client is IHuaweiObsMaintenanceClient maintenance))
+                throw new NotSupportedException("OBS maintenance client is unavailable.");
+            using (var response = await ExecuteWithRetryAsync(() => Task.Run(() => maintenance.DeleteObject(
+                new DeleteObjectRequest { BucketName = bucketName, ObjectKey = ToFullKey(objectKey) }), token), token)) { }
         }
 
         private async Task<T> ExecuteWithRetryAsync<T>(Func<Task<T>> action, CancellationToken token)
@@ -366,12 +384,12 @@ namespace MiniGameKit.Editor.YooAsset.Publish
 
         private string ToFullKey(string relative)
         {
-            return settings.ObjectPrefix.TrimEnd('/') + "/" + (relative ?? string.Empty).TrimStart('/');
+            return objectPrefix.TrimEnd('/') + "/" + (relative ?? string.Empty).TrimStart('/');
         }
 
         private string ToRelativeKey(string full)
         {
-            string prefix = settings.ObjectPrefix.TrimEnd('/') + "/";
+            string prefix = objectPrefix.TrimEnd('/') + "/";
             return full != null && full.StartsWith(prefix, StringComparison.Ordinal)
                 ? full.Substring(prefix.Length)
                 : full ?? string.Empty;
@@ -413,10 +431,11 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         }
     }
 
-    internal sealed class HuaweiObsSdkClient : IHuaweiObsSdkClient
+    internal sealed class HuaweiObsSdkClient : IHuaweiObsSdkClient, IHuaweiObsMaintenanceClient
     {
         private readonly ObsClient client;
         public HuaweiObsSdkClient(ObsClient client) { this.client = client; }
+        public DeleteObjectResponse DeleteObject(DeleteObjectRequest request) => client.DeleteObject(request);
         public ListObjectsResponse ListObjects(ListObjectsRequest request) => client.ListObjects(request);
         public GetObjectMetadataResponse GetObjectMetadata(GetObjectMetadataRequest request) => client.GetObjectMetadata(request);
         public GetObjectResponse GetObject(GetObjectRequest request) => client.GetObject(request);

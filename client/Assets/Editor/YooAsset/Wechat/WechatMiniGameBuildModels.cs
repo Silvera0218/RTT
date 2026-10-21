@@ -21,16 +21,19 @@ namespace MiniGameKit.Editor.Wechat
         internal WechatMiniGameBuildContext(
             WechatMiniGameBuildRequest request,
             string absoluteOutputDirectory,
-            string remoteVersion)
+            string remoteVersion,
+            string remoteManifestJson)
         {
             Request = request;
             AbsoluteOutputDirectory = absoluteOutputDirectory;
             RemoteVersion = remoteVersion;
+            RemoteManifestJson = remoteManifestJson;
         }
 
         public WechatMiniGameBuildRequest Request { get; }
         public string AbsoluteOutputDirectory { get; }
         public string RemoteVersion { get; }
+        public string RemoteManifestJson { get; }
     }
 
     public interface IWechatMiniGameBuildExtension

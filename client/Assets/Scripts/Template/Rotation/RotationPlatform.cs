@@ -12,11 +12,11 @@ namespace Rotation
         {
             get
             {
-#if WEIXINMINIGAME && ROTATION_DOUYIN
-                throw new InvalidOperationException("WEIXINMINIGAME and ROTATION_DOUYIN are mutually exclusive.");
+#if ROTATION_WECHAT && ROTATION_DOUYIN
+                throw new InvalidOperationException("ROTATION_WECHAT and ROTATION_DOUYIN are mutually exclusive.");
 #elif UNITY_EDITOR
                 return RotationPlatformKind.Manual;
-#elif UNITY_WEBGL && WEIXINMINIGAME
+#elif UNITY_WEBGL && ROTATION_WECHAT
                 return RotationPlatformKind.Wechat;
 #elif UNITY_WEBGL && ROTATION_DOUYIN
                 return RotationPlatformKind.Douyin;
@@ -58,6 +58,7 @@ namespace Rotation
         public static readonly MiniGameKit.UI.UIViewKey Main = new MiniGameKit.UI.UIViewKey("rotation.main");
         public static readonly MiniGameKit.UI.UIViewKey Battle = new MiniGameKit.UI.UIViewKey("rotation.battle");
         public static readonly MiniGameKit.UI.UIViewKey Popup = new MiniGameKit.UI.UIViewKey("rotation.popup");
+        public static readonly MiniGameKit.UI.UIViewKey Pause = new MiniGameKit.UI.UIViewKey("rotation.pause");
         public static readonly MiniGameKit.UI.UIViewKey BattleBag = new MiniGameKit.UI.UIViewKey("rotation.battleBag");
         public static readonly MiniGameKit.UI.UIViewKey Store = new MiniGameKit.UI.UIViewKey("rotation.store");
         public static readonly MiniGameKit.UI.UIViewKey StorePopup = new MiniGameKit.UI.UIViewKey("rotation.storePopup");

@@ -17,6 +17,10 @@ namespace Rotation.Battle
         private readonly RotationAtlasSprites itemSprites;
         private RotationCell[] contourCells = Array.Empty<RotationCell>();
         private RotationOutlineRun[] contourRuns = Array.Empty<RotationOutlineRun>();
+        private Vector2 projectionOrigin;
+        private float cellPitch;
+        public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
+        public float CellWorldSize => cellPitch * root.lossyScale.x;
         public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null)
         { this.items = items; this.itemSprites = itemSprites; this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>(); pool = new RotationCellPool(template, root); }
 
@@ -45,6 +49,7 @@ namespace Rotation.Battle
             if (visual?.Landing != null)
                 origin += new Vector2(visual.Landing.OffsetX, visual.Landing.OffsetY) / (canvas != null ? Mathf.Max(.001f, canvas.scaleFactor) : 1);
             Vector2 Position(float x, float y) => origin + new Vector2(x, y) * size;
+            projectionOrigin = origin; cellPitch = size;
             Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
             pool.Begin();
             var outlineSprite = settings.OutlineSprite;

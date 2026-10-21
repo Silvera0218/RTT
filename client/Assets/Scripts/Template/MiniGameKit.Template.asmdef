@@ -4,6 +4,7 @@
   "references": [
     "MiniGameKit.Core.Contracts",
     "MiniGameKit.Core",
+    "MiniGameKit.Effects",
     "MiniGameKit.UI",
     "MiniGameKit.Application",
     "MiniGameKit.Assets.YooAsset",

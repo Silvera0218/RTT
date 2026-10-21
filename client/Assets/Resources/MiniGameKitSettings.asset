@@ -17,6 +17,6 @@ MonoBehaviour:
   apiBaseUrl: https://api-test-dung-beetle.lxguoyuan.com
   roomWebSocketUrl:
   yooPackageName: DefaultPackage
-  cdnBaseUrl: https://cdn-your-game.example.com/yoo/WebGL/DefaultPackage
+  cdnBaseUrl: https://ai-minigame.lxguoyuan.com/game_res/1003/yoo/WebGL/DefaultPackage
   requestTimeoutSeconds: 60
   debugOpenId: u_editor_dev

@@ -57,6 +57,7 @@ namespace MiniGameKit.Template.Editor
                 fields.ApplyModifiedPropertiesWithoutUndo();
                 Node(root, "SuccessPanel").gameObject.SetActive(false); Node(root, "FailPanel").gameObject.SetActive(false);
                 RotationStoreSetup.BindSettleCurrency(root);
+                RotationEffectsSetup.BindSettlement(root);
                 view.ValidateBindings(); PrefabUtility.SaveAsPrefabAsset(root, Path);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }

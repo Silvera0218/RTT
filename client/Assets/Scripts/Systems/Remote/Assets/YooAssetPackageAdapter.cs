@@ -41,11 +41,11 @@ namespace MiniGameKit.Assets.YooAsset
                     FileSystemParameters.CreateDefaultEditorFileSystemParameters(
                         simulateResult.PackageRootDirectory)
             };
-#elif UNITY_WEBGL && WEIXINMINIGAME
+#elif UNITY_WEBGL && ROTATION_WECHAT
             settings.ValidateForRemoteStartup();
             var remoteServices = new ConfiguredRemoteServices(
                 settings.RemotePrimaryUrl,
-                settings.RemoteFallbackUrl);
+                settings.RemoteFallbackUrl, settings.PackageName + ".version", settings.VersionPointerFileName);
             parameters = new WebPlayModeParameters
             {
                 WebServerFileSystemParameters =
@@ -56,7 +56,7 @@ namespace MiniGameKit.Assets.YooAsset
             settings.ValidateForRemoteStartup();
             var remoteServices = new ConfiguredRemoteServices(
                 settings.RemotePrimaryUrl,
-                settings.RemoteFallbackUrl);
+                settings.RemoteFallbackUrl, settings.PackageName + ".version", settings.VersionPointerFileName);
             parameters = new WebPlayModeParameters
             {
                 WebRemoteFileSystemParameters =
@@ -156,7 +156,7 @@ namespace MiniGameKit.Assets.YooAsset
                 throw new InvalidOperationException("YooAsset package adapter is not initialized.");
         }
 
-#if UNITY_WEBGL && WEIXINMINIGAME
+#if UNITY_WEBGL && ROTATION_WECHAT
         private static FileSystemParameters CreateWechatFileSystemParameters(
             IRemoteServices remoteServices)
         {
@@ -195,21 +195,25 @@ namespace MiniGameKit.Assets.YooAsset
         {
             private readonly string primaryUrl;
             private readonly string fallbackUrl;
+            private readonly string defaultPointer;
+            private readonly string clientPointer;
 
-            public ConfiguredRemoteServices(string primaryUrl, string fallbackUrl)
+            public ConfiguredRemoteServices(string primaryUrl, string fallbackUrl, string defaultPointer, string clientPointer)
             {
                 this.primaryUrl = RequireBaseUrl(primaryUrl, nameof(primaryUrl));
                 this.fallbackUrl = RequireBaseUrl(fallbackUrl, nameof(fallbackUrl));
+                this.defaultPointer = defaultPointer;
+                this.clientPointer = clientPointer;
             }
 
             public string GetRemoteMainURL(string fileName)
             {
-                return Combine(primaryUrl, fileName);
+                return Combine(primaryUrl, fileName == defaultPointer ? clientPointer : fileName);
             }
 
             public string GetRemoteFallbackURL(string fileName)
             {
-                return Combine(fallbackUrl, fileName);
+                return Combine(fallbackUrl, fileName == defaultPointer ? clientPointer : fileName);
             }
 
             private static string RequireBaseUrl(string value, string parameterName)

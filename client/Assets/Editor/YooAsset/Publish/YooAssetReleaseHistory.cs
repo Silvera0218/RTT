@@ -19,7 +19,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             {
                 HistoryFile history = LoadUnsafe();
                 List<ReleaseRecord> records = new List<ReleaseRecord>(history.Records ?? Array.Empty<ReleaseRecord>());
-                records.RemoveAll(item => item.PackageVersion == record.PackageVersion);
+                records.RemoveAll(item => item.PackageVersion == record.PackageVersion && item.PointerKey == record.PointerKey);
                 records.Insert(0, record);
                 if (records.Count > 50)
                     records.RemoveRange(50, records.Count - 50);

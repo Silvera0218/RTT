@@ -77,57 +77,94 @@ namespace MiniGameKit.Template.Editor
             RotationSettlementSetup.Validate();
             var result = Y.AssetBundleCollectorSettingData.Setting.BeginCollect(Settings.PackageName, false, true);
             RotationBuildPolicy.ValidateDependencies(result.CollectAssets.Select(asset => asset.AssetInfo.AssetPath));
-            return YooAssetAddressValidator.Validate(Settings.PackageName, result.CollectAssets.Select(asset => asset.Address),
-                new[] { "Scenes/SampleScene", "UIPrefab/LoadingView", "UIPrefab/MainView", "UIPrefab/PopupView", "UIPrefab/BattleView", "UIPrefab/SettleView",
-                    "UI/Sprites/Loading", "UI/Sprites/MainUI", "UI/Sprites/Popup", "UI/Sprites/Block", "UI/Sprites/BattleUI", "UI/Sprites/SettleUI", "Config/ItemCfgs", "Config/ConstCfgs", "Config/RotationLevelCfgs" }
-                    .Concat(RotationBuildPolicy.ExcludesLogin ? Array.Empty<string>() : new[] { "UIPrefab/LoginView" }));
+            return YooAssetAddressValidator.Validate(Settings.PackageName,
+                result.CollectAssets.Select(asset => asset.Address),
+                RotationResourceAudit.GetRequiredAddresses(RotationBuildPolicy.ExcludesLogin));
         }
 
         public static Y.BuildResult Build(BuildTarget target, string version, bool copyBuiltIn)
+        {
+            ValidateBuildInputs(version);
+            using (RotationBuildPolicy.BeginBuild(target))
+            {
+                RotationResourceAudit.ValidateForBuild();
+                ConfigureCollectors();
+                var parameters = new Y.ScriptableBuildParameters
+                {
+                    BuildOutputRoot = RotationBuildPolicy.OutputRoot,
+                    BuildinFileRoot = Y.AssetBundleBuilderHelper.GetStreamingAssetsRoot(),
+                    BuildPipeline = Y.EBuildPipeline.ScriptableBuildPipeline.ToString(),
+                    BuildBundleType = (int)global::YooAsset.EBuildBundleType.AssetBundle,
+                    BuildTarget = target,
+                    PackageName = Settings.PackageName,
+                    PackageVersion = version,
+                    EnableSharePackRule = true,
+                    VerifyBuildingResult = true,
+                    FileNameStyle = global::YooAsset.EFileNameStyle.HashName,
+                    BuildinFileCopyOption = copyBuiltIn ? Y.EBuildinFileCopyOption.ClearAndCopyAll : Y.EBuildinFileCopyOption.None,
+                    BuildinFileCopyParams = string.Empty,
+                    CompressOption = Y.ECompressOption.LZ4,
+                    UseAssetDependencyDB = true,
+                    BuiltinShadersBundleName = "minigamekit_unityshaders.bundle"
+                };
+                Y.BuildResult result = YooAssetBuildService.Execute(parameters, new Y.ScriptableBuildPipeline(), true);
+                if (result.Success)
+                {
+                    RotationBuildPolicy.ValidateManifest(result.OutputPackageDirectory, Settings.PackageName, version);
+                    if (copyBuiltIn) RotationBuildPolicy.StampBuiltIn(Settings.PackageName);
+                }
+                return result;
+            }
+        }
+
+        private static void ValidateBuildInputs(string version)
         {
             for (int i = 0; i < SceneManager.sceneCount; i++)
                 if (SceneManager.GetSceneAt(i).isDirty) throw new InvalidOperationException("Save or discard dirty scenes before building.");
             if (string.IsNullOrWhiteSpace(version) || version.Any(c => !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || char.IsDigit(c) || c == '-' || c == '_' || c == '.'))
                 || version == "." || version == "..") throw new ArgumentException("Invalid package version.", nameof(version));
-            using (RotationBuildPolicy.BeginBuild(target))
-            {
-            RotationResourceAudit.ValidateForBuild();
-            RotationAtlasSetup.Validate();
-            ConfigureCollectors();
-            var parameters = new Y.ScriptableBuildParameters
-            {
-                BuildOutputRoot = RotationBuildPolicy.OutputRoot,
-                BuildinFileRoot = Y.AssetBundleBuilderHelper.GetStreamingAssetsRoot(),
-                BuildPipeline = Y.EBuildPipeline.ScriptableBuildPipeline.ToString(),
-                BuildBundleType = (int)global::YooAsset.EBuildBundleType.AssetBundle,
-                BuildTarget = target, PackageName = Settings.PackageName, PackageVersion = version,
-                EnableSharePackRule = true, VerifyBuildingResult = true,
-                FileNameStyle = global::YooAsset.EFileNameStyle.HashName,
-                BuildinFileCopyOption = copyBuiltIn ? Y.EBuildinFileCopyOption.ClearAndCopyAll : Y.EBuildinFileCopyOption.None,
-                BuildinFileCopyParams = string.Empty, CompressOption = Y.ECompressOption.LZ4,
-                UseAssetDependencyDB = true, BuiltinShadersBundleName = "minigamekit_unityshaders.bundle"
-            };
-            Y.BuildResult result = YooAssetBuildService.Execute(parameters, new Y.ScriptableBuildPipeline(), true);
-            if (result.Success)
-            {
-                RotationBuildPolicy.ValidateManifest(result.OutputPackageDirectory);
-                if (copyBuiltIn) RotationBuildPolicy.StampBuiltIn(Settings.PackageName);
-            }
-            return result;
-            }
         }
 
         public static YooAssetBuildCandidate BuildCandidate(YooAssetRemoteBuildRequest request)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             string version = string.IsNullOrWhiteSpace(request.PackageVersion) ? DateTime.UtcNow.ToString("yyyy-MM-dd-HHmmss") : request.PackageVersion.Trim();
+            ValidateBuildInputs(version);
+            RotationBuildPolicy.ValidateSymbols(BuildTarget.WebGL);
+            var timings = new System.Collections.Generic.List<BuildStageTiming>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            if (request.ForcePreparation)
+            {
+                MiniGameKit.EditorTools.WechatMiniGameAssetOptimizer.OptimizeAssetsForWebGL(true);
+                RotationAtlasSetup.Rebuild();
+                timings.Add(new BuildStageTiming { Stage = "完整资源准备", Seconds = clock.Elapsed.TotalSeconds });
+                clock.Restart();
+            }
             var result = Build(BuildTarget.WebGL, version, false);
-            return YooAssetCandidateService.Collect(new YooAssetCandidateRequest
+            if (!result.Success)
+                throw new InvalidOperationException("YooAsset candidate build failed: " + result.ErrorInfo);
+            timings.Add(new BuildStageTiming { Stage = "资源构建与校验", Seconds = clock.Elapsed.TotalSeconds });
+            clock.Restart();
+            string baseline = request.BaselineManifestPath;
+            if (string.IsNullOrEmpty(baseline) && !string.IsNullOrWhiteSpace(request.BaselineVersion))
+                baseline = Path.Combine(RotationBuildPolicy.OutputRoot, "WebGL", Settings.PackageName,
+                    request.BaselineVersion, Settings.PackageName + "_" + request.BaselineVersion + ".json");
+            var publishSettings = MiniGameKitYooAssetPublishSettings.instance;
+            if (publishSettings.MaximumBundleBytes <= 0 || publishSettings.MaximumConfigBytes <= 0)
+                throw new InvalidOperationException("Configure positive bundle budgets in Release Center.");
+            string diff = YooAssetBuildAnalysis.Write(Path.Combine(result.OutputPackageDirectory, Settings.PackageName + "_" + version + ".json"),
+                baseline, request.ExpectedScopes, publishSettings.MaximumBundleBytes, publishSettings.MaximumConfigBytes);
+            timings.Add(new BuildStageTiming { Stage = "增量差异分析", Seconds = clock.Elapsed.TotalSeconds });
+            var candidate = YooAssetCandidateService.Collect(new YooAssetCandidateRequest
             {
                 PackageName = Settings.PackageName, PackageVersion = version, BaselineVersion = request.BaselineVersion,
-                BuildTarget = BuildTarget.WebGL.ToString(), AllowedOutputRoot = Path.GetFullPath("Builds/YooAssetCandidates"),
-                OutputDirectory = result.OutputPackageDirectory
+                BuildTarget = BuildTarget.WebGL.ToString(), AllowedOutputRoot = RotationBuildPolicy.OutputRoot,
+                OutputDirectory = result.OutputPackageDirectory,
+                Timings = timings.ToArray()
             });
+            candidate.ClientVersion = Settings.ClientVersion;
+            candidate.DiffReportPath = diff;
+            return candidate;
         }
     }
 

@@ -8,6 +8,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
     {
         /// <summary>Heading shown above the existing publish settings.</summary>
         string DisplayName { get; }
+        string ClientVersion { get; }
 
         /// <summary>Builds the candidate using the project's package, platform, and preprocessing rules.</summary>
         YooAssetBuildCandidate BuildCandidate(YooAssetRemoteBuildRequest request);

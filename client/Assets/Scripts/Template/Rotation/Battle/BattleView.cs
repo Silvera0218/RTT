@@ -11,6 +11,9 @@ namespace Rotation.Battle
     public sealed class BattleView : MonoBehaviour, IUIViewLifecycle
     {
         [SerializeField] private RotationBattlePresentation presentation;
+        [SerializeField] private RotationBattleEffects effects;
+        public RotationBattleEffects Effects => effects;
+        private Action<string> useItem;
         [SerializeField] private RectTransform boardRoot;
         [SerializeField] private Image cellTemplate;
         [SerializeField] private RectTransform currentPreview;
@@ -34,6 +37,8 @@ namespace Rotation.Battle
         public RectTransform BoardArea => boardRoot;
         public void ValidateBindings()
         {
+            if (effects == null) throw new InvalidOperationException("Battle effect presenter is missing.");
+            effects.ValidateBindings();
             if (presentation == null || boardRoot == null || cellTemplate == null || currentPreview == null || nextPreview == null
                 || totalScore == null || levelScore == null || goalScore == null || coinCount == null || dropCount == null || progress == null
                 || pauseButton == null || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null)
@@ -49,6 +54,9 @@ namespace Rotation.Battle
         public void Bind(RotationBattleController owner)
         {
             ValidateRuntimeBindings(); Unbind(); controller = owner;
+            useItem = owner.UseItem;
+            effects.Bind();
+            if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.SourceClicked += UseItemFromSlot;
             if (itemGroup != null) itemGroup.SetActive(false);
             if (bagButton != null) bagButton.gameObject.SetActive(false);
             cellTemplate.gameObject.SetActive(false);
@@ -64,6 +72,7 @@ namespace Rotation.Battle
         }
         public void ValidateRuntimeBindings()
         {
+            if (effects == null) throw new InvalidOperationException("BattleView.effects is missing. Run Rotation/Effects/Setup And Validate.");
             if (presentation == null)
                 throw new InvalidOperationException("BattleView.presentation is missing. Rebind the RotationBattlePresentation asset.");
             if (boardRoot == null)
@@ -90,7 +99,7 @@ namespace Rotation.Battle
             if (bagButton != null) { bagButton.gameObject.SetActive(inventory.Length > 0); bagButton.interactable = controller.CanOpenBag; }
             if (itemSlots != null) for (int i = 0; i < itemSlots.Length; i++) if (itemSlots[i] != null)
                 itemSlots[i].Render(i < inventory.Length ? model.Items.Get(inventory[i].id) : null,
-                    i < inventory.Length ? inventory[i].count : 0, ItemSprites, controller.UseItem,
+                    i < inventory.Length ? inventory[i].count : 0, ItemSprites, useItem,
                     i < inventory.Length && controller.CanUseItem(inventory[i].id));
             if (totalScore != null && styledScore) totalScore.text = presentation.ColoredScore(state.totalScore);
             if (levelScore != null) levelScore.text = state.levelScore.ToString(CultureInfo.InvariantCulture);
@@ -99,6 +108,7 @@ namespace Rotation.Battle
             if (coinCount != null) { coinCount.gameObject.SetActive(model.ShopEnabled); coinCount.text = state.coins.ToString(CultureInfo.InvariantCulture); }
             if (dropCount != null) dropCount.text = model.DropsRemaining.ToString(CultureInfo.InvariantCulture);
             if (progress != null) { progress.minValue = 0; progress.maxValue = model.Goal; progress.SetValueWithoutNotify(Mathf.Clamp(state.levelScore, 0, model.Goal)); }
+            effects.RefreshScore();
             if (hearts != null) for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
             current?.Render(visual != null && visual.Resolving ? null : state.current);
             string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;
@@ -106,6 +116,13 @@ namespace Rotation.Battle
             board.Render(model, animation, animationProgress, visual);
         }
         public void ResetPresses() { if (commandButtons != null) foreach (var button in commandButtons) if (button != null) button.ResetPress(); }
+        public void PlayClearEffects(RotationBattleEvent entry) => effects.Clear(entry, board);
+        public void PlayHpLoss(int before, int after) => effects.HpLoss(before, after);
+        private void UseItemFromSlot(RotationItemSlot slot, string id)
+        {
+            var position = effects.CaptureItemPosition(slot.IconTransform);
+            if (controller != null && controller.TryUseItem(id)) effects.ItemUsed(position);
+        }
         private void Update() => controller?.Tick(Time.unscaledDeltaTime);
         private void OpenBag() => controller?.RequestBag();
         private void Pause() => controller?.Pause(true);
@@ -115,10 +132,11 @@ namespace Rotation.Battle
         {
             pauseButton?.onClick.RemoveListener(Pause);
             bagButton?.onClick.RemoveListener(OpenBag);
-            if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.Clear();
+            if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) { slot.SourceClicked -= UseItemFromSlot; slot.Clear(); }
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
             { button.Pressed -= Press; button.Released -= Release; button.ResetPress(); }
             controller = null;
+            useItem = null; effects?.Unbind();
             board?.Dispose(); current?.Dispose(); next?.Dispose(); board = null; current = next = null;
         }
         private void OnDestroy() => Unbind();

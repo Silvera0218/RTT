@@ -27,6 +27,7 @@ namespace Rotation.Battle
         private readonly List<IAssetHandle<SpriteAtlas>> handles = new List<IAssetHandle<SpriteAtlas>>();
         private ILoadedUIViewHandle<BattleView> battle;
         private ILoadedUIViewHandle<PopupView> popup;
+        private ILoadedUIViewHandle<PauseView> pause;
         private ILoadedUIViewHandle<SettleView> settle;
         private ILoadedUIViewHandle<BattleBagView> bag;
         private ILoadedUIViewHandle<SupplyView> supply;
@@ -98,6 +99,7 @@ namespace Rotation.Battle
                 battle = await loader.LoadAsync<BattleView>(RotationViews.Battle, token);
                 token.ThrowIfCancellationRequested();
                 battle.View.ItemSprites = itemSprites;
+                battle.View.Effects.StartSession();
                 Start(state);
                 main.gameObject.SetActive(false); loading.Hide();
             }
@@ -131,7 +133,7 @@ namespace Rotation.Battle
                 controller.Pause(false); var state = controller.Snapshot; var token = lifetime.Token;
                 if (!settlement && (state.status == RotationRunStatus.Playing || controller.HasPendingMotion))
                 {
-                    if (await Choice("游戏暂停", "", "继续游戏", "返回主页", token)) controller.Resume(); else Leave();
+                    await ShowPause(dialogOwner, token);
                     return;
                 }
                 var owner = controller;
@@ -152,6 +154,31 @@ namespace Rotation.Battle
             catch (OperationCanceledException) { if (!disposed && controller == dialogOwner) Leave(); }
             catch (Exception error) { Debug.LogError("[Rotation.Battle.Dialog] " + error); Leave(); }
             finally { dialog = false; }
+        }
+        private async Task ShowPause(RotationBattleController owner, CancellationToken token)
+        {
+            IAssetHandle<SpriteAtlas> atlas = null;
+            ILoadedUIViewHandle<PauseView> page = null;
+            var action = PauseAction.Close;
+            try
+            {
+                atlas = await resources.LoadOptionalAtlasAsync(atlases, "PauseUI", token);
+                page = await loader.LoadAsync<PauseView>(RotationViews.Pause, token);
+                token.ThrowIfCancellationRequested();
+                if (disposed || controller != owner) throw new OperationCanceledException();
+                pause = page;
+                action = await page.View.WaitForActionAsync(token);
+            }
+            catch (OperationCanceledException) { token.ThrowIfCancellationRequested(); }
+            catch (Exception error) { Debug.LogError("[Rotation.Pause] " + error); }
+            finally
+            {
+                if (pause == page) pause = null;
+                page?.Dispose(); atlas?.Dispose();
+            }
+            // Closing or failing to load a pause page must preserve the current battle.
+            if (disposed || controller != owner) return;
+            if (action == PauseAction.ReturnHall) Leave(); else owner.Resume();
         }
         private async void OnBagRequested()
         {
@@ -318,7 +345,8 @@ namespace Rotation.Battle
                 using (var request = CancellationTokenSource.CreateLinkedTokenSource(token, lease.View.ClosedToken))
                 {
                     settlementRequest = request;
-                    var view = lease.View; var display = owner.SettlementData; view.Render(display);
+                    var view = lease.View; var display = owner.SettlementData;
+                    view.Effects.Bind(battle.View.Effects.Service); view.Render(display);
                     var ads = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(view.AdSettings, false),
                         RotationPlatform.Current == RotationPlatformKind.Wechat);
                     while (true)
@@ -375,8 +403,10 @@ namespace Rotation.Battle
             var page = settle; settle = null;
             var bagPage = bag; bag = null; var supplyPage = supply; supply = null;
             var storePage = store; store = null; var purchasePage = purchase; purchase = null;
+            var pausePage = pause; pause = null;
             var owner = controller; controller = null;
-            request?.Cancel(); purchasePage?.Dispose(); storePage?.Dispose(); page?.Dispose(); bagPage?.Dispose(); supplyPage?.Dispose(); owner?.Dispose();
+            request?.Cancel(); pausePage?.Dispose(); purchasePage?.Dispose(); storePage?.Dispose(); page?.Dispose(); bagPage?.Dispose(); supplyPage?.Dispose(); owner?.Dispose();
+            if (battle != null) battle.View.Effects.StopSession();
             battle?.Dispose(); battle = null;
             itemSprites?.Dispose(); itemSprites = null;
             foreach (var handle in handles) handle.Dispose(); handles.Clear();

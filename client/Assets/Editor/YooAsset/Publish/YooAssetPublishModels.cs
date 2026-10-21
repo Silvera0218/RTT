@@ -18,6 +18,8 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         Succeeded,
         Failed,
         Cancelled,
+        Deleting,
+        Cancelling,
     }
 
     [Serializable]
@@ -26,6 +28,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         public bool ForcePreparation;
         public string PackageVersion;
         public string BaselineVersion;
+        public string BaselineManifestPath;
         public string[] ExpectedScopes = Array.Empty<string>();
     }
 
@@ -39,6 +42,8 @@ namespace MiniGameKit.Editor.YooAsset.Publish
     [Serializable]
     public sealed class YooAssetBuildCandidate
     {
+        public string ClientVersion;
+        public string DiffReportPath;
         public string PackageVersion;
         public string BaselineVersion;
         public string OutputDirectory;
@@ -84,11 +89,28 @@ namespace MiniGameKit.Editor.YooAsset.Publish
     [Serializable]
     public sealed class PublishPlan
     {
+        public string ScopeIdentity;
+        public string ClientVersion;
+        public string PointerKey;
         public YooAssetBuildCandidate Candidate;
         public string CurrentVersion;
         public LocalPublishObject[] UploadObjects = Array.Empty<LocalPublishObject>();
         public LocalPublishObject[] SkippedObjects = Array.Empty<LocalPublishObject>();
         public long UploadBytes;
+    }
+
+    [Serializable]
+    public sealed class FullUpdatePlan
+    {
+        public string ScopeIdentity;
+        public YooAssetBuildCandidate Candidate;
+        public string ClientVersion;
+        public string PointerKey;
+        public string CurrentVersion;
+        public string FallbackVersion;
+        public string ObjectPrefix;
+        public string[] PointerStates = Array.Empty<string>();
+        public string[] DeleteObjectKeys = Array.Empty<string>();
     }
 
     [Serializable]
@@ -115,6 +137,8 @@ namespace MiniGameKit.Editor.YooAsset.Publish
     [Serializable]
     public sealed class ReleaseRecord
     {
+        public string ClientVersion;
+        public string PointerKey;
         public string PackageVersion;
         public string Baseline;
         public string GitCommit;
@@ -189,6 +213,11 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         Task PutFileAsync(RemoteUploadRequest request, CancellationToken token);
         Task PutTextAsync(RemoteTextUploadRequest request, CancellationToken token);
         Task<string> GetTextAsync(string objectKey, CancellationToken token);
+    }
+
+    public interface IRemoteObjectMaintenance
+    {
+        Task DeleteObjectAsync(string objectKey, CancellationToken token);
     }
 
     public interface IPublishVerificationReader

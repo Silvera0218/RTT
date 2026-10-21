@@ -13,23 +13,23 @@ MonoBehaviour:
   m_Name: MiniGameConfig
   m_EditorClassIdentifier: 
   ProjectConf:
-    projectName: MiniGameKitDemo
-    Appid: 
-    CDN: https://your-cdn.example.com/yoo/WebGL/DefaultPackage
-    assetLoadType: 0
+    projectName: Rotation
+    Appid: wx8393dc8392fc06cc
+    CDN: https://ai-minigame.lxguoyuan.com/game_res/1003/yoo/WebGL/DefaultPackage
+    assetLoadType: 1
     compressDataPackage: 1
     VideoUrl: 
-    relativeDST: Builds/DiMiniGame
+    relativeDST: Builds/WechatMiniGame
     DST: 
-    StreamCDN: https://your-cdn.example.com
+    StreamCDN: https://ai-minigame.lxguoyuan.com/game_res/1003/yoo/WebGL/DefaultPackage
     bundleHashLength: 32
-    bundlePathIdentifier: StreamingAssets;
+    bundlePathIdentifier: StreamingAssets;.bundle;
     bundleExcludeExtensions: json;version;hash;
     AssetsUrl: 
     MemorySize: 256
     HideAfterCallMain: 1
     preloadFiles: 
-    Orientation: 1
+    Orientation: 0
     bgImageSrc: Assets/WX-WASM-SDK-V2/Runtime/wechat-default/images/background.jpg
     dataFileSubPrefix: 
     maxStorage: 200

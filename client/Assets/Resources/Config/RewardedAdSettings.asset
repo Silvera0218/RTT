@@ -15,10 +15,10 @@ MonoBehaviour:
   useTestModeOutsideWechat: 1
   rewardedAds:
   - placement: 0
-    adUnitId:
+    adUnitId: adunit-3e6c3783061bc3b8
   - placement: 1
     adUnitId:
   - placement: 2
-    adUnitId:
+    adUnitId: adunit-3e6c3783061bc3b8
   - placement: 3
     adUnitId:

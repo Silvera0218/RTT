@@ -25,6 +25,17 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             ".temp",
         };
 
+        public string ClientVersion => clientVersion;
+        public string PointerKey => pointerKey;
+
+        public static bool IsVersionPointerObjectKey(string key)
+        {
+            return key != null && key.IndexOf('/') < 0 && key.EndsWith(".version", StringComparison.Ordinal);
+        }
+
+        private readonly string clientVersion;
+        private readonly string pointerKey;
+        private readonly string configurationIdentity;
         private readonly IRemoteObjectStore objectStore;
         private readonly IPublishVerificationReader verificationReader;
         private readonly MiniGameKitYooAssetPublishSettings settings;
@@ -34,11 +45,18 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         public YooAssetPublishService(
             IRemoteObjectStore objectStore,
             MiniGameKitYooAssetPublishSettings settings,
-            IPublishVerificationReader verificationReader = null)
+            IPublishVerificationReader verificationReader = null,
+            string clientVersion = null)
         {
             this.objectStore = objectStore ?? throw new ArgumentNullException(nameof(objectStore));
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             this.verificationReader = verificationReader ?? new ObjectStoreVerificationReader(objectStore);
+            this.clientVersion = (clientVersion ?? string.Empty).Trim();
+            pointerKey = this.clientVersion.Length == 0 ? VersionPointerObjectKey
+                : settings.PackageName + "." + this.clientVersion + ".version";
+            if (pointerKey.IndexOfAny(new[] { '/', '\\', '\r', '\n' }) >= 0)
+                throw new ArgumentException("Invalid client version.", nameof(clientVersion));
+            configurationIdentity = ConfigurationIdentity();
         }
 
         public YooAssetPublishState State
@@ -50,22 +68,19 @@ namespace MiniGameKit.Editor.YooAsset.Publish
 
         public async Task<PublishPlan> PlanAsync(YooAssetBuildCandidate candidate, CancellationToken token)
         {
+            ValidateConfiguration();
             if (candidate == null)
                 throw new ArgumentNullException(nameof(candidate));
             if (!Directory.Exists(candidate.OutputDirectory))
                 throw new DirectoryNotFoundException(candidate.OutputDirectory);
 
+            if (!string.IsNullOrEmpty(candidate.ClientVersion) && candidate.ClientVersion != clientVersion)
+                throw new InvalidOperationException("Candidate belongs to another client version.");
             SetState(YooAssetPublishState.Planning);
             try
             {
                 RemotePackageSnapshot remote = await objectStore.ListPackageAsync(token);
-                string currentVersion = remote.CurrentVersion ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(currentVersion) &&
-                    remote.Objects.ContainsKey(VersionPointerObjectKey))
-                {
-                    try { currentVersion = (await objectStore.GetTextAsync(VersionPointerObjectKey, token)).Trim(); }
-                    catch (FileNotFoundException) { currentVersion = string.Empty; }
-                }
+                string currentVersion = await ReadPointerAsync(remote, token);
 
                 List<LocalPublishObject> upload = new List<LocalPublishObject>();
                 List<LocalPublishObject> skipped = new List<LocalPublishObject>();
@@ -104,6 +119,9 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 PublishPlan plan = new PublishPlan
                 {
                     Candidate = candidate,
+                    ScopeIdentity = configurationIdentity,
+                    ClientVersion = clientVersion,
+                    PointerKey = pointerKey,
                     CurrentVersion = currentVersion,
                     UploadObjects = upload.ToArray(),
                     SkippedObjects = skipped.ToArray(),
@@ -129,6 +147,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             IProgress<PublishProgress> progress,
             CancellationToken token)
         {
+            ValidatePlan(plan);
             if (plan == null || plan.Candidate == null)
                 throw new ArgumentNullException(nameof(plan));
 
@@ -241,6 +260,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             if (upload == null || upload.Plan?.Candidate == null || !upload.Verified)
                 throw new InvalidOperationException("A verified candidate upload is required before promotion.");
 
+            ValidatePlan(upload.Plan);
             string previousVersion = upload.Plan.CurrentVersion ?? string.Empty;
             string packageVersion = upload.Plan.Candidate.PackageVersion;
             PromotionResult result = new PromotionResult
@@ -249,12 +269,13 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 PackageVersion = packageVersion,
             };
 
+            ValidateConfiguration();
             token.ThrowIfCancellationRequested();
             string latestVersion;
             try
             {
                 latestVersion = (await objectStore.GetTextAsync(
-                    VersionPointerObjectKey,
+                    pointerKey,
                     token)).Trim();
             }
             catch (FileNotFoundException)
@@ -275,6 +296,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             {
                 upload.Release.Status = "Promoting";
                 await PutReleaseRecordAsync(upload.ReleaseObjectKey, upload.Release, token);
+                ValidateConfiguration();
                 await PutVersionPointerAsync(packageVersion, token);
                 pointerWritten = true;
                 SetState(YooAssetPublishState.Verifying);
@@ -329,6 +351,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             if (string.IsNullOrWhiteSpace(packageVersion))
                 throw new ArgumentException("Rollback version cannot be empty.", nameof(packageVersion));
 
+            ValidateConfiguration();
             string target = packageVersion.Trim();
             RemotePackageSnapshot snapshot = await objectStore.ListPackageAsync(token);
             string manifestKey = "DefaultPackage_" + target + ".json";
@@ -387,12 +410,12 @@ namespace MiniGameKit.Editor.YooAsset.Publish
 
             string previous = snapshot.CurrentVersion;
             if (string.IsNullOrWhiteSpace(previous))
-                previous = (await objectStore.GetTextAsync(VersionPointerObjectKey, token)).Trim();
+                previous = (await objectStore.GetTextAsync(pointerKey, token)).Trim();
             RollbackResult result = new RollbackResult { PreviousVersion = previous, PackageVersion = target };
             try
             {
                 await PutVersionPointerAsync(target, token);
-                string readBack = (await verificationReader.ReadTextAsync(VersionPointerObjectKey, token)).Trim();
+                string readBack = (await verificationReader.ReadTextAsync(pointerKey, token)).Trim();
                 if (!string.Equals(readBack, target, StringComparison.Ordinal))
                     throw new InvalidOperationException("Rollback pointer CDN verification failed.");
                 string readBackManifest = await verificationReader.ReadTextAsync(manifestKey, token);
@@ -417,6 +440,224 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             }
         }
 
+        public async Task<FullUpdatePlan> CreateFullUpdatePlanAsync(
+            YooAssetBuildCandidate candidate,
+            CancellationToken token)
+        {
+            ValidateConfiguration();
+            if (!(objectStore is IRemoteObjectMaintenance))
+                throw new NotSupportedException("Object store does not support controlled cleanup.");
+            if (clientVersion.Length == 0)
+                throw new InvalidOperationException("Full update requires a client-scoped pointer.");
+            if (candidate != null && !string.IsNullOrEmpty(candidate.ClientVersion) && candidate.ClientVersion != clientVersion)
+                throw new InvalidOperationException("Full update candidate belongs to another client version.");
+            if (candidate == null || string.IsNullOrWhiteSpace(candidate.PackageVersion)
+                || !File.Exists(candidate.ManifestPath)
+                || !string.Equals(Path.GetFileName(candidate.ManifestPath), ManifestKey(candidate.PackageVersion), StringComparison.Ordinal))
+                throw new InvalidOperationException("A built candidate manifest is required for full update.");
+
+            HashSet<string> candidateBundles = ParseManifestBundles(
+                File.ReadAllText(candidate.ManifestPath), candidate.ManifestPath, candidate.PackageVersion);
+            string candidatePrefix = "DefaultPackage_" + candidate.PackageVersion;
+            if (!File.Exists(Path.Combine(candidate.OutputDirectory, candidatePrefix + ".hash"))
+                || !File.Exists(Path.Combine(candidate.OutputDirectory, candidatePrefix + ".bytes")))
+                throw new InvalidOperationException("Candidate version metadata is incomplete: " + candidatePrefix);
+            foreach (string bundle in candidateBundles)
+                if (!File.Exists(Path.Combine(candidate.OutputDirectory, bundle)))
+                    throw new InvalidOperationException("Candidate bundle is missing: " + bundle);
+
+            RemotePackageSnapshot snapshot = await ReadSnapshotAsync(token);
+            string currentVersion = (snapshot.CurrentVersion ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(currentVersion)
+                || string.Equals(currentVersion, candidate.PackageVersion, StringComparison.Ordinal))
+                throw new InvalidOperationException(
+                    "Full update requires an existing version-scoped pointer and a distinct candidate version: " +
+                    pointerKey);
+            Dictionary<string, string> pointerVersions = await ReadPointerVersionsAsync(snapshot, token);
+            if (!pointerVersions.TryGetValue(pointerKey, out string scopedVersion)
+                || !string.Equals(scopedVersion, currentVersion, StringComparison.Ordinal))
+                throw new InvalidOperationException("Version-scoped pointer is missing or inconsistent: " + pointerKey);
+            if (pointerVersions.Values.Count(value => string.Equals(value, currentVersion, StringComparison.Ordinal)) > 1)
+                throw new InvalidOperationException(
+                    "Full update cannot delete a version referenced by another client pointer: " + currentVersion);
+            if (snapshot.Objects.ContainsKey(ManifestKey(candidate.PackageVersion)))
+                throw new InvalidOperationException("Candidate version already exists remotely. Build a new candidate version.");
+
+            string currentManifestKey = ManifestKey(currentVersion);
+            if (!snapshot.Objects.ContainsKey(currentManifestKey))
+                throw new InvalidOperationException("Current version manifest is missing: " + currentManifestKey);
+
+            HashSet<string> currentBundles = await ReadManifestBundlesAsync(currentManifestKey, token);
+            HashSet<string> otherBundles = new HashSet<string>(StringComparer.Ordinal);
+            string fallbackVersion = string.Empty;
+            foreach (string key in snapshot.Objects.Keys.OrderBy(value => value, StringComparer.Ordinal))
+            {
+                string version = VersionFromManifestKey(key);
+                if (version == null || string.Equals(version, currentVersion, StringComparison.Ordinal))
+                    continue;
+                HashSet<string> bundles = await ReadManifestBundlesAsync(key, token);
+                otherBundles.UnionWith(bundles);
+                bool complete = snapshot.Objects.ContainsKey("DefaultPackage_" + version + ".hash")
+                    && snapshot.Objects.ContainsKey("DefaultPackage_" + version + ".bytes")
+                    && bundles.All(snapshot.Objects.ContainsKey);
+                if (complete && string.CompareOrdinal(version, currentVersion) < 0
+                    && string.CompareOrdinal(version, fallbackVersion) > 0)
+                    fallbackVersion = version;
+            }
+            if (string.IsNullOrEmpty(fallbackVersion))
+                throw new InvalidOperationException("Full update requires a complete older version for temporary rollback.");
+
+            HashSet<string> deletions = new HashSet<string>(StringComparer.Ordinal);
+            string versionPrefix = "DefaultPackage_" + currentVersion;
+            foreach (string suffix in new[] { ".json", ".hash", ".bytes", ".preload.json" })
+            {
+                string key = versionPrefix + suffix;
+                if (snapshot.Objects.ContainsKey(key))
+                    deletions.Add(key);
+            }
+            foreach (string bundle in currentBundles)
+                if (!otherBundles.Contains(bundle) && snapshot.Objects.ContainsKey(bundle))
+                    deletions.Add(bundle);
+
+            return new FullUpdatePlan
+            {
+                ScopeIdentity = configurationIdentity,
+                Candidate = candidate,
+                ClientVersion = clientVersion,
+                PointerKey = pointerKey,
+                CurrentVersion = currentVersion,
+                FallbackVersion = fallbackVersion,
+                ObjectPrefix = settings.ObjectPrefix,
+                PointerStates = pointerVersions
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => pair.Key + "=" + pair.Value)
+                    .ToArray(),
+                DeleteObjectKeys = deletions.OrderBy(value => value, StringComparer.Ordinal).ToArray(),
+            };
+        }
+
+        public async Task DeleteCurrentVersionForFullUpdateAsync(
+            FullUpdatePlan plan,
+            IProgress<PublishProgress> progress,
+            CancellationToken token)
+        {
+            if (plan?.Candidate == null || string.IsNullOrWhiteSpace(plan.CurrentVersion)
+                || plan.ScopeIdentity != configurationIdentity
+                || string.IsNullOrWhiteSpace(plan.FallbackVersion) || plan.DeleteObjectKeys == null
+                || !string.Equals(plan.ClientVersion, clientVersion, StringComparison.Ordinal)
+                || !string.Equals(plan.PointerKey, pointerKey, StringComparison.Ordinal)
+                || !string.Equals(plan.ObjectPrefix, settings.ObjectPrefix, StringComparison.Ordinal))
+                throw new ArgumentException("A validated full update plan is required.", nameof(plan));
+
+            FullUpdatePlan refreshed = await CreateFullUpdatePlanAsync(plan.Candidate, token);
+            if (!string.Equals(refreshed.CurrentVersion, plan.CurrentVersion, StringComparison.Ordinal)
+                || !string.Equals(refreshed.FallbackVersion, plan.FallbackVersion, StringComparison.Ordinal)
+                || !refreshed.PointerStates.SequenceEqual(plan.PointerStates)
+                || !refreshed.DeleteObjectKeys.SequenceEqual(plan.DeleteObjectKeys))
+                throw new InvalidOperationException("Remote package changed after full update planning. Build a new plan.");
+
+            RollbackResult rollback = await RollbackAsync(plan.FallbackVersion, token);
+            if (!rollback.Succeeded)
+                throw new InvalidOperationException("Temporary rollback failed: " + rollback.Error);
+
+            SetState(YooAssetPublishState.Deleting);
+            try
+            {
+                for (int index = 0; index < plan.DeleteObjectKeys.Length; index++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    string key = plan.DeleteObjectKeys[index];
+                    await ((IRemoteObjectMaintenance)objectStore).DeleteObjectAsync(key, token);
+                    progress?.Report(new PublishProgress
+                    {
+                        State = YooAssetPublishState.Deleting,
+                        CurrentObject = key,
+                        CompletedObjects = index + 1,
+                        TotalObjects = plan.DeleteObjectKeys.Length,
+                        Message = "Current version cleanup",
+                    });
+                }
+                RemotePackageSnapshot remaining = await ReadSnapshotAsync(token);
+                if (!string.Equals(remaining.CurrentVersion, plan.FallbackVersion, StringComparison.Ordinal)
+                    || plan.DeleteObjectKeys.Any(remaining.Objects.ContainsKey))
+                    throw new InvalidOperationException("Full update deletion verification failed. Fallback version remains active.");
+            }
+            catch
+            {
+                SetState(YooAssetPublishState.Failed);
+                throw;
+            }
+        }
+
+        private async Task<Dictionary<string, string>> ReadPointerVersionsAsync(
+            RemotePackageSnapshot snapshot,
+            CancellationToken token)
+        {
+            Dictionary<string, string> versions = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string key in snapshot.Objects.Keys
+                .Where(IsVersionPointerObjectKey)
+                .OrderBy(value => value, StringComparer.Ordinal))
+            {
+                try
+                {
+                    string version = (await objectStore.GetTextAsync(key, token)).Trim();
+                    if (!string.IsNullOrWhiteSpace(version))
+                    {
+                        if (!snapshot.Objects.ContainsKey(ManifestKey(version)))
+                            throw new InvalidOperationException(
+                                "Version pointer targets a missing manifest: " + key + " -> " + version);
+                        versions[key] = version;
+                    }
+                }
+                catch (FileNotFoundException)
+                {
+                    // The listing is eventually consistent; a missing pointer is not a reference.
+                }
+            }
+            return versions;
+        }
+
+        private async Task<HashSet<string>> ReadManifestBundlesAsync(string manifestKey, CancellationToken token)
+        {
+            return ParseManifestBundles(await objectStore.GetTextAsync(manifestKey, token),
+                manifestKey, VersionFromManifestKey(manifestKey));
+        }
+
+        private static HashSet<string> ParseManifestBundles(string text, string manifestKey, string expectedVersion)
+        {
+            ManifestModel manifest = JsonUtility.FromJson<ManifestModel>(text);
+            if (manifest?.BundleList == null
+                || !string.Equals(manifest.PackageVersion, expectedVersion, StringComparison.Ordinal))
+                throw new InvalidOperationException("Package manifest is invalid: " + manifestKey);
+
+            HashSet<string> bundles = new HashSet<string>(StringComparer.Ordinal);
+            foreach (ManifestBundle bundle in manifest.BundleList)
+            {
+                string hash = bundle?.FileHash;
+                if (hash == null || hash.Length != 32 || hash.Any(value => !Uri.IsHexDigit(value)))
+                    throw new InvalidOperationException("Remote manifest has an invalid bundle hash: " + manifestKey);
+                bundles.Add(hash + ".bundle");
+            }
+            return bundles;
+        }
+
+        private static string ManifestKey(string version)
+        {
+            return "DefaultPackage_" + version + ".json";
+        }
+
+        private static string VersionFromManifestKey(string key)
+        {
+            const string prefix = "DefaultPackage_";
+            if (!key.StartsWith(prefix, StringComparison.Ordinal)
+                || !key.EndsWith(".json", StringComparison.Ordinal)
+                || key.EndsWith(".preload.json", StringComparison.Ordinal)
+                || key.EndsWith(".diff.json", StringComparison.Ordinal)
+                || key.IndexOf('/') >= 0)
+                return null;
+            return key.Substring(prefix.Length, key.Length - prefix.Length - ".json".Length);
+        }
+
         private IEnumerable<LocalPublishObject> EnumerateCandidateObjects(YooAssetBuildCandidate candidate)
         {
             string versionPrefix = "DefaultPackage_" + candidate.PackageVersion;
@@ -434,7 +675,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             for (int i = 0; i < ExplicitlyExcludedNames.Length; i++)
                 if (name.IndexOf(ExplicitlyExcludedNames[i], StringComparison.OrdinalIgnoreCase) >= 0)
                     return false;
-            if (string.Equals(name, VersionPointerObjectKey, StringComparison.OrdinalIgnoreCase))
+            if (IsVersionPointerObjectKey(name))
                 return false;
             if (name.EndsWith(".bundle", StringComparison.OrdinalIgnoreCase))
                 return true;
@@ -486,7 +727,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         {
             await objectStore.PutTextAsync(new RemoteTextUploadRequest
             {
-                ObjectKey = VersionPointerObjectKey,
+                ObjectKey = pointerKey,
                 Text = version,
                 ContentMd5 = ComputeBase64Md5(Encoding.UTF8.GetBytes(version)),
                 CacheControl = "no-cache, no-store, must-revalidate",
@@ -583,7 +824,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
 
         private async Task VerifyPublishedVersionAsync(YooAssetBuildCandidate candidate, CancellationToken token)
         {
-            string pointer = (await verificationReader.ReadTextAsync(VersionPointerObjectKey, token)).Trim();
+            string pointer = (await verificationReader.ReadTextAsync(pointerKey, token)).Trim();
             if (!string.Equals(pointer, candidate.PackageVersion, StringComparison.Ordinal))
                 throw new InvalidOperationException("CDN version pointer verification failed.");
             string manifestKey = Path.GetFileName(candidate.ManifestPath);
@@ -612,6 +853,8 @@ namespace MiniGameKit.Editor.YooAsset.Publish
             GetGitState(out string commit, out bool dirty);
             return new ReleaseRecord
             {
+                ClientVersion = plan.ClientVersion,
+                PointerKey = plan.PointerKey,
                 PackageVersion = plan.Candidate.PackageVersion,
                 Baseline = plan.CurrentVersion,
                 GitCommit = commit,
@@ -692,6 +935,55 @@ namespace MiniGameKit.Editor.YooAsset.Publish
                 return Convert.ToBase64String(md5.ComputeHash(bytes));
         }
 
+        private string ConfigurationIdentity() => settings.Endpoint + "|" + settings.BucketName + "|"
+            + settings.ObjectPrefix + "|" + settings.CdnBaseUrl + "|" + settings.PackageName;
+
+        private void ValidateConfiguration()
+        {
+            if (ConfigurationIdentity() != configurationIdentity)
+                throw new InvalidOperationException("OBS/CDN configuration changed; recreate the publish operation.");
+        }
+
+        private void ValidatePlan(PublishPlan plan)
+        {
+            ValidateConfiguration();
+            if (plan?.Candidate == null || plan.PointerKey != pointerKey || plan.ClientVersion != clientVersion
+                || plan.ScopeIdentity != configurationIdentity)
+                throw new InvalidOperationException("Publish plan belongs to another client version or is missing.");
+        }
+
+        private async Task<string> ReadPointerAsync(RemotePackageSnapshot snapshot, CancellationToken token)
+        {
+            if (!snapshot.Objects.ContainsKey(pointerKey)) return string.Empty;
+            try { return (await objectStore.GetTextAsync(pointerKey, token)).Trim(); }
+            catch (FileNotFoundException) { return string.Empty; }
+        }
+
+        private async Task<RemotePackageSnapshot> ReadSnapshotAsync(CancellationToken token)
+        {
+            ValidateConfiguration();
+            var snapshot = await objectStore.ListPackageAsync(token);
+            snapshot.CurrentVersion = await ReadPointerAsync(snapshot, token);
+            return snapshot;
+        }
+
+        public async Task<string> ReadCurrentVersionAsync(CancellationToken token)
+        {
+            return (await ReadSnapshotAsync(token)).CurrentVersion;
+        }
+
+        public async Task<string> ReadManifestAsync(string version, CancellationToken token)
+        {
+            ValidateConfiguration();
+            if (string.IsNullOrWhiteSpace(version) || version.Any(value => !(char.IsLetterOrDigit(value) || value == '-' || value == '_' || value == '.'))
+                || version == "." || version == "..")
+                throw new ArgumentException("Invalid resource version.", nameof(version));
+            string key = ManifestKey(version);
+            string text = await objectStore.GetTextAsync(key, token);
+            ParseManifestBundles(text, key, version);
+            return text;
+        }
+
         private void SetState(YooAssetPublishState next)
         {
             lock (stateGate) state = next;
@@ -701,6 +993,7 @@ namespace MiniGameKit.Editor.YooAsset.Publish
         [Serializable]
         private sealed class ManifestModel
         {
+            public string PackageVersion = string.Empty;
             public ManifestBundle[] BundleList = Array.Empty<ManifestBundle>();
         }
 

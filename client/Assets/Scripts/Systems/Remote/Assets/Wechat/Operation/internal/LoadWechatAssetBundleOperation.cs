@@ -1,4 +1,4 @@
-﻿#if UNITY_WEBGL && WEIXINMINIGAME
+﻿#if UNITY_WEBGL && ROTATION_WECHAT
 using System;
 using UnityEngine;
 using YooAsset;

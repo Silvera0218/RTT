@@ -13,6 +13,8 @@ namespace Rotation.Battle
     public sealed class SettleView : MonoBehaviour, IUIViewLifecycle
     {
         [SerializeField] private GameObject successPanel, failPanel;
+        [SerializeField] private RotationSettlementEffects effects;
+        public RotationSettlementEffects Effects => effects;
         [SerializeField] private Button nextLevelButton, returnButton, failReturnButton, restartButton, adButton;
         [SerializeField] private TMP_Text coinCount, reasonText, currentScore, historyScore, currentLevel, extraCount;
         [SerializeField] private Image background;
@@ -29,6 +31,8 @@ namespace Rotation.Battle
         private void Awake() { focused = Application.isFocused; }
         public void ValidateBindings()
         {
+            if (effects == null) throw new InvalidOperationException("Settlement effect presenter is missing.");
+            effects.ValidateBindings();
             if (successPanel == null || failPanel == null || background == null || safeArea == null
                 || nextLevelButton == null || returnButton == null || failReturnButton == null || restartButton == null || adButton == null
                 || coinCount == null || reasonText == null || currentScore == null || historyScore == null || currentLevel == null || extraCount == null)
@@ -48,6 +52,7 @@ namespace Rotation.Battle
             currentLevel.text = data.Level.ToString(); extraCount.text = "+" + data.ExtraDrops;
             nextLevelButton.gameObject.SetActive(data.CanAdvance);
             SetBusy(false); successPanel.SetActive(data.Success); failPanel.SetActive(!data.Success);
+            effects.Render(data.Success);
         }
         public void SetBusy(bool value)
         { busy = value; failReturnButton.interactable = restartButton.interactable = adButton.interactable = !value; }
@@ -85,7 +90,7 @@ namespace Rotation.Battle
         }
         private void OnApplicationFocus(bool value) { focused = value; }
         private void OnApplicationPause(bool value) { paused = value; }
-        public void Unbind() { if (!closed.IsCancellationRequested) closed.Cancel(); pending?.TrySetCanceled(); }
+        public void Unbind() { effects?.Unbind(); if (!closed.IsCancellationRequested) closed.Cancel(); pending?.TrySetCanceled(); }
         private void OnDisable() => Unbind();
         private void OnDestroy() { Unbind(); closed.Dispose(); }
     }

@@ -218,7 +218,7 @@ def main():
     defines.update(f"UNITY_5_{m}_OR_NEWER" for m in range(7))
     for year in range(2017, major + 1):
         defines.update(f"UNITY_{year}_{m}_OR_NEWER" for m in range((minor if year == major else 4) + 1))
-    defines.update({"UNITY_EDITOR", "UNITY_EDITOR_WIN", "UNITY_STANDALONE", "UNITY_STANDALONE_WIN"} if args.mode == "editor" else {"UNITY_WEBGL", "WEIXINMINIGAME"})
+    defines.update({"UNITY_EDITOR", "UNITY_EDITOR_WIN", "UNITY_STANDALONE", "UNITY_STANDALONE_WIN"} if args.mode == "editor" else {"UNITY_WEBGL", "ROTATION_WECHAT"})
     pending_meta, external_issues = check_structure(client, assemblies, guids, boundaries, dependencies, args.mode, defines)
     chosen = {}
     for name, (path, data) in assemblies.items():
@@ -257,6 +257,8 @@ def main():
             # its public signatures, including when consumers use WebGL symbols.
             # This validates conditional consumer source, not the player SDK binary.
             if path.name == "wx-runtime-editor.dll":
+                plugins[path.name] = path
+            if path.name == "wx-editor.dll" and args.mode == "editor":
                 plugins[path.name] = path
     engine = list((managed / "UnityEngine").glob("*.dll"))
     if args.mode == "editor":
