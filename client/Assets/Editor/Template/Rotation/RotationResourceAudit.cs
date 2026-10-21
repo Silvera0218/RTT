@@ -19,7 +19,7 @@ namespace MiniGameKit.Template.Editor
         private static readonly HashSet<string> Extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".prefab", ".unity", ".asset", ".mat", ".spriteatlas" };
         private static readonly string[] ViewNames =
-            { "loading", "login", "main", "popup", "battle", "settle", "battleBag", "supply", "store", "storePopup", "pause" };
+            { "loading", "login", "main", "popup", "battle", "settle", "battleBag", "supply", "store", "storePopup", "pause", "setting" };
 
         public static IEnumerable<string> GetRequiredAddresses(bool excludesLogin)
         {
@@ -68,10 +68,11 @@ namespace MiniGameKit.Template.Editor
             CheckPage(errors, "LoadingView", typeof(LoadingView), new[] { "progressSlider", "failurePanel", "failureText", "retryButton", "editAccountButton" });
             Check(errors, "Built-in startup Loading", ValidateStartupLoading);
             CheckPage(errors, "LoginView", typeof(LoginView), new[] { "accountInput", "loginButton" });
-            CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits" });
+            CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "settingButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits" });
+            CheckPage(errors, "SettingView", typeof(SettingView), new[] { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton", "soundSlider", "percentText", "soundOn", "soundOff", "planAImage", "planBImage", "mask" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
             CheckPage(errors, "PauseView", typeof(PauseView), new[] { "continueButton", "returnButton", "closeButton", "mask" });
-            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "coinCount", "dropCount", "progress", "hearts", "pauseButton", "commandButtons", "itemGroup", "bagButton", "itemSlots", "coinDisplays" });
+            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "coinCount", "dropCount", "progress", "hearts", "pauseButton", "layoutA.root", "layoutA.commandButtons", "layoutA.itemGroup", "layoutA.bagButton", "layoutA.itemSlots", "layoutB.root", "layoutB.commandButtons", "layoutB.itemGroup", "layoutB.bagButton", "layoutB.itemSlots", "coinDisplays" });
             CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea", "coinDisplays" });
             CheckPage(errors, "BattleBagView", typeof(BattleBagView), new[] { "background", "closeButton", "quickSlots", "reserveTemplate", "scroll", "reserveList", "quickCount", "reserveCount" });
             CheckPage(errors, "SupplyView", typeof(SupplyView), new[] { "options", "confirmButton", "refreshButton", "nextButton", "coinCount", "refreshText", "adSettings", "storeButton", "coinArea", "interaction" });
@@ -81,6 +82,7 @@ namespace MiniGameKit.Template.Editor
             Check(errors, "Item config and bindings", RotationItemSetup.Validate);
             Check(errors, "Settlement bindings", RotationSettlementSetup.Validate);
             Check(errors, "Pause bindings", RotationPauseSetup.Validate);
+            Check(errors, "Setting bindings", RotationSettingSetup.Validate);
             Check(errors, "MainView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.MainPath).GetComponent<MainView>().ValidateBindings());
             Check(errors, "BattleView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.BattlePath).GetComponent<BattleView>().ValidateBindings());
             Check(errors, "Atlas configuration/ownership", RotationAtlasSetup.Validate);
@@ -90,8 +92,8 @@ namespace MiniGameKit.Template.Editor
             Check(errors, "Score style", () => AssetDatabase.LoadAssetAtPath<RotationScoreStyle>(RotationBattleSetup.ScoreStylePath).Validate());
             var config = AssetDatabase.LoadAssetAtPath<UIConfig>("Assets/Resources/Config/UIConfig.asset");
             var names = ViewNames;
-            var pages = new[] { "LoadingView", "LoginView", "MainView", "PopupView", "BattleView", "SettleView", "BattleBagView", "SupplyView", "StoreView", "StorePopupView", "PauseView" };
-            var layers = new[] { 5, 1, 1, 3, 1, 3, 3, 3, 3, 3, 3 };
+            var pages = new[] { "LoadingView", "LoginView", "MainView", "PopupView", "BattleView", "SettleView", "BattleBagView", "SupplyView", "StoreView", "StorePopupView", "PauseView", "SettingView" };
+            var layers = new[] { 5, 1, 1, 3, 1, 3, 3, 3, 3, 3, 3, 3 };
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;

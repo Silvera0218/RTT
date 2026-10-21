@@ -56,6 +56,7 @@ namespace Rotation
         public static readonly MiniGameKit.UI.UIViewKey Loading = new MiniGameKit.UI.UIViewKey("rotation.loading");
         public static readonly MiniGameKit.UI.UIViewKey Login = new MiniGameKit.UI.UIViewKey("rotation.login");
         public static readonly MiniGameKit.UI.UIViewKey Main = new MiniGameKit.UI.UIViewKey("rotation.main");
+        public static readonly MiniGameKit.UI.UIViewKey Setting = new MiniGameKit.UI.UIViewKey("rotation.setting");
         public static readonly MiniGameKit.UI.UIViewKey Battle = new MiniGameKit.UI.UIViewKey("rotation.battle");
         public static readonly MiniGameKit.UI.UIViewKey Popup = new MiniGameKit.UI.UIViewKey("rotation.popup");
         public static readonly MiniGameKit.UI.UIViewKey Pause = new MiniGameKit.UI.UIViewKey("rotation.pause");

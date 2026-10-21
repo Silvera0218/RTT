@@ -24,11 +24,35 @@ namespace MiniGameKit
         private static float nextWarningTime;
 
         private static Transform serviceRoot;
+        private static float soundEffectsVolume = 1f;
+
+        public static float SoundEffectsVolume => soundEffectsVolume;
+
+        /// <summary>Applies the sound-effects master gain, including sounds already playing.</summary>
+        public static void SetSoundEffectsVolume(float volume)
+        {
+            if (float.IsNaN(volume) || float.IsInfinity(volume)) throw new System.ArgumentOutOfRangeException(nameof(volume));
+            soundEffectsVolume = Mathf.Clamp01(volume);
+            if (source == null) return;
+            source.volume = .85f * soundEffectsVolume;
+            if (soundEffectsVolume == 0) source.Stop();
+        }
+
+        /// <summary>Plays a caller-owned clip through the global sound-effects gain.</summary>
+        public static void PlayOneShot(AudioClip clip, float volume = 1f, float pitch = 1f)
+        {
+            if (clip == null || soundEffectsVolume <= 0) return;
+            var audioSource = GetSource();
+            if (audioSource == null) return;
+            audioSource.pitch = pitch;
+            audioSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+        }
 
         public static void Configure(Transform root)
         {
             if (root == null) throw new System.ArgumentNullException(nameof(root));
             serviceRoot = root;
+            SetSoundEffectsVolume(1f);
         }
 
         public static void Clear()
@@ -64,6 +88,7 @@ namespace MiniGameKit
             nextCollectTime = 0f;
             nextWarningTime = 0f;
             serviceRoot = null;
+            soundEffectsVolume = 1f;
         }
 
         public static void PlayCollect()
@@ -145,6 +170,7 @@ namespace MiniGameKit
 
         private static void Play(ref AudioClip clip, System.Func<AudioClip> factory, float volume, float pitch)
         {
+            if (soundEffectsVolume <= 0) return;
             AudioSource audioSource = GetSource();
             if (audioSource == null)
             {
@@ -178,7 +204,7 @@ namespace MiniGameKit
             source = audioObject.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 0f;
-            source.volume = 0.85f;
+            source.volume = 0.85f * soundEffectsVolume;
             return source;
         }
 

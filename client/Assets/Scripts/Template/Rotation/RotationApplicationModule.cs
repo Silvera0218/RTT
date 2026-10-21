@@ -6,6 +6,7 @@ using MiniGameKit.Backend;
 using MiniGameKit.Core;
 using MiniGameKit.Data;
 using MiniGameKit.UI;
+using MiniGameKit;
 
 namespace Rotation
 {
@@ -14,12 +15,18 @@ namespace Rotation
         private DataManager data;
         private Battle.RotationBattleFlow battles;
         private readonly UnityEngine.EventSystems.EventSystem eventSystem;
-        public RotationApplicationModule(UnityEngine.EventSystems.EventSystem eventSystem) { this.eventSystem = eventSystem; }
+        private readonly UnityEngine.Transform servicesRoot;
+        public RotationApplicationModule(UnityEngine.EventSystems.EventSystem eventSystem, UnityEngine.Transform servicesRoot)
+        { this.eventSystem = eventSystem; this.servicesRoot = servicesRoot; }
         public string Id => "rotation.configure";
         public string DisplayName => "正在加载配置";
         public float ProgressWeight => 1f;
         public void RegisterServices(IServiceRegistry registry)
         {
+            var settings = new RotationSettingsService(new PlayerPrefsStringStore());
+            registry.Register(settings);
+            RuntimeAudio.Configure(servicesRoot);
+            settings.ApplyAudio();
             var backend = new HttpBackendClient();
             registry.Register<IBackendClient>(backend);
             data = new DataManager(registry.Resolve<IAssetService>());
@@ -30,7 +37,7 @@ namespace Rotation
             data.Register(new Levels.RotationLevelConfigContainer(new ResourcesConfigAssetProvider(registry.Resolve<IAssetService>())));
             registry.Register(data);
             battles = new Battle.RotationBattleFlow(registry.Resolve<IUIViewLoader>(), registry.Resolve<IUISpriteAtlasService>(),
-                registry.Resolve<ILoadingOverlayService>(), data, eventSystem, RotationFeatureSettings.ReadShopEnabled());
+                registry.Resolve<ILoadingOverlayService>(), data, eventSystem, settings, RotationFeatureSettings.ReadShopEnabled());
             registry.Register(battles);
             registry.Register(new LoginFlowController(registry.Resolve<IUIViewLoader>(),
                 registry.Resolve<ILoadingOverlayService>(), registry.Resolve<IUISpriteAtlasService>(), backend, battles));
@@ -40,6 +47,6 @@ namespace Rotation
         public Task RollbackAsync(IServiceScope scope, CancellationToken token) { data.UnloadAll(); return Task.CompletedTask; }
         public void OnApplicationPause(bool paused) { if (paused) battles?.Suspend(); }
         public void OnApplicationQuit() => battles?.Save();
-        public void Shutdown() => battles?.Dispose();
+        public void Shutdown() { battles?.Dispose(); RuntimeAudio.Clear(); }
     }
 }

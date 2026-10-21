@@ -34,6 +34,7 @@ namespace Rotation.Battle
         private ILoadedUIViewHandle<StoreView> store;
         private ILoadedUIViewHandle<StorePopupView> purchase;
         private readonly bool shopEnabled;
+        private readonly RotationSettingsService settings;
         private RotationItemCatalog items;
         private RotationAtlasSprites itemSprites;
         private CancellationTokenSource settlementRequest;
@@ -42,10 +43,10 @@ namespace Rotation.Battle
         private RotationBattleRules rules;
         private RotationLevelDocument levels;
         private MainView main;
-        private bool entering, dialog, disposed;
+        private bool entering, dialog, disposed, settingOpen;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("BattleFlow");
-        public RotationBattleFlow(IUIViewLoader loader, IUISpriteAtlasService atlases, ILoadingOverlayService loading, DataManager data, EventSystem eventSystem, bool shopEnabled = true)
-        { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.shopEnabled = shopEnabled; }
+        public RotationBattleFlow(IUIViewLoader loader, IUISpriteAtlasService atlases, ILoadingOverlayService loading, DataManager data, EventSystem eventSystem, RotationSettingsService settings, bool shopEnabled = true)
+        { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.settings = settings ?? throw new ArgumentNullException(nameof(settings)); this.shopEnabled = shopEnabled; }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)
         {
             levels = data.GetContainer<RotationLevelConfigContainer>().CreateSnapshot();
@@ -61,7 +62,7 @@ namespace Rotation.Battle
                 .Select(p => "rotation.battle." + p.Key.Substring("rotation_battle_".Length) + "=" + p.Value.value));
             saves = new RotationBattleSaveService(new RotationBattlePrefsStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items);
             this.main = main;
-            main.Bind(Continue, Restart, mainAtlas);
+            main.Bind(Continue, Restart, mainAtlas, OpenSettings);
             RefreshMain();
         }
         private void RefreshMain()
@@ -71,9 +72,43 @@ namespace Rotation.Battle
         }
         private void Continue() => Enter(false);
         private void Restart() => Enter(true);
+        private async void OpenSettings()
+        {
+            if (disposed || entering || settingOpen || controller != null) return;
+            settingOpen = true; main.SetBusy(true);
+            IAssetHandle<SpriteAtlas> atlas = null;
+            ILoadedUIViewHandle<SettingView> page = null;
+            RotationAtlasSprites sprites = null;
+            try
+            {
+                var token = lifetime.Token;
+                atlas = await atlases.LoadAsync("Setting", token);
+                token.ThrowIfCancellationRequested();
+                if (atlas?.Asset == null) throw new InvalidOperationException("Setting atlas is missing.");
+                sprites = new RotationAtlasSprites(atlas.Asset, "Setting");
+                page = await loader.LoadAsync<SettingView>(RotationViews.Setting, token);
+                token.ThrowIfCancellationRequested();
+                var draft = await page.View.WaitForSettingsAsync(settings.Current, sprites, token);
+                token.ThrowIfCancellationRequested();
+                if (draft != null) settings.Commit(draft);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception error)
+            {
+                Debug.LogError("[Rotation.Settings] " + error);
+                if (!disposed) try { await Choice("设置失败", "设置未能应用，请重试。", "返回主页", null, lifetime.Token); }
+                    catch (OperationCanceledException) { }
+            }
+            finally
+            {
+                page?.Dispose(); sprites?.Dispose(); atlas?.Dispose();
+                settingOpen = false;
+                if (main != null && !disposed) main.SetBusy(false);
+            }
+        }
         private async void Enter(bool restartRun)
         {
-            if (disposed || entering || controller != null) return;
+            if (disposed || entering || settingOpen || controller != null) return;
             entering = true; main.SetBusy(true);
             try
             {
@@ -117,7 +152,7 @@ namespace Rotation.Battle
             controller?.Dispose(); controller = null;
             var model = state == null ? new RotationBattleSimulation(levels, rules, unchecked((uint)DateTime.UtcNow.Ticks), items)
                 : new RotationBattleSimulation(levels, rules, state, items);
-            controller = new RotationBattleController(battle.View, eventSystem, model, rules, saves);
+            controller = new RotationBattleController(battle.View, eventSystem, model, rules, saves, settings.Current.layout);
             controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled; controller.BagRequested += OnBagRequested;
             controller.Save();
         }

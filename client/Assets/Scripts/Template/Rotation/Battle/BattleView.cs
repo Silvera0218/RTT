@@ -7,6 +7,35 @@ using UnityEngine.UI;
 
 namespace Rotation.Battle
 {
+    [Serializable]
+    public sealed class BattleLayoutBindings
+    {
+        public GameObject root;
+        public RotationBattleCommandButton[] commandButtons;
+        public GameObject itemGroup;
+        public Button bagButton;
+        public RotationItemSlot[] itemSlots;
+        public void Validate()
+        {
+            if (root == null || itemGroup == null || bagButton == null || commandButtons == null || commandButtons.Length != 5
+                || itemSlots == null || itemSlots.Length != 3)
+                throw new InvalidOperationException("Battle layout requires a root, five commands, bag and three item slots.");
+            var seen = new System.Collections.Generic.HashSet<RotationBattleCommand>();
+            foreach (var button in commandButtons)
+                if (button == null || !button.transform.IsChildOf(root.transform) || !seen.Add(button.Command)
+                    || !Enum.IsDefined(typeof(RotationBattleCommand), button.Command))
+                    throw new InvalidOperationException("Battle layout command bindings are invalid.");
+            var slots = new System.Collections.Generic.HashSet<RotationItemSlot>();
+            foreach (var slot in itemSlots)
+            {
+                if (slot == null || !slots.Add(slot) || !slot.transform.IsChildOf(itemGroup.transform))
+                    throw new InvalidOperationException("Battle layout item slot bindings are invalid.");
+                slot.ValidateBindings(true);
+            }
+        }
+        public void HideInventory() { itemGroup.SetActive(false); bagButton.gameObject.SetActive(false); }
+    }
+
     [DisallowMultipleComponent]
     public sealed class BattleView : MonoBehaviour, IUIViewLifecycle
     {
@@ -23,10 +52,12 @@ namespace Rotation.Battle
         [SerializeField] private GameObject[] coinDisplays;
         [SerializeField] private Image[] hearts;
         [SerializeField] private Button pauseButton;
-        [SerializeField] private RotationBattleCommandButton[] commandButtons;
-        [SerializeField] private GameObject itemGroup;
-        [SerializeField] private Button bagButton;
-        [SerializeField] private RotationItemSlot[] itemSlots;
+        [SerializeField] private BattleLayoutBindings layoutA = new BattleLayoutBindings(), layoutB = new BattleLayoutBindings();
+        private BattleLayoutBindings activeLayout;
+        private RotationBattleCommandButton[] commandButtons => activeLayout?.commandButtons;
+        private GameObject itemGroup => activeLayout?.itemGroup;
+        private Button bagButton => activeLayout?.bagButton;
+        private RotationItemSlot[] itemSlots => activeLayout?.itemSlots;
         public RotationAtlasSprites ItemSprites { get; set; }
         private RotationBattleController controller;
         private BoardPresenter board;
@@ -42,18 +73,27 @@ namespace Rotation.Battle
             if (presentation == null || boardRoot == null || cellTemplate == null || currentPreview == null || nextPreview == null
                 || totalScore == null || levelScore == null || goalScore == null || coinCount == null || dropCount == null || progress == null
                 || pauseButton == null || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null)
-                || commandButtons == null || commandButtons.Length != 5 || itemGroup == null || bagButton == null || itemSlots == null || itemSlots.Length != 3)
+                || layoutA == null || layoutB == null)
                 throw new InvalidOperationException("BattleView serialized bindings are missing.");
-            var seen = new System.Collections.Generic.HashSet<RotationBattleCommand>();
-            foreach (var button in commandButtons)
-                if (button == null || !seen.Add(button.Command)) throw new InvalidOperationException("BattleView command bindings are invalid.");
-            foreach (var slot in itemSlots) { if (slot == null) throw new InvalidOperationException("Missing battle item slot."); slot.ValidateBindings(true); }
+            ValidateLayouts();
             presentation.Validate();
             if (!(cellTemplate is RotationCellImage)) throw new InvalidOperationException("Battle cellTemplate requires RotationCellImage for tiled outline joins.");
         }
-        public void Bind(RotationBattleController owner)
+        private void ValidateLayouts()
         {
-            ValidateRuntimeBindings(); Unbind(); controller = owner;
+            if (layoutA == null || layoutB == null) throw new InvalidOperationException("BattleView layout bindings are missing.");
+            layoutA.Validate(); layoutB.Validate();
+            if (layoutA.root == layoutB.root || layoutA.itemGroup == layoutB.itemGroup || layoutA.bagButton == layoutB.bagButton)
+                throw new InvalidOperationException("BattleView layouts must reference distinct controls.");
+        }
+        public void Bind(RotationBattleController owner, BattleLayout layout = BattleLayout.A)
+        {
+            ValidateRuntimeBindings(); Unbind();
+            if (layout != BattleLayout.A && layout != BattleLayout.B) throw new ArgumentOutOfRangeException(nameof(layout));
+            activeLayout = layout == BattleLayout.A ? layoutA : layoutB;
+            layoutA.HideInventory(); layoutB.HideInventory();
+            layoutA.root.SetActive(layout == BattleLayout.A); layoutB.root.SetActive(layout == BattleLayout.B);
+            controller = owner;
             useItem = owner.UseItem;
             effects.Bind();
             if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.SourceClicked += UseItemFromSlot;
@@ -88,8 +128,7 @@ namespace Rotation.Battle
             resources.Check(pauseButton, nameof(pauseButton));
             if (hearts == null || hearts.Length != 3) resources.Error("hearts", "Expected three heart Images; missing displays are skipped.");
             if (hearts != null) for (int i = 0; i < hearts.Length; i++) resources.Check(hearts[i], "hearts[" + i + "]");
-            if (commandButtons == null || commandButtons.Length != 5) resources.Error("commandButtons", "Missing command buttons; available gestures and keys remain active.");
-            if (commandButtons != null) for (int i = 0; i < commandButtons.Length; i++) resources.Check(commandButtons[i], "commandButtons[" + i + "]");
+            ValidateLayouts();
         }
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float animationProgress = 1, RotationBattleVisualFrame visual = null)
         {
@@ -138,6 +177,7 @@ namespace Rotation.Battle
             controller = null;
             useItem = null; effects?.Unbind();
             board?.Dispose(); current?.Dispose(); next?.Dispose(); board = null; current = next = null;
+            activeLayout = null;
         }
         private void OnDestroy() => Unbind();
         private void OnApplicationFocus(bool focused) { if (!focused) controller?.Pause(true); }

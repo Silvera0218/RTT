@@ -71,24 +71,12 @@ namespace MiniGameKit.Template.Editor
                 var hearts = Node(root, "Panel/TopArea/HeartGroup").GetComponentsInChildren<Image>(true);
                 SetArray(fields, "hearts", hearts);
                 Set(fields, "pauseButton", Button(root, "Panel/TopArea/PauseBtn"));
-                var commands = new RotationBattleCommandButton[ButtonPaths.Length];
-                for (int i = 0; i < commands.Length; i++)
-                {
-                    var button = Button(root, "Panel/DownArea/" + ButtonPaths[i]);
-                    commands[i] = button.GetComponent<RotationBattleCommandButton>() ?? button.gameObject.AddComponent<RotationBattleCommandButton>();
-                    var serialized = new SerializedObject(commands[i]); serialized.FindProperty("command").enumValueIndex = i; serialized.ApplyModifiedPropertiesWithoutUndo();
-                }
-                SetArray(fields, "commandButtons", commands);
-                Set(fields, "itemGroup", Node(root, "Panel/RightArea/ItemGroup").gameObject);
-                Set(fields, "bagButton", Button(root, "Panel/RightArea/BagBtn"));
                 fields.ApplyModifiedPropertiesWithoutUndo();
                 RotationItemSetup.BindBattle(root);
                 RotationStoreSetup.BindBattleCurrency(root);
                 RotationStoreSetup.HideItemIcons(root);
                 ApplyScoreStyle(Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
                 Get<Image>(root, "Bg").raycastTarget = false;
-                Node(root, "Panel/RightArea/ItemGroup").gameObject.SetActive(false);
-                Node(root, "Panel/RightArea/BagBtn").gameObject.SetActive(false);
                 RotationEffectsSetup.BindBattle(root);
                 view.ValidateBindings();
             });
@@ -97,6 +85,7 @@ namespace MiniGameKit.Template.Editor
                 var view = Get<MainView>(root, ""); var fields = new SerializedObject(view);
                 Set(fields, "continueButton", Button(root, "Panel/Btn"));
                 Set(fields, "restartButton", Button(root, "Panel/RestartBtn"));
+                Set(fields, "settingButton", Button(root, "Panel/SettingBtn"));
                 Set(fields, "restartText", Get<TMP_Text>(root, "Panel/RestartBtn/Text"));
                 Set(fields, "bestScoreText", Get<TMP_Text>(root, "Panel/BrownText"));
                 Set(fields, "levelText", Get<TMP_Text>(root, "Panel/LevelText"));
@@ -118,7 +107,8 @@ namespace MiniGameKit.Template.Editor
             var battle = AssetDatabase.LoadAssetAtPath<GameObject>(BattlePath);
             if (battle == null || battle.GetComponent<BattleView>() == null) throw new InvalidOperationException("BattleView is not bound.");
             battle.GetComponent<BattleView>().ValidateBindings();
-            foreach (string path in ButtonPaths.Select(p => "Panel/DownArea/" + p).Concat(new[] { "Panel/TopArea/PauseBtn" }))
+            foreach (string path in new[] { "DownAreaA", "DownAreaB" }.SelectMany(layout => ButtonPaths.Select(p => "Panel/DownArea/" + layout + "/" + p))
+                .Concat(new[] { "Panel/TopArea/PauseBtn", "Panel/RightArea/BagBtn", "Panel/DownArea/DownAreaB/BagBtn" }))
             {
                 var button = Get<Button>(battle, path);
                 if (button.targetGraphic == null || !button.targetGraphic.raycastTarget) throw new InvalidOperationException("Button target graphic missing: " + path);
@@ -129,7 +119,7 @@ namespace MiniGameKit.Template.Editor
             if (scoreStyle == null) throw new InvalidOperationException("Rotation score style is missing.");
             scoreStyle.Validate();
             ValidateScoreStyle(Get<TMP_Text>(battle, "Panel/TopArea/TotalScore"), scoreStyle);
-            foreach (string path in new[] { "Panel/Btn", "Panel/RestartBtn" })
+            foreach (string path in new[] { "Panel/Btn", "Panel/RestartBtn", "Panel/SettingBtn" })
             {
                 var button = Get<Button>(main, path);
                 if (button.targetGraphic != Get<Image>(main, path) || !button.targetGraphic.raycastTarget)
@@ -139,11 +129,32 @@ namespace MiniGameKit.Template.Editor
                 if (Get<Image>(main, "Panel/Level/" + name).raycastTarget)
                     throw new InvalidOperationException("Main level digit intercepts input.");
             if (Get<Image>(battle, "Bg").raycastTarget) throw new InvalidOperationException("Battle background intercepts gestures.");
-            if (Node(battle, "Panel/RightArea/ItemGroup").gameObject.activeSelf || Node(battle, "Panel/RightArea/BagBtn").gameObject.activeSelf)
-                throw new InvalidOperationException("Empty inventory placeholders must start hidden.");
+            foreach (string path in new[] { "Panel/RightArea/ItemGroupA", "Panel/RightArea/BagBtn", "Panel/DownArea/DownAreaB/ItemGroup", "Panel/DownArea/DownAreaB/BagBtn" })
+                if (Node(battle, path).gameObject.activeSelf) throw new InvalidOperationException("Empty inventory placeholders must start hidden: " + path);
+            if (!Node(battle, "Panel/DownArea/DownAreaA").gameObject.activeSelf || Node(battle, "Panel/DownArea/DownAreaB").gameObject.activeSelf)
+                throw new InvalidOperationException("Battle prefab must default to layout A.");
             foreach (string preview in new[] { "CurBlock", "NextBlock" })
                 if (((RectTransform)Node(battle, "Panel/LeftArea/" + preview)).sizeDelta != new Vector2(100, 100))
                     throw new InvalidOperationException("Block preview must remain 100 x 100.");
+        }
+        public static void BindLayoutCommands(GameObject root)
+        {
+            var fields = new SerializedObject(Get<BattleView>(root, ""));
+            foreach (string layout in new[] { "A", "B" })
+            {
+                string path = "Panel/DownArea/DownArea" + layout;
+                Set(fields, "layout" + layout + ".root", Node(root, path).gameObject);
+                var commands = new RotationBattleCommandButton[ButtonPaths.Length];
+                for (int i = 0; i < commands.Length; i++)
+                {
+                    var button = Button(root, path + "/" + ButtonPaths[i]);
+                    commands[i] = button.GetComponent<RotationBattleCommandButton>() ?? button.gameObject.AddComponent<RotationBattleCommandButton>();
+                    var command = new SerializedObject(commands[i]); command.FindProperty("command").enumValueIndex = i; command.ApplyModifiedPropertiesWithoutUndo();
+                }
+                SetArray(fields, "layout" + layout + ".commandButtons", commands);
+                Node(root, path).gameObject.SetActive(layout == "A");
+            }
+            fields.ApplyModifiedPropertiesWithoutUndo();
         }
         private static void ApplyScoreStyle(TMP_Text text)
         {

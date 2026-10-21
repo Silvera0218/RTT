@@ -11,12 +11,12 @@ namespace Rotation
     [DisallowMultipleComponent]
     public sealed class MainView : MonoBehaviour, IUIViewLifecycle
     {
-        [SerializeField] private Button continueButton, restartButton;
+        [SerializeField] private Button continueButton, restartButton, settingButton;
         [SerializeField] private TMP_Text restartText, bestScoreText, levelText, scoreText;
         [SerializeField] private Image[] levelDigits;
         private RotationAtlasSprites atlasSprites;
         private readonly Sprite[] digits = new Sprite[10];
-        private Action continueGame, restartGame;
+        private Action continueGame, restartGame, openSettings;
         private bool busy, hasProgress;
         private bool usableDigits;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("UIPrefab/MainView");
@@ -25,6 +25,7 @@ namespace Rotation
         {
             RequireBinding(continueButton, nameof(continueButton));
             RequireBinding(restartButton, nameof(restartButton));
+            RequireBinding(settingButton, nameof(settingButton));
             RequireBinding(restartText, nameof(restartText));
             RequireBinding(bestScoreText, nameof(bestScoreText));
             RequireBinding(levelText, nameof(levelText));
@@ -41,9 +42,10 @@ namespace Rotation
             if (value == null) throw new InvalidOperationException("MainView." + field + " serialized binding is missing.");
         }
 
-        public void Bind(Action resume, Action restart, SpriteAtlas atlas)
+        public void Bind(Action resume, Action restart, SpriteAtlas atlas, Action settings)
         {
             Unbind();
+            RequireBinding(settingButton, nameof(settingButton));
             resources.Check(continueButton, nameof(continueButton)); resources.Check(restartButton, nameof(restartButton));
             resources.Check(restartText, nameof(restartText)); resources.Check(bestScoreText, nameof(bestScoreText));
             resources.Check(levelText, nameof(levelText)); resources.Check(scoreText, nameof(scoreText));
@@ -61,10 +63,11 @@ namespace Rotation
                         catch (Exception error) { resources.Error("num_" + i, error.Message); }
                     if (digits[i] == null) resources.Error("num_" + i, "MainUI sprite unavailable; its display is skipped.");
                 }
-                continueGame = resume; restartGame = restart;
+                continueGame = resume; restartGame = restart; openSettings = settings;
                 if (bestScoreText != null) bestScoreText.enabled = true;
                 if (continueButton != null) continueButton.onClick.AddListener(Continue);
                 if (restartButton != null) restartButton.onClick.AddListener(Restart);
+                if (settingButton != null) settingButton.onClick.AddListener(Settings);
                 busy = false;
             }
             catch { Unbind(); throw; }
@@ -93,14 +96,17 @@ namespace Rotation
         {
             if (continueButton != null) continueButton.interactable = !busy && hasProgress;
             if (restartButton != null) restartButton.interactable = !busy;
+            if (settingButton != null) settingButton.interactable = !busy;
         }
         private void Continue() { if (!busy && hasProgress) continueGame?.Invoke(); }
         private void Restart() { if (!busy) restartGame?.Invoke(); }
+        private void Settings() { if (!busy) openSettings?.Invoke(); }
         public void Unbind()
         {
             continueButton?.onClick.RemoveListener(Continue);
             restartButton?.onClick.RemoveListener(Restart);
-            continueGame = restartGame = null;
+            settingButton?.onClick.RemoveListener(Settings);
+            continueGame = restartGame = openSettings = null;
             if (levelDigits != null) foreach (var image in levelDigits) if (image != null) image.sprite = null;
             // Both built-atlas sprites and editor source sprites are owned clones.
             for (int i = 0; i < digits.Length; i++) digits[i] = null;

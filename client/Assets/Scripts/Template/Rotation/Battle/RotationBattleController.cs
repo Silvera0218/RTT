@@ -84,7 +84,7 @@ namespace Rotation.Battle
         public void ClaimSupply() { if (model.ClaimSupply()) Save(); }
         public void RefreshSupply(bool completedAd) { if (model.RefreshSupply(completedAd)) Save(); }
         public RotationBattleController(BattleView view, EventSystem eventSystem, RotationBattleSimulation model,
-            RotationBattleRules rules, RotationBattleSaveService saves)
+            RotationBattleRules rules, RotationBattleSaveService saves, BattleLayout layout = BattleLayout.A)
         {
             this.view = view; this.model = model; this.rules = rules; this.saves = saves;
             view.ValidateRuntimeBindings(); var gestures = view.Presentation.Gestures;
@@ -94,7 +94,7 @@ namespace Rotation.Battle
             source = new RotationBattleInputSource(new UnityInputSource(new[] { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.DownArrow, KeyCode.UpArrow, KeyCode.Space },
                 gestures.EnableTouch, gestures.EnableMouse));
             input = new InputService(source, new BoardPointerBlocker(eventSystem, view.BoardArea), gestures.CreateSettings());
-            view.Bind(this); Render(); ClearInput();
+            view.Bind(this, layout); Render(); ClearInput();
         }
         public void Tick(float delta)
         {

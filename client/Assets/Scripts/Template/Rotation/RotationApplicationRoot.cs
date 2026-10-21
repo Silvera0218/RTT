@@ -31,7 +31,7 @@ namespace Rotation
             runtimeSettings = Instantiate(backendSettings);
             runtimeSettings.gameId = 1003;
             MiniGameKit.MiniGameKitSettings.OverrideInstance(runtimeSettings);
-            modules = new IApplicationModule[] { new RotationApplicationModule(EventSystem) };
+            modules = new IApplicationModule[] { new RotationApplicationModule(EventSystem, ServicesRoot) };
             return new AppServiceContext(MainCamera, UIRoot, UIConfig, RotationViews.Loading, EventSystem,
                 ServicesRoot, settings.MainSceneAddress, new AssetService(settings),
                 new MiniGameKit.Wechat.WechatScreenSafeAreaSource(), startupLoadingView);

@@ -31,6 +31,10 @@ MonoBehaviour:
     address: UIPrefab/PopupView
     layer: 3
   - viewKey:
+      value: rotation.setting
+    address: UIPrefab/SettingView
+    layer: 3
+  - viewKey:
       value: rotation.pause
     address: UIPrefab/PauseView
     layer: 3

@@ -28,7 +28,12 @@ namespace MiniGameKit.Template.Editor
         }
         public static void BindBattle(GameObject root)
         {
-            const string group = "Panel/RightArea/ItemGroup";
+            RotationBattleSetup.BindLayoutCommands(root);
+            BindBattleItems(root, "layoutA", "Panel/RightArea/ItemGroupA", "Panel/RightArea/BagBtn");
+            BindBattleItems(root, "layoutB", "Panel/DownArea/DownAreaB/ItemGroup", "Panel/DownArea/DownAreaB/BagBtn");
+        }
+        private static void BindBattleItems(GameObject root, string field, string group, string bag)
+        {
             var template = Node(root, group + "/Item");
             for (int i = 2; i <= 3; i++) if (root.transform.Find(group + "/Item" + i) == null)
             { var copy = UnityEngine.Object.Instantiate(template.gameObject, template.parent, false); copy.name = "Item" + i; }
@@ -40,12 +45,10 @@ namespace MiniGameKit.Template.Editor
                 slots[i] = Slot(root, path, "Icon", "Text", "Count", graphic: "Bg");
             }
             var fields = new SerializedObject(Get<BattleView>(root, ""));
-            Set(fields, "itemGroup", Node(root, group).gameObject); Set(fields, "bagButton", Button(root, "Panel/RightArea/BagBtn"));
-            Array(fields, "itemSlots", slots); fields.ApplyModifiedPropertiesWithoutUndo();
-            var layout = Ensure<VerticalLayoutGroup>(Node(root, group)); layout.childAlignment = TextAnchor.LowerCenter;
-            layout.childControlHeight = layout.childControlWidth = layout.childForceExpandHeight = layout.childForceExpandWidth = false; layout.spacing = 16;
-            ((RectTransform)Node(root, group)).pivot = new Vector2(.5f, 0);
-            Node(root, group).gameObject.SetActive(false); Node(root, "Panel/RightArea/BagBtn").gameObject.SetActive(false);
+            Set(fields, field + ".itemGroup", Node(root, group).gameObject); Set(fields, field + ".bagButton", Button(root, bag));
+            Array(fields, field + ".itemSlots", slots); fields.ApplyModifiedPropertiesWithoutUndo();
+            // Preserve the hand-authored vertical A layout and horizontal B layout.
+            Node(root, group).gameObject.SetActive(false); Node(root, bag).gameObject.SetActive(false);
         }
         private static void BindBag(GameObject root)
         {

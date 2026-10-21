@@ -86,9 +86,9 @@ SpriteAtlas:
   - "\u77E9\u5F62 2 \u62F7\u8D1D 7"
   - "\u7EC4 10"
   - "\u58F0\u97F3_2"
-  - 1
+  - Select
   - "\u692D\u5706 2"
-  - 2
+  - Unselect
   - "\u9759\u97F3"
   - "\u77E9\u5F62 2 \u62F7\u8D1D 8"
   - "\u77E9\u5F62 2 \u62F7\u8D1D"
