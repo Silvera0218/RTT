@@ -151,7 +151,10 @@ namespace MiniGameKit.Template.Editor
                 RotationResourceAudit.GetRequiredAddresses(true), true);
         }
 
-        public void BeforeBuild(WechatMiniGameBuildContext context) { }
+        public void BeforeBuild(WechatMiniGameBuildContext context)
+        {
+            EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC;
+        }
 
         public void AfterBuild(WechatMiniGameBuildContext context, WechatMiniGameBuildResult result)
         {

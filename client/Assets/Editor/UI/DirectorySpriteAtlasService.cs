@@ -109,6 +109,13 @@ namespace MiniGameKit.Editor.UI
             platform.name = request.PlatformName;
             platform.overridden = request.PlatformOverridden;
             platform.maxTextureSize = request.MaxTextureSize;
+            if (request.Format.HasValue) platform.format = request.Format.Value;
+            if (request.Compression.HasValue)
+            {
+                platform.textureCompression = request.Compression.Value;
+                platform.compressionQuality = 50;
+                platform.crunchedCompression = false;
+            }
             atlas.SetPlatformSettings(platform);
             SpriteAtlasExtensions.SetIncludeInBuild(atlas, request.IncludeInBuild);
             EditorUtility.SetDirty(atlas);
@@ -153,6 +160,9 @@ namespace MiniGameKit.Editor.UI
                 || texture.generateMipMaps != request.GenerateMipMaps || texture.readable != request.Readable
                 || texture.sRGB != request.SRgb || texture.filterMode != request.FilterMode
                 || platform.overridden != request.PlatformOverridden || platform.maxTextureSize != request.MaxTextureSize
+                || request.Format.HasValue && platform.format != request.Format.Value
+                || request.Compression.HasValue && (platform.textureCompression != request.Compression.Value
+                    || platform.compressionQuality != 50 || platform.crunchedCompression)
                 || SpriteAtlasExtensions.IsIncludeInBuild(atlas) != request.IncludeInBuild)
             {
                 throw new InvalidOperationException("UI atlas settings are invalid: " + request.AtlasPath);

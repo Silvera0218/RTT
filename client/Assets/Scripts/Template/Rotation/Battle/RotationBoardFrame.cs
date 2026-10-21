@@ -5,15 +5,36 @@ using Rotation.Levels;
 
 namespace Rotation.Battle
 {
-    /// <summary>Prepared once per demo step; playback never clones model state or builds lookup tables.</summary>
+    /// <summary>Frozen replay snapshot, or a presenter-owned live frame refreshed into reusable piece buffers.</summary>
     public sealed class RotationBoardFrame
     {
-        internal readonly RotationCell[] Target;
-        internal readonly RotationBoardCell[] Active, Ghost, Displayed;
+        internal RotationCell[] Target;
+        internal RotationBoardCell[] Active, Ghost;
+        internal IReadOnlyList<RotationBoardCell> Displayed;
         internal readonly Dictionary<int, RotationBoardCell> After;
         internal readonly HashSet<int> Before;
         internal readonly RotationBattleEvent Animation;
-        internal readonly float Radius, MinY, MaxY;
+        internal float Radius, MinY, MaxY;
+        private readonly RotationBoardCell[] activeBuffer, ghostBuffer;
+        internal RotationBoardFrame()
+        {
+            activeBuffer = CreatePieceBuffer(); ghostBuffer = CreatePieceBuffer();
+        }
+        private static RotationBoardCell[] CreatePieceBuffer()
+        {
+            var buffer = new RotationBoardCell[4];
+            for (int i = 0; i < buffer.Length; i++) buffer[i] = new RotationBoardCell();
+            return buffer;
+        }
+        // Borrowed only until the next synchronous render. Replays use the public snapshot constructor.
+        internal void Refresh(RotationBattleSimulation model)
+        {
+            Target = model.PresentationTarget;
+            Active = model.FillPieceCells(activeBuffer) > 0 ? activeBuffer : Array.Empty<RotationBoardCell>();
+            Ghost = model.FillPieceCells(ghostBuffer, true) > 0 ? ghostBuffer : Array.Empty<RotationBoardCell>();
+            Displayed = model.PresentationState.board;
+            UpdateBounds(model);
+        }
         public RotationBoardFrame(RotationBattleSimulation model, RotationBattleEvent animation = null, bool showActive = true)
         {
             Animation = animation; Target = animation?.Target ?? model.Target;
@@ -24,12 +45,23 @@ namespace Rotation.Battle
             After = animation?.After.ToDictionary(c => c.id);
             if (animation?.Kind == RotationBattleEventKind.Compact || animation?.Kind == RotationBattleEventKind.Effect)
                 Displayed = Displayed.Concat(animation.After.Where(c => !Before.Contains(c.id))).ToArray();
+            UpdateBounds(model);
+        }
+        private void UpdateBounds(RotationBattleSimulation model)
+        {
             Radius = 3;
             foreach (var c in Target) Radius = Math.Max(Radius, Math.Max(Math.Abs(c.x), Math.Abs(c.y)));
-            foreach (var c in Displayed.Concat(animation?.After ?? Displayed))
+            for (int i = 0; i < Displayed.Count; i++)
+            {
+                var c = Displayed[i];
+                Radius = Math.Max(Radius, (float)Math.Sqrt(c.x * c.x + c.y * c.y));
+            }
+            if (Animation != null) foreach (var c in Animation.After)
                 Radius = Math.Max(Radius, (float)Math.Sqrt(c.x * c.x + c.y * c.y));
             MinY = -Radius; MaxY = Math.Max(Radius, model.SpawnHeight + 2);
-            foreach (var c in Active.Concat(Ghost))
+            foreach (var c in Active)
+            { Radius = Math.Max(Radius, Math.Abs(c.x)); MinY = Math.Min(MinY, c.y); MaxY = Math.Max(MaxY, c.y); }
+            foreach (var c in Ghost)
             { Radius = Math.Max(Radius, Math.Abs(c.x)); MinY = Math.Min(MinY, c.y); MaxY = Math.Max(MaxY, c.y); }
         }
     }

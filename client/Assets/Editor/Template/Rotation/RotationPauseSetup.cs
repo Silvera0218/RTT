@@ -89,7 +89,7 @@ namespace MiniGameKit.Template.Editor
             var area = Node(root, "Panel/DesContent");
             var clip = area.GetComponent<RectMask2D>() ?? area.gameObject.AddComponent<RectMask2D>();
             var board = Child(area, "DemoBoard", typeof(RectTransform));
-            Stretch((RectTransform)board, new Vector2(16, 62), new Vector2(-16, -40));
+            Stretch((RectTransform)board, Vector2.zero, Vector2.zero);
             var statusNode = Child(area, "DemoStatus", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
             var status = statusNode.GetComponent<TMP_Text>(); var nameText = Node(root, "Panel/Name").GetComponent<TMP_Text>();
             status.font = nameText.font; status.fontSharedMaterial = nameText.fontSharedMaterial;
@@ -129,6 +129,10 @@ namespace MiniGameKit.Template.Editor
                 || Node(root, "Panel/Icon").gameObject.activeSelf
                 || scroll.content.GetComponent<LayoutGroup>() != null || scroll.content.GetComponent<ContentSizeFitter>() != null)
                 throw new InvalidOperationException("Pause demo hierarchy or list configuration is invalid.");
+            var boardRect = (RectTransform)Node(root, "Panel/DesContent/DemoBoard");
+            if (boardRect.anchorMin != Vector2.zero || boardRect.anchorMax != Vector2.one
+                || boardRect.offsetMin != Vector2.zero || boardRect.offsetMax != Vector2.zero)
+                throw new InvalidOperationException("Pause DemoBoard must fill DesContent with zero offsets.");
             for (int i = 0; i < Buttons.Length; i++)
             {
                 var node = Node(root, Buttons[i]); var button = node.GetComponent<Button>();

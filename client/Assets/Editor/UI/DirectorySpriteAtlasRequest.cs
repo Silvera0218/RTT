@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Linq;
+using UnityEditor;
 using UnityEngine;
 
 namespace MiniGameKit.Editor.UI
@@ -24,6 +25,8 @@ namespace MiniGameKit.Editor.UI
         public bool PlatformOverridden { get; }
         public int MaxTextureSize { get; }
         public bool IncludeInBuild { get; }
+        public TextureImporterFormat? Format { get; }
+        public TextureImporterCompression? Compression { get; }
         public Func<string, bool> IncludeTexture { get; }
 
         public DirectorySpriteAtlasRequest(
@@ -31,7 +34,8 @@ namespace MiniGameKit.Editor.UI
             bool enableRotation, bool enableTightPacking, int padding,
             bool readable, bool generateMipMaps, bool sRgb, FilterMode filterMode,
             string platformName, bool platformOverridden, int maxTextureSize,
-            bool includeInBuild, Func<string, bool> includeTexture)
+            bool includeInBuild, Func<string, bool> includeTexture,
+            TextureImporterFormat? format = null, TextureImporterCompression? compression = null)
         {
             SourceDirectory = ValidateAssetPath(sourceDirectory, nameof(sourceDirectory));
             AtlasPath = ValidateAssetPath(atlasPath, nameof(atlasPath));
@@ -55,6 +59,8 @@ namespace MiniGameKit.Editor.UI
             PlatformOverridden = platformOverridden;
             MaxTextureSize = maxTextureSize;
             IncludeInBuild = includeInBuild;
+            Format = format;
+            Compression = compression;
             IncludeTexture = includeTexture ?? throw new ArgumentNullException(nameof(includeTexture));
         }
 

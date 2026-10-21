@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Rotation.Levels;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,28 +12,69 @@ namespace Rotation.Battle
         private readonly RotationCellPool pool;
         private readonly RotationItemCatalog items;
         private readonly RotationAtlasSprites itemSprites;
+        private readonly Vector2[] positions = new Vector2[4];
+        private readonly RotationCell[] lastShape = new RotationCell[4];
+        private readonly RotationPiece nextPiece = new RotationPiece();
+        private Vector2 lastArea;
+        private float lastPadding, lastGap;
+        private string lastColor, lastEffect;
+        private bool drawn;
         public BlockPreviewPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null)
-        { this.items = items; this.itemSprites = itemSprites; this.root = root; this.settings = settings; pool = new RotationCellPool(template, root); }
+        {
+            this.items = items; this.itemSprites = itemSprites; this.root = root; this.settings = settings;
+            pool = new RotationCellPool(template, root); pool.Reserve(8);
+        }
         public static Vector2[] Layout(RotationCell[] shape, Vector2 area, float padding, out float cellSize)
         {
             if (shape == null || shape.Length == 0) { cellSize = 0; return Array.Empty<Vector2>(); }
-            int minX = shape.Min(c => c.x), maxX = shape.Max(c => c.x), minY = shape.Min(c => c.y), maxY = shape.Max(c => c.y);
+            var result = new Vector2[shape.Length];
+            Layout(shape, area, padding, result, out cellSize);
+            return result;
+        }
+        private static void Layout(RotationCell[] shape, Vector2 area, float padding, Vector2[] result, out float cellSize)
+        {
+            int minX = shape[0].x, maxX = minX, minY = shape[0].y, maxY = minY;
+            for (int i = 1; i < shape.Length; i++)
+            {
+                minX = Math.Min(minX, shape[i].x); maxX = Math.Max(maxX, shape[i].x);
+                minY = Math.Min(minY, shape[i].y); maxY = Math.Max(maxY, shape[i].y);
+            }
             cellSize = Mathf.Max(0, Mathf.Min((area.x - 2 * padding) / (maxX - minX + 1), (area.y - 2 * padding) / (maxY - minY + 1)));
-            float size = cellSize;
-            return shape.Select(c => new Vector2(c.x - (minX + maxX) * .5f, c.y - (minY + maxY) * .5f) * size).ToArray();
+            for (int i = 0; i < shape.Length; i++)
+                result[i] = new Vector2(shape[i].x - (minX + maxX) * .5f, shape[i].y - (minY + maxY) * .5f) * cellSize;
+        }
+        internal void RenderNext(string type)
+        {
+            nextPiece.type = nextPiece.color = type;
+            nextPiece.shape = RotationShapes.SharedShape(type);
+            Render(nextPiece);
         }
         public void Render(RotationPiece piece)
         {
+            if (piece == null && !drawn) return;
+            var area = root.rect.size;
+            if (piece != null)
+            {
+                if (piece.shape == null || piece.shape.Length != 4) throw new InvalidOperationException("Preview requires a four-cell shape.");
+                bool same = drawn && lastColor == piece.color && lastEffect == piece.effectId && lastArea == area
+                    && lastPadding == settings.PreviewPadding && lastGap == settings.CellGapRatio;
+                for (int i = 0; i < 4; i++) same &= lastShape[i].Equals(piece.shape[i]);
+                if (same) return;
+                Array.Copy(piece.shape, lastShape, 4);
+                lastColor = piece.color; lastEffect = piece.effectId; lastArea = area;
+                lastPadding = settings.PreviewPadding; lastGap = settings.CellGapRatio;
+            }
             pool.Begin();
             if (piece != null)
             {
-                var positions = Layout(piece.shape, root.rect.size, settings.PreviewPadding, out float size);
+                Layout(piece.shape, area, settings.PreviewPadding, positions, out float size);
                 var sprite = settings.Sprite(piece.color);
                 if (sprite != null) foreach (var position in positions) pool.Draw(position, Vector2.one * size * (1 - settings.CellGapRatio), sprite, Color.white);
                 var item = items?.IsVisible(piece.effectId) == true ? items.Get(piece.effectId) : null; var overlay = item != null ? itemSprites?.Get(item.SpriteName) : null;
                 if (overlay != null) foreach (var position in positions) pool.Draw(position, Vector2.one * size * .72f, overlay, Color.white);
             }
             pool.End();
+            drawn = piece != null;
         }
         public void Dispose() => pool.Dispose();
     }

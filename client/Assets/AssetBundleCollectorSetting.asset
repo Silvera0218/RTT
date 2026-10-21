@@ -51,6 +51,19 @@ MonoBehaviour:
         FilterRuleName: CollectScene
         AssetTags: scene
         UserData: 
+    - GroupName: Audio
+      GroupDesc: 
+      AssetTags: 
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/YooAssets/DefaultPackage/Audio
+        CollectorGUID: 578b7b970eb6bbf4e858ffb76473d234
+        CollectorType: 0
+        AddressRuleName: TemplateAddressRule
+        PackRuleName: PackDirectory
+        FilterRuleName: CollectAll
+        AssetTags: audio
+        UserData: 
     - GroupName: UI
       GroupDesc: 
       AssetTags: 

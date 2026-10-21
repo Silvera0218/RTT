@@ -271,6 +271,7 @@ GameObject:
   - component: {fileID: 7287588338013127832}
   - component: {fileID: 45975828521244325}
   - component: {fileID: 5739480215378824752}
+  - component: {fileID: 890200000000000002}
   m_Layer: 5
   m_Name: Btn2
   m_TagString: Untagged
@@ -516,6 +517,7 @@ GameObject:
   - component: {fileID: 560603312479224385}
   - component: {fileID: 2434671090082007583}
   - component: {fileID: 5183790849411513765}
+  - component: {fileID: 890200000000000003}
   m_Layer: 5
   m_Name: CloseBtn
   m_TagString: Untagged
@@ -701,6 +703,7 @@ GameObject:
   - component: {fileID: 1536072048873168287}
   - component: {fileID: 5703074990853928825}
   - component: {fileID: 8198118760623389457}
+  - component: {fileID: 890200000000000001}
   m_Layer: 5
   m_Name: Btn1
   m_TagString: Untagged
@@ -1216,9 +1219,10 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   targets:
   - target: {fileID: 2934136867744812338}
-    safeAnchorMin: {x: 0.5, y: 0.5}
-    safeAnchorMax: {x: 0.5, y: 0.5}
-    avoidMenuButton: 0
+    safeAnchorMin: {x: 0, y: 0}
+    safeAnchorMax: {x: 1, y: 1}
+    avoidMenuButton: 1
+  menuButtonPadding: 12
 --- !u!222 &880000000000000052
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -1257,3 +1261,42 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &890200000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5375281812813767119}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 880000000000000047}
+--- !u!114 &890200000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2304363075633062047}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 880000000000000048}
+--- !u!114 &890200000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3698438534140468227}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 880000000000000049}

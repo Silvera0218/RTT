@@ -100,13 +100,19 @@ namespace MiniGameKit.Template.Editor
             foreach (var graphic in root.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
             Stretch((RectTransform)Node(root, "Panel")); var blocker = Get<Image>(root, "Panel"); blocker.color = Color.clear; blocker.raycastTarget = true;
             Rect(root, "Panel/Title", 0, 1000, 420, 90); Rect(root, "Panel/TitleBg", 0, 1050, 1080, 293); Rect(root, "Panel/CoinBg", 350, 1000, 344, 61);
+            // 顶栏跟随安全区顶部；在 1080x2480 设计尺寸下保留原有位置。
+            foreach (string path in new[] { "Panel/Title", "Panel/TitleBg", "Panel/CoinBg" })
+            {
+                var rect = (RectTransform)Node(root, path);
+                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+                rect.anchoredPosition -= new Vector2(0f, 1240f);
+            }
             var slots = new RotationItemSlot[3];
             for (int i = 0; i < 3; i++)
             {
                 string path = "Panel/Item" + (i + 1); Rect(root, path, 0, 560 - 410 * i, 920, 347);
-                if (root.transform.Find(path + "/Count") == null) { var count = UnityEngine.Object.Instantiate(Node(root, path + "/Name").gameObject, Node(root, path), false); count.name = "Count"; }
-                Rect(root, path + "/Count", -280, -100, 110, 50); Rect(root, path + "/Name", 120, 75, 580, 55); Rect(root, path + "/Des", 120, -25, 562, 121);
-                slots[i] = Slot(root, path, "Icon", "Name", "Count", "Des", "Bg", "SelectBg", "NewTag");
+                Rect(root, path + "/Name", 120, 75, 580, 55); Rect(root, path + "/Des", 120, -25, 562, 121);
+                slots[i] = Slot(root, path, "Icon", "Name", null, "Des", "Bg", "SelectBg", "NewTag");
                 Node(root, path + "/SelectBg").gameObject.SetActive(false); Node(root, path + "/NewTag").gameObject.SetActive(false);
             }
             Rect(root, "Panel/ConfirmBtn", 0, -720, 924, 128); Rect(root, "Panel/GotoBtn", 0, -720, 924, 128); Rect(root, "Panel/AdBtn", 0, -880, 924, 128);
@@ -146,7 +152,8 @@ namespace MiniGameKit.Template.Editor
         private static RotationItemSlot Slot(GameObject root, string path, string icon, string name, string count, string description = null, string graphic = null, string selected = null, string newTag = null)
         {
             var slot = Ensure<RotationItemSlot>(Node(root, path)); var fields = new SerializedObject(slot);
-            Set(fields, "icon", Get<Image>(root, path + "/" + icon)); Set(fields, "itemName", Get<TMP_Text>(root, path + "/" + name)); Set(fields, "count", Get<TMP_Text>(root, path + "/" + count));
+            Set(fields, "icon", Get<Image>(root, path + "/" + icon)); Set(fields, "itemName", Get<TMP_Text>(root, path + "/" + name));
+            fields.FindProperty("count").objectReferenceValue = count == null ? null : Get<TMP_Text>(root, path + "/" + count);
             fields.FindProperty("description").objectReferenceValue = description == null ? null : Get<TMP_Text>(root, path + "/" + description);
             fields.FindProperty("button").objectReferenceValue = graphic == null ? null : Button(root, path, path + "/" + graphic);
             fields.FindProperty("selected").objectReferenceValue = selected == null ? null : Node(root, path + "/" + selected).gameObject;

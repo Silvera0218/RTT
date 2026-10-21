@@ -19,6 +19,7 @@ namespace Rotation.Battle
         private Vector2 projectionOrigin;
         private float cellPitch;
         private RotationBoardFrame animationFrame;
+        private readonly RotationBoardFrame liveFrame = new RotationBoardFrame();
         public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
         public float CellWorldSize => cellPitch * root.lossyScale.x;
         public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null)
@@ -26,7 +27,7 @@ namespace Rotation.Battle
 
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
         {
-            if (animation == null) Render(new RotationBoardFrame(model), progress, visual);
+            if (animation == null) { liveFrame.Refresh(model); Render(liveFrame, progress, visual); }
             else
             {
                 if (animationFrame == null || !ReferenceEquals(animationFrame.Animation, animation)) animationFrame = new RotationBoardFrame(model, animation);
@@ -34,12 +35,21 @@ namespace Rotation.Battle
             }
         }
 
+        internal void Prewarm(RotationBattleSimulation model)
+        {
+            // A block may also draw an overlay. Include effect-created cells, active piece, ghost, axis and outline.
+            pool.Reserve(checked(2 * (model.BoardCapacity + 32) + model.OutlineCapacity + 13));
+        }
+
         public void Prewarm(RotationBoardFrame frame)
         {
             PrepareContour(frame.Target);
             int count = contourRuns.Length + 1 + frame.Ghost.Length;
-            foreach (var cell in frame.Displayed)
+            for (int i = 0; i < frame.Displayed.Count; i++)
+            {
+                var cell = frame.Displayed[i];
                 count += HasMark(cell) || frame.After != null && frame.After.TryGetValue(cell.id, out var after) && HasMark(after) ? 2 : 1;
+            }
             foreach (var cell in frame.Active) count += HasMark(cell) ? 2 : 1;
             pool.Reserve(count);
         }
@@ -91,8 +101,9 @@ namespace Rotation.Battle
                     pool.Draw(Position(c.x, c.y), cellSize, ghostSprite, new Color(1, 1, 1, settings.GhostAlpha));
             }
             var after = frame.After;
-            foreach (var c in displayed)
+            for (int i = 0; i < displayed.Count; i++)
             {
+                var c = displayed[i];
                 var position = Position(c.x, c.y); float scale = 1, angle = 0;
                 if (animation != null)
                 {

@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.Text;
 using Rotation.Battle;
 using TMPro;
 using UnityEngine;
@@ -25,13 +23,35 @@ namespace Rotation
 
         public string Format(int value)
         {
+            var buffer = new char[240];
+            return new string(buffer, 0, Format(value, buffer));
+        }
+        internal int Format(int value, char[] buffer)
+        {
             if (value < 0) throw new ArgumentOutOfRangeException(nameof(value));
-            string digits = value.ToString(CultureInfo.InvariantCulture);
-            var text = new StringBuilder(digits.Length * 25);
-            for (int i = 0; i < digits.Length; i++)
-                text.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(digitColors[i % digitColors.Length].color))
-                    .Append('>').Append(digits[i]).Append("</color>");
-            return text.ToString();
+            int divisor = 1, written = 0, digit = 0;
+            while (value / divisor >= 10) divisor *= 10;
+            do
+            {
+                foreach (char c in "<color=#") buffer[written++] = c;
+                Color32 color = digitColors[digit++ % digitColors.Length].color;
+                const string hex = "0123456789ABCDEF";
+                buffer[written++] = hex[color.r >> 4]; buffer[written++] = hex[color.r & 15];
+                buffer[written++] = hex[color.g >> 4]; buffer[written++] = hex[color.g & 15];
+                buffer[written++] = hex[color.b >> 4]; buffer[written++] = hex[color.b & 15];
+                buffer[written++] = '>'; buffer[written++] = (char)('0' + value / divisor);
+                foreach (char c in "</color>") buffer[written++] = c;
+                value %= divisor; divisor /= 10;
+            } while (divisor > 0);
+            return written;
+        }
+        internal static void SetNumber(TMP_Text text, int value, char[] buffer)
+        {
+            uint remaining = value < 0 ? (uint)-(long)value : (uint)value;
+            int start = buffer.Length;
+            do { buffer[--start] = (char)('0' + remaining % 10); remaining /= 10; } while (remaining != 0);
+            if (value < 0) buffer[--start] = '-';
+            text.SetCharArray(buffer, start, buffer.Length - start);
         }
 
         public void Apply(TMP_Text text)

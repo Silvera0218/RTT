@@ -10,6 +10,10 @@ namespace Rotation.Battle
         internal static readonly RotationCell[] Neighbours =
         { new RotationCell(1,0), new RotationCell(-1,0), new RotationCell(0,1), new RotationCell(0,-1) };
         internal static readonly int[] Kicks = { 0, -1, 1, -2, 2 };
+        internal static readonly RotationCell[] LineDirections = { new RotationCell(1, 0), new RotationCell(0, 1) };
+        internal static readonly RotationCell[] SpreadDirections =
+        { new RotationCell(1,0), new RotationCell(-1,0), new RotationCell(0,1), new RotationCell(0,-1),
+            new RotationCell(1,1), new RotationCell(1,-1), new RotationCell(-1,1), new RotationCell(-1,-1) };
         internal static HashSet<RotationCell> Occupied(IEnumerable<RotationBoardCell> board)
         {
             var set = new HashSet<RotationCell>(board.Select(c => c.Position));
@@ -39,7 +43,7 @@ namespace Rotation.Battle
             var map = cells.ToDictionary(c => c.Position);
             var result = new List<List<RotationBoardCell>>();
             foreach (var c in cells)
-                foreach (var d in new[] { new RotationCell(1, 0), new RotationCell(0, 1) })
+                foreach (var d in LineDirections)
                 {
                     if (map.TryGetValue(new RotationCell(c.x - d.x, c.y - d.y), out var previous) && previous.color == c.color) continue;
                     var line = new List<RotationBoardCell>();
@@ -74,22 +78,22 @@ namespace Rotation.Battle
         internal static bool Unreachable(List<RotationBoardCell> board, RotationCell[] target, int spawnY, RotationBattleRules rules)
         {
             var rotated = board.Select(c => c.Clone()).ToList();
+            var visited = new HashSet<(int x, int y, int r)>();
+            var queue = new List<(int x, int y, int r)>();
             for (int turn = 0; turn < 4; turn++)
             {
                 var occupied = Occupied(rotated);
                 var missing = new HashSet<RotationCell>(target.Where(c => !occupied.Contains(c)));
                 foreach (string type in RotationShapes.Types)
                 {
-                    var shapes = new RotationCell[4][];
-                    shapes[0] = RotationShapes.Get(type);
-                    for (int r = 1; r < 4; r++) shapes[r] = RotationShapes.Clockwise(shapes[r - 1]);
-                    var visited = new HashSet<(int x, int y, int r)>();
-                    var queue = new List<(int x, int y, int r)>();
+                    var shapes = RotationShapes.SharedOrientations(type);
+                    visited.Clear(); queue.Clear();
                     void Add(int x, int y, int r)
                     {
                         var pose = (x, y, r);
-                        if (visited.Contains(pose) || shapes[r].Any(c => !rules.InBounds(c.x + x, c.y + y)
-                            || occupied.Contains(new RotationCell(c.x + x, c.y + y)))) return;
+                        if (visited.Contains(pose)) return;
+                        foreach (var cell in shapes[r])
+                            if (!rules.InBounds(cell.x + x, cell.y + y) || occupied.Contains(new RotationCell(cell.x + x, cell.y + y))) return;
                         visited.Add(pose); queue.Add(pose);
                     }
                     Add(0, spawnY, 0);

@@ -38,9 +38,14 @@ namespace Rotation.Battle
         private readonly RotationLandingMotion landing;
         private readonly RotationTurnMotion turn;
         private readonly RotationBattleVisualFrame visual = new RotationBattleVisualFrame();
-        private bool Busy => fall.Rapid || animation != null || animationQueue.Count > 0;
+        private readonly RotationBoardFrame projection = new RotationBoardFrame();
+        private readonly Func<bool> moveDown;
+        private bool Busy => fall.Rapid || animation != null || animationQueue.Count > 0 || view.ScoreFeedback.IsBusy;
         private bool disposed, notified;
         private int inputBoundary;
+        private bool layoutDirty;
+        private int renderedFrame = -1;
+        internal void InvalidateLayout() => layoutDirty = true;
         public bool Paused { get; private set; }
         public bool HasPendingMotion => Busy;
         public RotationRunState Snapshot => model.Snapshot;
@@ -61,32 +66,36 @@ namespace Rotation.Battle
         {
             if (disposed) return false;
             bool purchased = model.TryBuyItem(id, saves.Save);
+            if (purchased) RotationAudioService.Play(RotationSound.Collect);
             if (!purchased && !string.IsNullOrEmpty(saves.LastError)) Debug.LogError("[Rotation.Store.Save] " + saves.LastError);
             return purchased;
         }
         public bool NeedsSupply => model.NeedsSupply;
         public bool CanUseItem(string id) => !disposed && !Paused && !Busy && model.CanUseItem(id);
-        public bool CanOpenBag => !disposed && !Paused && !Busy && model.Status == RotationRunStatus.Playing && model.Inventory.Length > 0;
+        public bool CanOpenBag => !disposed && !Paused && !Busy && model.Status == RotationRunStatus.Playing && model.VisibleInventoryCount > 0;
         public void RequestBag() { if (CanOpenBag) BagRequested?.Invoke(); }
         public void UseItem(string id) => TryUseItem(id);
         public bool TryUseItem(string id)
         {
             if (!CanUseItem(id)) return false;
-            string next = model.Snapshot.next;
+            string next = model.PresentationState.next;
             FreezeProjection();
             if (!model.TryUseItem(id)) return false;
+            RotationAudioService.Play(RotationSound.Item);
+            if (model.Items.Get(id)?.Effect == RotationItemEffect.Swap) RotationAudioService.Play(RotationSound.Collect);
             fall.Reset(); ClearInput(); fallTime = 0; Save(); QueueAnimations(next); Render();
             if (!Busy) NotifySettlement();
             return true;
         }
         public bool PrepareSupply() { bool changed = model.PrepareSupply(); if (changed) Save(); return changed; }
         public void SelectSupply(string id) { if (model.SelectSupply(id)) Save(); }
-        public void ClaimSupply() { if (model.ClaimSupply()) Save(); }
+        public void ClaimSupply() { if (model.ClaimSupply()) { Save(); RotationAudioService.Play(RotationSound.Collect); } }
         public void RefreshSupply(bool completedAd) { if (model.RefreshSupply(completedAd)) Save(); }
         public RotationBattleController(BattleView view, EventSystem eventSystem, RotationBattleSimulation model,
             RotationBattleRules rules, RotationBattleSaveService saves, BattleLayout layout = BattleLayout.A)
         {
             this.view = view; this.model = model; this.rules = rules; this.saves = saves;
+            moveDown = model.TryMoveActiveDown;
             view.ValidateRuntimeBindings(); var gestures = view.Presentation.Gestures;
             fall = new RotationFallMotion(view.Presentation.Motion);
             landing = new RotationLandingMotion(view.Presentation.Motion);
@@ -94,7 +103,7 @@ namespace Rotation.Battle
             source = new RotationBattleInputSource(new UnityInputSource(new[] { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.DownArrow, KeyCode.UpArrow, KeyCode.Space },
                 gestures.EnableTouch, gestures.EnableMouse));
             input = new InputService(source, new BoardPointerBlocker(eventSystem, view.BoardArea), gestures.CreateSettings());
-            view.Bind(this, layout); Render(); ClearInput();
+            view.Bind(this, layout); view.Prewarm(model); Render(); ClearInput();
         }
         public void Tick(float delta)
         {
@@ -104,20 +113,28 @@ namespace Rotation.Battle
             bool playing = model.Status == RotationRunStatus.Playing;
             var frame = input.Capture(!Paused && !Busy && playing && held == null);
             if (Paused) return;
+            view.ScoreFeedback.Tick(delta);
+            view.Effects.RefreshScore();
+            bool moving = landing.Active || fall.Soft;
             landing.Tick(delta); fall.TickSoft(delta);
             if (fall.Rapid)
             {
                 int distance = fall.GridDistance;
-                if (fall.TickRapid(delta, model.TryMoveActiveDown)) ExecuteCommand(RotationBattleCommand.HardDrop, false, distance);
+                if (fall.TickRapid(delta, moveDown)) ExecuteCommand(RotationBattleCommand.HardDrop, false, distance);
                 Render(); return;
             }
             if (animation != null || animationQueue.Count > 0)
             {
                 if (animation == null) BeginNextAnimation();
+                if (animation == null) { Render(); if (!Busy) NotifySettlement(); return; }
                 animationTime += delta;
                 bool done = animation.Kind == RotationBattleEventKind.Rotate ? turn.Tick(delta) : animationTime >= animationDuration;
                 visual.TurnDegrees = turn.Degrees;
-                if (done) { animation = null; BeginNextAnimation(); }
+                if (done && (animation.Kind != RotationBattleEventKind.Clear || !view.ScoreFeedback.IsBusy))
+                {
+                    if (animation.Kind == RotationBattleEventKind.Compact) RotationAudioService.Play(RotationSound.Gather);
+                    animation = null; BeginNextAnimation();
+                }
                 Render(); if (!Busy) NotifySettlement();
                 return;
             }
@@ -166,7 +183,7 @@ namespace Rotation.Battle
             if (Busy || model.Status != RotationRunStatus.Playing) return;
             fallTime += delta;
             if (fallTime >= rules.FallSeconds) { fallTime = 0; Command(RotationBattleCommand.Down, false); }
-            Render();
+            if ((moving || layoutDirty) && renderedFrame != source.FrameId) Render();
         }
         public void Press(RotationBattleCommandButton button, int pointerId)
         {
@@ -184,8 +201,8 @@ namespace Rotation.Battle
             if (command == RotationBattleCommand.Down || command == RotationBattleCommand.HardDrop) FreezeProjection();
             if (command == RotationBattleCommand.HardDrop)
             {
-                var active = model.ActiveCells(); var ghost = model.Ghost();
-                int distance = active.Length == 0 ? 0 : active[0].y - ghost[0].y;
+                int distance = model.DropDistance();
+                RotationAudioService.Play(RotationSound.Drop);
                 ClearInput(); fallTime = 0;
                 if (fall.BeginRapid(distance)) { Render(); return; }
                 ExecuteCommand(command, false, distance); return;
@@ -194,16 +211,20 @@ namespace Rotation.Battle
         }
         private void ExecuteCommand(RotationBattleCommand command, bool smoothDown, int distance)
         {
-            var before = model.Snapshot;
+            string next = model.PresentationState.next;
             int serial = model.PieceSerial;
             if (!model.Execute(command)) return;
-            view.PlayHpLoss(before.lives, model.Lives);
+            if (command == RotationBattleCommand.Left || command == RotationBattleCommand.Right)
+                RotationAudioService.Play(RotationSound.Move);
+            else if (command == RotationBattleCommand.Rotate) RotationAudioService.Play(RotationSound.Rotate);
+            else if (command == RotationBattleCommand.Down && smoothDown && serial == model.PieceSerial && model.Events.Count == 0)
+                RotationAudioService.Play(RotationSound.Down);
             bool settled = serial != model.PieceSerial || model.Events.Count > 0;
             if (settled)
             {
                 fall.Reset(); ClearInput(); Save(); fallTime = 0;
                 foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Lock) landing.Begin(entry.Cells, distance);
-                QueueAnimations(before.next);
+                QueueAnimations(next);
             }
             else if (command == RotationBattleCommand.Down && smoothDown)
             {
@@ -214,16 +235,23 @@ namespace Rotation.Battle
         }
         private void QueueAnimations(string nextPreview)
         {
-            foreach (var entry in model.Events) if (view.Presentation.Duration(entry.Kind) > 0) animationQueue.Enqueue(entry);
+            foreach (var entry in model.Events) animationQueue.Enqueue(entry);
             if (animationQueue.Count == 0) return;
             visual.Resolving = true; visual.NextPreview = nextPreview; BeginNextAnimation();
         }
         private void BeginNextAnimation()
         {
             visual.Compact = null; visual.TurnDegrees = 0;
-            if (animationQueue.Count == 0) { visual.Resolving = false; return; }
-            animation = animationQueue.Dequeue(); animationTime = 0;
-            animationDuration = view.Presentation.Duration(animation.Kind);
+            animation = null;
+            while (animationQueue.Count > 0)
+            {
+                var entry = animationQueue.Dequeue();
+                PlayEventSound(entry);
+                float duration = entry.Kind == RotationBattleEventKind.Phase ? .10f : view.Presentation.Duration(entry.Kind);
+                if (duration <= 0) continue;
+                animation = entry; animationTime = 0; animationDuration = duration; break;
+            }
+            if (animation == null) { visual.Resolving = false; return; }
             if (animation.Kind == RotationBattleEventKind.Rotate) turn.Begin(animation.Direction, animationDuration);
             if (animation.Kind == RotationBattleEventKind.Compact)
             {
@@ -232,15 +260,36 @@ namespace Rotation.Battle
             }
             if (animation.Kind == RotationBattleEventKind.Clear) pendingClearEffect = animation;
         }
+        private void PlayEventSound(RotationBattleEvent entry)
+        {
+            if (entry.CoinsGained > 0) RotationAudioService.Play(RotationSound.Collect);
+            switch (entry.Effect)
+            {
+                case RotationItemEffect.Blast: RotationAudioService.Play(RotationSound.Blast); break;
+                case RotationItemEffect.Heavy: RotationAudioService.Play(RotationSound.Heavy); break;
+                case RotationItemEffect.Diamond:
+                case RotationItemEffect.Column: RotationAudioService.Play(RotationSound.Color); break;
+            }
+            switch (entry.Kind)
+            {
+                case RotationBattleEventKind.Lock: RotationAudioService.Play(RotationSound.Land); break;
+                case RotationBattleEventKind.Miss:
+                    view.PlayHpLoss(entry.Lives + 1, entry.Lives);
+                    RotationAudioService.Play(RotationSound.Miss); break;
+                case RotationBattleEventKind.Rotate: RotationAudioService.Play(RotationSound.Turn); break;
+                case RotationBattleEventKind.Clear:
+                    if (entry.Cells.Length > 0)
+                        RotationAudioService.Play((RotationSound)((int)RotationSound.Clear1 + Math.Max(0, Math.Min(3, entry.Combo - 1))));
+                    break;
+                case RotationBattleEventKind.Phase: RotationAudioService.Play(RotationSound.Phase); break;
+            }
+        }
         private void FreezeProjection()
         {
             if (visual.FreezeProjection) return;
-            float radius = 3;
-            foreach (var cell in model.Target) radius = Math.Max(radius, Math.Max(Math.Abs(cell.x), Math.Abs(cell.y)));
-            foreach (var cell in model.Snapshot.board) radius = Math.Max(radius, (float)Math.Sqrt(cell.x * cell.x + cell.y * cell.y));
-            foreach (var cell in model.Ghost()) radius = Math.Max(radius, Math.Abs(cell.x));
-            visual.Radius = radius; visual.MinY = -radius; visual.MaxY = Math.Max(radius, model.SpawnHeight + 2);
-            foreach (var cell in model.ActiveCells()) { visual.MaxY = Math.Max(visual.MaxY, cell.y); visual.MinY = Math.Min(visual.MinY, cell.y); }
+            projection.Refresh(model);
+            // Keep the live frame's complete bounds, including off-axis landing previews.
+            visual.Radius = projection.Radius; visual.MinY = projection.MinY; visual.MaxY = projection.MaxY;
             visual.FreezeProjection = true;
         }
         private void Render()
@@ -248,6 +297,7 @@ namespace Rotation.Battle
             visual.ActiveOffsetY = fall.OffsetY;
             if (!Busy && !fall.Soft && !landing.Active) visual.FreezeProjection = false;
             view.Render(model, animation, animation == null ? 1 : Mathf.Clamp01(animationTime / animationDuration), visual);
+            renderedFrame = source.FrameId; layoutDirty = false;
             if (pendingClearEffect != null)
             {
                 var entry = pendingClearEffect; pendingClearEffect = null;
@@ -258,11 +308,13 @@ namespace Rotation.Battle
         {
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
             pendingClearEffect = null;
+            view.ScoreFeedback.Cancel();
             visual.ActiveOffsetY = visual.TurnDegrees = 0; visual.Compact = null; visual.Resolving = visual.FreezeProjection = false;
         }
         private void NotifySettlement()
         {
-            if (model.Status == RotationRunStatus.Playing || notified) return;
+            if (model.Status == RotationRunStatus.Playing || notified || Busy) return;
+            RotationAudioService.Play(model.Status == RotationRunStatus.Lost ? RotationSound.Fail : RotationSound.Win);
             notified = true; ClearInput(); Settled?.Invoke();
         }
         public void Pause(bool showDialog)
@@ -278,7 +330,9 @@ namespace Rotation.Battle
         public void AdvanceLevel()
         {
             if (!model.AdvanceLevel()) return;
-            ResetMotion(); notified = false; Paused = false; fallTime = 0; ClearInput(); Save(); Render();
+            ResetMotion(); view.ScoreFeedback.ResetDisplay(model.PresentationState.levelScore, model.Goal);
+            RotationAudioService.Play(RotationSound.Phase);
+            notified = false; Paused = false; fallTime = 0; ClearInput(); Save(); Render();
             view.Effects.Bind();
         }
         public bool TryRevive()
@@ -286,8 +340,12 @@ namespace Rotation.Battle
             if (disposed || !model.TryRevive()) return false;
             ClearInput(); notified = false; fallTime = 0;
             ResetMotion(); FreezeProjection();
+            int displayScore = model.PresentationState.levelScore;
+            foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Clear) { displayScore = entry.ScoreBefore; break; }
+            view.ScoreFeedback.ResetDisplay(displayScore, model.Goal);
+            RotationAudioService.Play(RotationSound.Revive);
             Save();
-            QueueAnimations(model.Snapshot.next);
+            QueueAnimations(model.PresentationState.next);
             // Flow closes the old settlement page before resuming and delivering a new settlement.
             Paused = true; Render(); return true;
         }

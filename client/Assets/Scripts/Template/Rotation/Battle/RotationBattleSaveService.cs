@@ -3,24 +3,11 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Rotation.Levels;
+using MiniGameKit.Core;
 using UnityEngine;
 
 namespace Rotation.Battle
 {
-    public interface IRotationBattleLocalStore
-    {
-        string Read(string key);
-        void Write(string key, string value);
-        void Flush();
-    }
-
-    public sealed class RotationBattlePrefsStore : IRotationBattleLocalStore
-    {
-        public string Read(string key) => PlayerPrefs.GetString(key, string.Empty);
-        public void Write(string key, string value) => PlayerPrefs.SetString(key, value);
-        public void Flush() => PlayerPrefs.Save();
-    }
-
     public enum RotationSaveReadResult { Empty, Valid, Incompatible, Damaged }
 
     /// <summary>Account key is captured at session creation, never resolved again during a write.</summary>
@@ -35,22 +22,20 @@ namespace Rotation.Battle
             public string payload;
             public string checksum;
         }
-        private readonly IRotationBattleLocalStore store;
+        private readonly IStringStore store;
         private readonly string key;
         private readonly string configHash;
-        private readonly RotationLevelDocument levels;
-        private readonly RotationBattleRules rules;
-        private readonly RotationItemCatalog catalog;
+        private readonly RotationBattleSimulation validator;
         public string LastError { get; private set; }
-        public int BestTotalScore => int.TryParse(store.Read(key + "BestTotalScore"), NumberStyles.None,
+        public int BestTotalScore => int.TryParse(store.GetString(key + "BestTotalScore"), NumberStyles.None,
             CultureInfo.InvariantCulture, out int score) ? Math.Max(0, score) : 0;
 
-        public RotationBattleSaveService(IRotationBattleLocalStore store, string fixedAccountKey,
+        public RotationBattleSaveService(IStringStore store, string fixedAccountKey,
             RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             key = fixedAccountKey + ".Rotation.1003.Battle.v1.";
-            this.levels = levels.Clone(); this.rules = rules; this.catalog = catalog;
+            validator = RotationBattleSimulation.CreateSaveValidator(levels.Clone(), rules, catalog);
             configHash = Hash(RotationLevelJson.Serialize(levels) + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
         }
         public RotationSaveReadResult Read(out RotationRunState state)
@@ -58,12 +43,12 @@ namespace Rotation.Battle
             state = null; LastError = null;
             try
             {
-                var a = ReadSlot(0, out bool hasA); var b = ReadSlot(1, out bool hasB);
+                var a = ReadSlot(0, out bool hasA, out var stateA); var b = ReadSlot(1, out bool hasB, out var stateB);
                 var latest = a == null ? b : b == null || a.generation >= b.generation ? a : b;
                 if (latest == null) return hasA || hasB ? RotationSaveReadResult.Damaged : RotationSaveReadResult.Empty;
                 if (latest.version != 1 || latest.configHash != configHash) return RotationSaveReadResult.Incompatible;
-                state = Decode(latest);
-                if (UpdateBest(state.totalScore)) store.Flush();
+                state = ReferenceEquals(latest, a) ? stateA : stateB;
+                if (UpdateBest(state.totalScore)) store.Save();
                 return RotationSaveReadResult.Valid;
             }
             catch (Exception error) { LastError = error.Message; state = null; return RotationSaveReadResult.Damaged; }
@@ -73,8 +58,8 @@ namespace Rotation.Battle
             LastError = null;
             try
             {
-                new RotationBattleSimulation(levels, rules, state, catalog);
-                var a = ReadSlot(0, out _); var b = ReadSlot(1, out _);
+                validator.ValidateState(state);
+                var a = ReadSlot(0, out _, out _); var b = ReadSlot(1, out _, out _);
                 int slot = a == null ? 0 : b == null ? 1 : a.generation <= b.generation ? 0 : 1;
                 long generation = checked(Math.Max(a?.generation ?? 0, b?.generation ?? 0) + 1);
                 var envelope = new Envelope { version = 1, generation = generation, configHash = configHash, payload = JsonUtility.ToJson(state) };
@@ -83,7 +68,7 @@ namespace Rotation.Battle
                 // Decode and validate before touching either persisted slot.
                 Decode(envelope);
                 UpdateBest(state.totalScore);
-                store.Write(key + slot, encoded); store.Flush();
+                store.SetString(key + slot, encoded); store.Save();
                 return true;
             }
             catch (Exception error) { LastError = error.Message; return false; }
@@ -91,12 +76,13 @@ namespace Rotation.Battle
         private bool UpdateBest(int score)
         {
             if (score <= BestTotalScore) return false;
-            store.Write(key + "BestTotalScore", score.ToString(CultureInfo.InvariantCulture));
+            store.SetString(key + "BestTotalScore", score.ToString(CultureInfo.InvariantCulture));
             return true;
         }
-        private Envelope ReadSlot(int slot, out bool present)
+        private Envelope ReadSlot(int slot, out bool present, out RotationRunState decoded)
         {
-            string raw = store.Read(key + slot); present = !string.IsNullOrEmpty(raw);
+            decoded = null;
+            string raw = store.GetString(key + slot); present = !string.IsNullOrEmpty(raw);
             if (!present) return null;
             try
             {
@@ -104,7 +90,7 @@ namespace Rotation.Battle
                 var e = JsonUtility.FromJson<Envelope>(raw);
                 if (e == null || e.generation <= 0 || string.IsNullOrEmpty(e.payload) || e.checksum != Checksum(e)) return null;
                 // A valid checksum alone must not make a malformed state displace the other slot.
-                if (e.version == 1 && e.configHash == configHash) Decode(e);
+                if (e.version == 1 && e.configHash == configHash) decoded = Decode(e);
                 return e;
             }
             catch (Exception) { return null; }
@@ -118,7 +104,7 @@ namespace Rotation.Battle
             if (state != null && state.status != RotationRunStatus.Playing && IsEmptyPiece(state.current))
                 state.current = null;
             if (state != null && IsEmptyPiece(state.failedPiece)) state.failedPiece = null;
-            return new RotationBattleSimulation(levels, rules, state, catalog).Snapshot;
+            return validator.ValidateAndNormalize(state);
         }
         private static bool IsEmptyPiece(RotationPiece piece) => piece != null
             && string.IsNullOrEmpty(piece.type) && string.IsNullOrEmpty(piece.color) && string.IsNullOrEmpty(piece.effectId)

@@ -1111,6 +1111,7 @@ GameObject:
   m_Component:
   - component: {fileID: 316722681719720289}
   - component: {fileID: 910210000000000146}
+  - component: {fileID: 920210000000000001}
   m_Layer: 5
   m_Name: SettingView
   m_TagString: Untagged
@@ -1268,6 +1269,7 @@ GameObject:
   - component: {fileID: 576682414781190490}
   - component: {fileID: 6118835014610135319}
   - component: {fileID: 6038622512937648524}
+  - component: {fileID: 890200000000000001}
   m_Layer: 5
   m_Name: PlanB
   m_TagString: Untagged
@@ -1559,6 +1561,7 @@ GameObject:
   - component: {fileID: 8273560734273632815}
   - component: {fileID: 5714511298631711476}
   - component: {fileID: 3311521766046980755}
+  - component: {fileID: 890200000000000002}
   m_Layer: 5
   m_Name: SoundBtn
   m_TagString: Untagged
@@ -1698,6 +1701,7 @@ GameObject:
   - component: {fileID: 2982960152902942835}
   - component: {fileID: 8031923464371633631}
   - component: {fileID: 8776792257289311772}
+  - component: {fileID: 890200000000000003}
   m_Layer: 5
   m_Name: ComfirmBtn
   m_TagString: Untagged
@@ -2748,6 +2752,7 @@ GameObject:
   - component: {fileID: 4247207735208620748}
   - component: {fileID: 1224250253015270952}
   - component: {fileID: 6164355107316107488}
+  - component: {fileID: 890200000000000004}
   m_Layer: 5
   m_Name: CloseBtn
   m_TagString: Untagged
@@ -2885,6 +2890,7 @@ GameObject:
   - component: {fileID: 154613977178710915}
   - component: {fileID: 6197633491598788775}
   - component: {fileID: 5919667927929635681}
+  - component: {fileID: 890200000000000005}
   m_Layer: 5
   m_Name: PlanA
   m_TagString: Untagged
@@ -3423,3 +3429,86 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
+--- !u!114 &920210000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2558938437758729522}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d5c6b0ab66f4e82882f8210b9d3f2b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  targets:
+  - target: {fileID: 8828185156972915605}
+    safeAnchorMin: {x: 0, y: 0}
+    safeAnchorMax: {x: 1, y: 1}
+    avoidMenuButton: 1
+  menuButtonPadding: 12
+--- !u!114 &890200000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2672166583750594348}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 910210000000000143}
+--- !u!114 &890200000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3646369312731487852}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 910210000000000141}
+--- !u!114 &890200000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3995758992652307232}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 910210000000000144}
+--- !u!114 &890200000000000004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7979205013437398208}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 910210000000000145}
+--- !u!114 &890200000000000005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8035141710336147287}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 910210000000000142}

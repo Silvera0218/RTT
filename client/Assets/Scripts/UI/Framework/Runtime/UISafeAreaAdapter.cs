@@ -1,6 +1,7 @@
 using System;
 using MiniGameKit.Core;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace MiniGameKit.UI
 {
@@ -36,6 +37,7 @@ namespace MiniGameKit.UI
         }
 
         [SerializeField] private TargetBinding[] targets = Array.Empty<TargetBinding>();
+        [SerializeField, Min(0f)] private float menuButtonPadding = 12f;
         private TargetState[] originalStates;
         private RectTransform displayRoot;
         private IDeviceService deviceService;
@@ -52,23 +54,12 @@ namespace MiniGameKit.UI
 
         private void CaptureTargets()
         {
+            ValidateBindings();
             displayRoot = (RectTransform)transform;
-            if (targets == null || targets.Length == 0)
-                throw new InvalidOperationException(name + " safe-area adapter has no serialized targets.");
-
             var states = new TargetState[targets.Length];
             for (int index = 0; index < targets.Length; index++)
             {
-                RectTransform target = targets[index]?.Target;
-                if (target == null || target == displayRoot || !target.IsChildOf(displayRoot))
-                    throw new InvalidOperationException(name + " has an invalid safe-area target at index " + index + ".");
-                for (int previous = 0; previous < index; previous++)
-                {
-                    RectTransform other = targets[previous].Target;
-                    if (target == other || target.IsChildOf(other) || other.IsChildOf(target))
-                        throw new InvalidOperationException(name + " safe-area targets overlap: " + target.name + ".");
-                }
-
+                RectTransform target = targets[index].Target;
                 states[index] = new TargetState
                 {
                     Parent = (RectTransform)target.parent,
@@ -78,6 +69,44 @@ namespace MiniGameKit.UI
             }
             originalStates = states;
         }
+
+        /// <summary>校验序列化契约，供运行时和构建审计共同使用；不修改布局。</summary>
+        public void ValidateBindings()
+        {
+            var root = (RectTransform)transform;
+            if (float.IsNaN(menuButtonPadding) || float.IsInfinity(menuButtonPadding) || menuButtonPadding < 0f)
+                throw new InvalidOperationException(name + " has invalid menu-button padding.");
+            if (targets == null || targets.Length == 0)
+                throw new InvalidOperationException(name + " safe-area adapter has no serialized targets.");
+            for (int index = 0; index < targets.Length; index++)
+            {
+                RectTransform target = targets[index]?.Target;
+                if (target == null || target == root || !target.IsChildOf(root))
+                    throw new InvalidOperationException(name + " has an invalid safe-area target at index " + index + ".");
+                Vector2 min = targets[index].SafeAnchorMin;
+                Vector2 max = targets[index].SafeAnchorMax;
+                if (!ValidAnchor(min) || !ValidAnchor(max) || min.x > max.x || min.y > max.y)
+                    throw new InvalidOperationException(name + " has invalid safe-area anchors: " + target.name + ".");
+                var fitter = target.GetComponent<AspectRatioFitter>();
+                var sizeFitter = target.GetComponent<ContentSizeFitter>();
+                var parentLayout = target.parent.GetComponent<LayoutGroup>();
+                if ((fitter != null && fitter.enabled && fitter.aspectMode != AspectRatioFitter.AspectMode.None)
+                    || (sizeFitter != null && sizeFitter.enabled
+                        && (sizeFitter.horizontalFit != ContentSizeFitter.FitMode.Unconstrained
+                            || sizeFitter.verticalFit != ContentSizeFitter.FitMode.Unconstrained))
+                    || (parentLayout != null && parentLayout.enabled))
+                    throw new InvalidOperationException(name + " safe-area target is controlled by another layout component: " + target.name + ".");
+                for (int previous = 0; previous < index; previous++)
+                {
+                    RectTransform other = targets[previous].Target;
+                    if (target == other || target.IsChildOf(other) || other.IsChildOf(target))
+                        throw new InvalidOperationException(name + " safe-area targets overlap: " + target.name + ".");
+                }
+            }
+        }
+
+        private static bool ValidAnchor(Vector2 anchor)
+            => anchor.x >= 0f && anchor.x <= 1f && anchor.y >= 0f && anchor.y <= 1f;
 
         private void OnEnable() => ApplyNow();
         private void LateUpdate() => Apply(false);
@@ -104,8 +133,8 @@ namespace MiniGameKit.UI
                     TargetBinding binding = targets[index];
                     TargetState original = originalStates[index];
                     if (binding.Target == null || original.Parent == null) continue;
-                    Vector2 minDelta = insets.GetOffset(size, binding.SafeAnchorMin, binding.AvoidMenuButton);
-                    Vector2 maxDelta = insets.GetOffset(size, binding.SafeAnchorMax, binding.AvoidMenuButton);
+                    Vector2 minDelta = insets.GetOffset(size, binding.SafeAnchorMin, binding.AvoidMenuButton, menuButtonPadding);
+                    Vector2 maxDelta = insets.GetOffset(size, binding.SafeAnchorMax, binding.AvoidMenuButton, menuButtonPadding);
                     // Convert through the display root, even when an intermediate container uses AspectRatioFitter.
                     Vector2 localMin = original.Parent.InverseTransformVector(displayRoot.TransformVector(minDelta));
                     Vector2 localMax = original.Parent.InverseTransformVector(displayRoot.TransformVector(maxDelta));

@@ -43,6 +43,7 @@ namespace MiniGameKit.Template.Editor
                 });
                 Add(package, "Config", "Config/Json", nameof(TemplateConfigJsonFilterRule), "config");
                 Add(package, "Scenes", "Scenes", "CollectScene", "scene");
+                Add(package, "Audio", "Audio", "CollectAll", "audio", "PackDirectory");
                 Add(package, "UI", "UIPrefab", nameof(RotationPrefabFilter), "ui");
                 foreach (string folder in new[] { "UI", "Fonts", "Spine", "Effects", "Eff", "Input" })
                     if (AssetDatabase.IsValidFolder(Root + folder)) Add(package, folder + "Assets", folder,
@@ -60,12 +61,12 @@ namespace MiniGameKit.Template.Editor
             }
         }
 
-        private static void Add(Y.AssetBundleCollectorPackage package, string group, string path, string filter, string tags)
+        private static void Add(Y.AssetBundleCollectorPackage package, string group, string path, string filter, string tags, string packRule = "PackSeparately")
         {
             YooAssetCollectorService.AddGroup(package, group, new Y.AssetBundleCollector
             {
                 CollectPath = Root + path, CollectorType = Y.ECollectorType.MainAssetCollector,
-                AddressRuleName = nameof(TemplateAddressRule), PackRuleName = "PackSeparately",
+                AddressRuleName = nameof(TemplateAddressRule), PackRuleName = packRule,
                 FilterRuleName = filter, AssetTags = tags
             });
         }
@@ -75,6 +76,7 @@ namespace MiniGameKit.Template.Editor
             global::Rotation.LevelEditor.RotationLevelEditorStorage.ValidateSaved();
             RotationBattleSetup.Validate();
             RotationSettlementSetup.Validate();
+            RotationAudioSetup.Validate();
             var result = Y.AssetBundleCollectorSettingData.Setting.BeginCollect(Settings.PackageName, false, true);
             RotationBuildPolicy.ValidateDependencies(result.CollectAssets.Select(asset => asset.AssetInfo.AssetPath));
             RotationResourceAudit.ValidateNoRemoteStartupLoading(result.CollectAssets.Select(asset => asset.AssetInfo.AssetPath));
@@ -88,6 +90,8 @@ namespace MiniGameKit.Template.Editor
             ValidateBuildInputs(version);
             using (RotationBuildPolicy.BeginBuild(target))
             {
+                if (target == BuildTarget.WebGL)
+                    MiniGameKit.EditorTools.WechatMiniGameAssetOptimizer.OptimizeAssetsForWebGL(false);
                 RotationResourceAudit.ValidateForBuild();
                 ConfigureCollectors();
                 var parameters = new Y.ScriptableBuildParameters

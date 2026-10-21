@@ -28,9 +28,24 @@ namespace MiniGameKit.Template.Editor
             ValidateSymbols(target);
             if (CollectingPlatform.HasValue) throw new InvalidOperationException("A Rotation asset build is already active.");
             CollectingPlatform = Selected;
-            return new BuildScope();
+            return new BuildScope(target == BuildTarget.WebGL && Selected == RotationBuildPlatform.Wechat);
         }
-        private sealed class BuildScope : IDisposable { public void Dispose() => CollectingPlatform = null; }
+        private sealed class BuildScope : IDisposable
+        {
+            private readonly WebGLTextureSubtarget previous;
+            private readonly bool astc;
+            public BuildScope(bool astc)
+            {
+                this.astc = astc;
+                previous = EditorUserBuildSettings.webGLBuildSubtarget;
+                if (astc) EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC;
+            }
+            public void Dispose()
+            {
+                if (astc) EditorUserBuildSettings.webGLBuildSubtarget = previous;
+                CollectingPlatform = null;
+            }
+        }
 
         public static void ValidateSymbols(BuildTarget target)
         {
@@ -155,6 +170,8 @@ namespace MiniGameKit.Template.Editor
             if (platform != RotationBuildPlatform.Manual) symbols.Add(platform == RotationBuildPlatform.Wechat ? "ROTATION_WECHAT" : "ROTATION_DOUYIN");
             PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL, string.Join(";", symbols));
             profile.platform = platform;
+            if (platform == RotationBuildPlatform.Wechat)
+                EditorUserBuildSettings.webGLBuildSubtarget = WebGLTextureSubtarget.ASTC;
             EditorUtility.SetDirty(profile); AssetDatabase.SaveAssetIfDirty(profile);
         }
     }

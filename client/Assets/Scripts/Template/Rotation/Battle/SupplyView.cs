@@ -35,7 +35,7 @@ namespace Rotation.Battle
         {
             if (options == null || options.Length != 3 || confirmButton == null || refreshButton == null || nextButton == null || coinCount == null || refreshText == null || adSettings == null || storeButton == null || coinArea == null || interaction == null)
                 throw new InvalidOperationException("SupplyView requires serialized bindings.");
-            foreach (var slot in options) { if (slot == null) throw new InvalidOperationException("Supply option missing."); slot.ValidateBindings(true); }
+            foreach (var slot in options) { if (slot == null) throw new InvalidOperationException("Supply option missing."); slot.ValidateBindings(true, requireCount: false); }
             foreach (var button in new[] { confirmButton, refreshButton, nextButton })
                 if (button.targetGraphic == null || !button.targetGraphic.raycastTarget) throw new InvalidOperationException("Supply button graphic missing.");
         }
@@ -47,7 +47,7 @@ namespace Rotation.Battle
             {
                 var item = catalog.IsVisible(state.options[i]) ? catalog.Get(state.options[i]) : null;
                 options[i].Render(item, 1, sprites, Select, !busy && !state.claimed,
-                    item?.Id == (state.claimed ? state.received : state.selected), item != null && item.UnlockStage == state.levelIndex);
+                    item?.Id == (state.claimed ? state.received : state.selected), item != null && item.UnlockStage == state.levelIndex, showQuantity: false);
             }
             confirmButton.gameObject.SetActive(!state.claimed); refreshButton.gameObject.SetActive(!state.claimed); nextButton.gameObject.SetActive(state.claimed);
             confirmButton.interactable = !busy && !string.IsNullOrEmpty(state.selected);

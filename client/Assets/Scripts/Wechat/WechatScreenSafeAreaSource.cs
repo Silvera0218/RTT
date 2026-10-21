@@ -15,6 +15,7 @@ namespace MiniGameKit.Wechat
         private int screenWidth;
         private int screenHeight;
         private float nextRefresh;
+        private int lastRefreshFrame = -1;
         private bool hasAttempt;
         private bool hasInsets;
         private bool warned;
@@ -24,8 +25,9 @@ namespace MiniGameKit.Wechat
         public bool TryGetSafeArea(bool forceRefresh, out SafeAreaInsets insets)
         {
 #if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
-            if (!forceRefresh && hasAttempt && screenWidth == Screen.width && screenHeight == Screen.height
-                && Time.unscaledTime < nextRefresh)
+            bool resized = screenWidth != Screen.width || screenHeight != Screen.height;
+            if (hasAttempt && !resized
+                && (lastRefreshFrame == Time.frameCount || (!forceRefresh && Time.unscaledTime < nextRefresh)))
             {
                 insets = cachedInsets;
                 return hasInsets;
@@ -35,7 +37,9 @@ namespace MiniGameKit.Wechat
             screenWidth = Screen.width;
             screenHeight = Screen.height;
             nextRefresh = Time.unscaledTime + RefreshIntervalSeconds;
-            hasInsets = false;
+            lastRefreshFrame = Time.frameCount;
+            // 同一尺寸下短暂读取失败时保留上次有效结果，避免 UI 突然跳回全屏。
+            if (resized) hasInsets = false;
             try
             {
                 var info = WX.GetWindowInfo();
@@ -43,7 +47,7 @@ namespace MiniGameKit.Wechat
                 if (safe == null)
                     throw new InvalidOperationException("GetWindowInfo returned no safe area.");
 
-                float capsuleBottom = 0f;
+                float capsuleBottom = hasInsets ? cachedInsets.MenuButtonBottom * Convert.ToSingle(info.screenHeight) : 0f;
                 try
                 {
                     var capsule = WX.GetMenuButtonBoundingClientRect();
@@ -55,16 +59,19 @@ namespace MiniGameKit.Wechat
                 }
 
                 // safeArea and the capsule use top-left screen coordinates, not Unity render pixels.
-                hasInsets = SafeAreaInsets.TryCreate(Convert.ToSingle(info.screenWidth), Convert.ToSingle(info.screenHeight),
+                bool valid = SafeAreaInsets.TryCreate(Convert.ToSingle(info.screenWidth), Convert.ToSingle(info.screenHeight),
                     Convert.ToSingle(safe.left), Convert.ToSingle(safe.right), Convert.ToSingle(safe.top),
-                    Convert.ToSingle(safe.bottom), capsuleBottom, out cachedInsets);
-                if (!hasInsets) throw new InvalidOperationException("GetWindowInfo returned invalid safe-area bounds.");
+                    Convert.ToSingle(safe.bottom), capsuleBottom, out SafeAreaInsets freshInsets);
+                if (!valid) throw new InvalidOperationException("GetWindowInfo returned invalid safe-area bounds.");
+                cachedInsets = freshInsets;
+                hasInsets = true;
                 warned = false;
             }
             catch (Exception exception)
             {
                 if (!warned)
-                    Debug.LogWarning("[WechatScreenSafeAreaSource] Using Unity safe area until the next retry: " + exception.Message);
+                    Debug.LogWarning("[WechatScreenSafeAreaSource] Retrying with "
+                        + (hasInsets ? "cached" : "Unity") + " safe area: " + exception.Message);
                 warned = true;
             }
 

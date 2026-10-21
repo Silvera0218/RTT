@@ -498,6 +498,7 @@ GameObject:
   m_Component:
   - component: {fileID: 2552521210915931268}
   - component: {fileID: 7000000000000000005}
+  - component: {fileID: 920210000000000001}
   m_Layer: 5
   m_Name: StorePopupView
   m_TagString: Untagged
@@ -1099,6 +1100,7 @@ GameObject:
   - component: {fileID: 4072117296179507603}
   - component: {fileID: 65391906197359484}
   - component: {fileID: 7000000000000000003}
+  - component: {fileID: 890200000000000002}
   m_Layer: 5
   m_Name: CloseBtn
   m_TagString: Untagged
@@ -1844,3 +1846,34 @@ MonoBehaviour:
   cost: {fileID: 4234471398105596962}
   buyButton: {fileID: 7000000000000000001}
   closeButton: {fileID: 7000000000000000003}
+--- !u!114 &920210000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2661659367917900501}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d5c6b0ab66f4e82882f8210b9d3f2b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  targets:
+  - target: {fileID: 6238939089850193109}
+    safeAnchorMin: {x: 0, y: 0}
+    safeAnchorMax: {x: 1, y: 1}
+    avoidMenuButton: 1
+  menuButtonPadding: 12
+--- !u!114 &890200000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5324366410606443931}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 7000000000000000003}

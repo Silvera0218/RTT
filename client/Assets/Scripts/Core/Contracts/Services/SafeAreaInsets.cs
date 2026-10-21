@@ -41,12 +41,16 @@ namespace MiniGameKit.Core
         }
 
         /// <summary>Maps an authored anchor into the safe rectangle, preserving authored margins.</summary>
-        public Vector2 GetOffset(Vector2 displaySize, Vector2 anchor, bool avoidMenuButton)
+        public Vector2 GetOffset(Vector2 displaySize, Vector2 anchor, bool avoidMenuButton,
+            float menuButtonPadding = 0f)
         {
-            float top = avoidMenuButton ? Mathf.Max(Top, MenuButtonBottom) : Top;
+            // 胶囊额外间距使用 Canvas 单位；无胶囊时仍以系统安全区为准。
+            float top = Top * displaySize.y;
+            if (avoidMenuButton && MenuButtonBottom > 0f)
+                top = Mathf.Max(top, MenuButtonBottom * displaySize.y + menuButtonPadding);
             return new Vector2(
                 Mathf.Lerp(Left, -Right, anchor.x) * displaySize.x,
-                Mathf.Lerp(Bottom, -top, anchor.y) * displaySize.y);
+                Mathf.Lerp(Bottom * displaySize.y, -top, anchor.y));
         }
 
         private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

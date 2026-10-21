@@ -14,6 +14,8 @@
     "MiniGameKit.Template.Rotation.LevelEditor",
     "MiniGameKit.Template",
     "MiniGameKit.Effects",
+    "MiniGameKit.Animation.Spine",
+    "spine-unity",
     "UnityEngine.UI",
     "Unity.TextMeshPro"
   ],

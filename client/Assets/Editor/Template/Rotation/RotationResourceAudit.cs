@@ -30,6 +30,7 @@ namespace MiniGameKit.Template.Editor
                 .Select(name => config.Get(new UIViewKey("rotation." + name)))
                 .Where(item => !item.IsBuiltIn).Select(item => item.Address)
                 .Concat(RotationAtlasSetup.RequiredAddresses)
+                .Concat(Enum.GetValues(typeof(RotationSound)).Cast<RotationSound>().Select(RotationAudioService.Address))
                 .Concat(new[] { TemplateYooAssetBuild.Settings.MainSceneAddress, "Config/ConstCfgs",
                     "Config/ItemCfgs", "Config/SpecialBlockCfgs", "Config/RotationLevelCfgs" }).ToArray();
         }
@@ -81,6 +82,7 @@ namespace MiniGameKit.Template.Editor
             Check(errors, "Store bindings/features", RotationStoreSetup.Validate);
             Check(errors, "Item config and bindings", RotationItemSetup.Validate);
             Check(errors, "Settlement bindings", RotationSettlementSetup.Validate);
+            Check(errors, "Audio resources and score feedback", RotationAudioSetup.Validate);
             Check(errors, "Pause bindings", RotationPauseSetup.Validate);
             Check(errors, "Setting bindings", RotationSettingSetup.Validate);
             Check(errors, "MainView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.MainPath).GetComponent<MainView>().ValidateBindings());
@@ -161,6 +163,27 @@ namespace MiniGameKit.Template.Editor
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 if (prefab == null) throw new InvalidOperationException("Prefab is missing.");
+                var safeArea = prefab.GetComponent<UISafeAreaAdapter>();
+                if (safeArea == null) throw new InvalidOperationException("Missing root UISafeAreaAdapter.");
+                safeArea.ValidateBindings();
+                var safeTargets = new SerializedObject(safeArea).FindProperty("targets");
+                string[] expectedTargets = page == "LoadingView" ? new[] { "SafeContent", "FailurePanel/SafeContent" }
+                    : page == "SettleView" ? new[] { "SuccessPanel", "FailPanel" } : new[] { "Panel" };
+                if (safeTargets.arraySize != expectedTargets.Length)
+                    throw new InvalidOperationException("Unexpected safe-area target count.");
+                for (int i = 0; i < safeTargets.arraySize; i++)
+                {
+                    var target = safeTargets.GetArrayElementAtIndex(i);
+                    if (target.FindPropertyRelative("target").objectReferenceValue != prefab.transform.Find(expectedTargets[i]))
+                        throw new InvalidOperationException("Wrong safe-area content target: " + expectedTargets[i]);
+                    if (!target.FindPropertyRelative("avoidMenuButton").boolValue)
+                        throw new InvalidOperationException("Safe-area target must avoid the mini-game capsule: " + i);
+                    Vector2 min = page == "BattleBagView" ? new Vector2(0.5f, 0.5f) : Vector2.zero;
+                    Vector2 max = page == "BattleBagView" ? new Vector2(0.5f, 0.5f) : Vector2.one;
+                    if (target.FindPropertyRelative("safeAnchorMin").vector2Value != min
+                        || target.FindPropertyRelative("safeAnchorMax").vector2Value != max)
+                        throw new InvalidOperationException("Wrong safe-area influence anchors: " + i);
+                }
                 foreach (var component in prefab.GetComponentsInChildren<Component>(true))
                     if (component == null) errors.Add(path + ": missing component script.");
                 var view = prefab.GetComponent(type);

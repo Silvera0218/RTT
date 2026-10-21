@@ -69,7 +69,7 @@ namespace MiniGameKit.Template.Editor
             HideItemIcons(root);
         }
         public static void BindBattleCurrency(GameObject root) => Currency(root, Get<BattleView>(root, ""), "Panel/TopArea/CoinIcon", "Panel/TopArea/CointCount");
-        public static void BindSettleCurrency(GameObject root) => Currency(root, Get<SettleView>(root, ""), "SuccessPanel/CoinIcon", "SuccessPanel/CoinCount");
+        public static void BindSettleCurrency(GameObject root) => Currency(root, Get<SettleView>(root, ""), "SuccessPanel/CoinIcon", "SuccessPanel/CoinCount", "SuccessPanel/Text");
         private static void Currency(GameObject root, Component view, params string[] paths)
         {
             var fields = new SerializedObject(view); var array = fields.FindProperty("coinDisplays"); array.arraySize = paths.Length;

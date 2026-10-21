@@ -37,7 +37,8 @@ namespace Rotation.Battle
         {
             Service?.ReturnOwner(this);
             if (Service == null) return;
-            var size = Vector2.one * Mathf.Max(24, progress.fillRect.rect.height);
+            // Preserve the authored 32-pixel size instead of enlarging it to the progress bar height.
+            var size = Vector2.one * 32f;
             Service.TryPlay(RotationEffects.ScoreBar, new UIEffectRequest(overlay, ScorePosition(), size, this), out score);
         }
         private Vector2 ScorePosition()
@@ -87,9 +88,15 @@ namespace Rotation.Battle
             for (int i = Mathf.Max(0, after); i < Mathf.Min(before, hearts.Length); i++)
             {
                 var rect = hearts[i].rectTransform;
-                Vector2 position = overlay.InverseTransformPoint(rect.TransformPoint(rect.rect.center));
-                float size = Mathf.Max(rect.rect.width, rect.rect.height) * rect.lossyScale.x / Mathf.Max(.001f, overlay.lossyScale.x) * 1.8f;
-                Service.TryPlay(RotationEffects.Hp, new UIEffectRequest(overlay, position, Vector2.one * size, this), out _);
+                rect.GetWorldCorners(corners);
+                Vector2 bottomLeft = overlay.InverseTransformPoint(corners[0]);
+                Vector2 topLeft = overlay.InverseTransformPoint(corners[1]);
+                Vector2 topRight = overlay.InverseTransformPoint(corners[2]);
+                Vector2 bottomRight = overlay.InverseTransformPoint(corners[3]);
+                Vector2 position = (bottomLeft + topRight) * .5f;
+                // Fit the visible heart to the icon, independently of Canvas scale and parent transforms.
+                Vector2 size = new Vector2(Vector2.Distance(bottomLeft, bottomRight), Vector2.Distance(bottomLeft, topLeft));
+                Service.TryPlay(RotationEffects.Hp, new UIEffectRequest(overlay, position, size, this), out _);
             }
         }
         public Vector2 CaptureItemPosition(RectTransform source) => overlay.InverseTransformPoint(source.TransformPoint(source.rect.center));

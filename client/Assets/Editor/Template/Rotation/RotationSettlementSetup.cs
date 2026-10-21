@@ -50,7 +50,7 @@ namespace MiniGameKit.Template.Editor
                     target.FindPropertyRelative("target").objectReferenceValue = Node(root, i == 0 ? "SuccessPanel" : "FailPanel");
                     target.FindPropertyRelative("safeAnchorMin").vector2Value = Vector2.zero;
                     target.FindPropertyRelative("safeAnchorMax").vector2Value = Vector2.one;
-                    target.FindPropertyRelative("avoidMenuButton").boolValue = false;
+                    target.FindPropertyRelative("avoidMenuButton").boolValue = true;
                 }
                 safeFields.ApplyModifiedPropertiesWithoutUndo(); Set(fields, "safeArea", safe);
                 fields.FindProperty("adSettings").objectReferenceValue = AssetDatabase.LoadAssetAtPath<RewardedAdSettings>("Assets/Resources/Config/RewardedAdSettings.asset");
@@ -83,14 +83,22 @@ namespace MiniGameKit.Template.Editor
                     throw new InvalidOperationException("Settlement button binding mismatch: " + Buttons[i]);
             }
             var targets = new SerializedObject(root.GetComponent<UISafeAreaAdapter>()).FindProperty("targets");
+            root.GetComponent<UISafeAreaAdapter>().ValidateBindings();
             if (targets.arraySize != 2) throw new InvalidOperationException("Settlement safe-area targets missing.");
             for (int i = 0; i < 2; i++)
-                if (targets.GetArrayElementAtIndex(i).FindPropertyRelative("target").objectReferenceValue != Node(root, i == 0 ? "SuccessPanel" : "FailPanel"))
+                if (targets.GetArrayElementAtIndex(i).FindPropertyRelative("target").objectReferenceValue != Node(root, i == 0 ? "SuccessPanel" : "FailPanel")
+                    || !targets.GetArrayElementAtIndex(i).FindPropertyRelative("avoidMenuButton").boolValue)
                     throw new InvalidOperationException("Settlement safe-area binding mismatch.");
             if (Node(root, "SuccessPanel").gameObject.activeSelf || Node(root, "FailPanel").gameObject.activeSelf)
                 throw new InvalidOperationException("Settlement panels must be hidden until data is bound.");
             var bg = (RectTransform)Node(root, "Bg");
-            if (bg.anchorMin != Vector2.zero || bg.anchorMax != Vector2.one || bg.offsetMin != Vector2.zero || bg.offsetMax != Vector2.zero)
+            // EnvelopeParent drives these values during layout, including nonzero sizeDelta
+            // on other aspect ratios. A prefab asset's stored anchors are not its final layout.
+            var fitter = bg.GetComponent<AspectRatioFitter>();
+            bool coversParent = fitter != null && fitter.enabled && bg.gameObject.activeSelf
+                && fitter.aspectMode == AspectRatioFitter.AspectMode.EnvelopeParent
+                && fitter.aspectRatio > 0f && !float.IsInfinity(fitter.aspectRatio);
+            if (!coversParent && (bg.anchorMin != Vector2.zero || bg.anchorMax != Vector2.one || bg.offsetMin != Vector2.zero || bg.offsetMax != Vector2.zero))
                 throw new InvalidOperationException("Settlement background must stretch to the full screen.");
         }
         private static Transform Node(GameObject root, string path) => root.transform.Find(path)

@@ -50,8 +50,8 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   graphic: {fileID: 1141}
-  referenceSize: {x: 3.1072, y: 2.0491}
-  referenceCenter: {x: -0.6786999999999997, y: 0.07045000000000001}
+  referenceSize: {x: 0.7735, y: 0.6393214}
+  referenceCenter: {x: -0.009100025, y: -0.042575016}
 --- !u!1 &1002
 GameObject:
   m_ObjectHideFlags: 0

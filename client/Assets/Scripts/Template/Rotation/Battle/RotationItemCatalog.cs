@@ -83,6 +83,12 @@ namespace Rotation.Battle
             if (Unlocked(SupplyUnlockLevel - 1).Length < 3) throw new FormatException("The first supply requires at least three unlocked items.");
         }
         public RotationItemDefinition Get(string id) => id != null && items.TryGetValue(id, out var item) ? item : null;
+        internal bool HasUnlockedSpecial(int stage)
+        {
+            foreach (var item in items.Values)
+                if (item.Special && item.UnlockStage <= stage && IsVisible(item.Id)) return true;
+            return false;
+        }
         public RotationItemDefinition[] Unlocked(int stage) => All.Where(i => i.UnlockStage <= stage && IsVisible(i.Id)).ToArray();
     }
 }

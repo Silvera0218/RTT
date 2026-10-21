@@ -13,6 +13,7 @@ namespace Rotation
     public sealed class RotationApplicationModule : IApplicationModule, IStartupStep
     {
         private DataManager data;
+        private RotationAudioService audio;
         private Battle.RotationBattleFlow battles;
         private readonly UnityEngine.EventSystems.EventSystem eventSystem;
         private readonly UnityEngine.Transform servicesRoot;
@@ -27,6 +28,8 @@ namespace Rotation
             registry.Register(settings);
             RuntimeAudio.Configure(servicesRoot);
             settings.ApplyAudio();
+            audio = new RotationAudioService(registry.Resolve<IAssetService>());
+            registry.Register(audio);
             var backend = new HttpBackendClient();
             registry.Register<IBackendClient>(backend);
             data = new DataManager(registry.Resolve<IAssetService>());
@@ -43,10 +46,11 @@ namespace Rotation
                 registry.Resolve<ILoadingOverlayService>(), registry.Resolve<IUISpriteAtlasService>(), backend, battles));
         }
         public IEnumerable<IStartupStep> CreateStartupSteps() { yield return this; }
-        public Task ExecuteAsync(IServiceScope scope, CancellationToken token) => data.InitializeAsync(token);
-        public Task RollbackAsync(IServiceScope scope, CancellationToken token) { data.UnloadAll(); return Task.CompletedTask; }
+        public async Task ExecuteAsync(IServiceScope scope, CancellationToken token)
+        { await data.InitializeAsync(token); await audio.InitializeAsync(token); }
+        public Task RollbackAsync(IServiceScope scope, CancellationToken token) { audio.Dispose(); data.UnloadAll(); return Task.CompletedTask; }
         public void OnApplicationPause(bool paused) { if (paused) battles?.Suspend(); }
         public void OnApplicationQuit() => battles?.Save();
-        public void Shutdown() { battles?.Dispose(); RuntimeAudio.Clear(); }
+        public void Shutdown() { battles?.Dispose(); RuntimeAudio.Clear(); audio?.Dispose(); }
     }
 }

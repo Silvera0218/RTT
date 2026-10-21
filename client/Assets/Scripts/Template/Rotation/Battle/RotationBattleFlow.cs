@@ -60,7 +60,7 @@ namespace Rotation.Battle
                 && !p.Key.StartsWith("rotation_battle_revive_", StringComparison.Ordinal))
                 .OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => "rotation.battle." + p.Key.Substring("rotation_battle_".Length) + "=" + p.Value.value));
-            saves = new RotationBattleSaveService(new RotationBattlePrefsStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items);
+            saves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items);
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
             RefreshMain();
@@ -153,6 +153,7 @@ namespace Rotation.Battle
             var model = state == null ? new RotationBattleSimulation(levels, rules, unchecked((uint)DateTime.UtcNow.Ticks), items)
                 : new RotationBattleSimulation(levels, rules, state, items);
             controller = new RotationBattleController(battle.View, eventSystem, model, rules, saves, settings.Current.layout);
+            if (state == null) RotationAudioService.Play(RotationSound.Phase);
             controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled; controller.BagRequested += OnBagRequested;
             controller.Save();
         }

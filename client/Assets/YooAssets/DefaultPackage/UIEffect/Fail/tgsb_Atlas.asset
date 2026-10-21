@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a6b194f808b1af6499c93410e504af42, type: 3}
   m_Name: tgsb_Atlas
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   atlasFile: {fileID: 4900000, guid: bba949b6b66742f438ab09c73e3cb1f1, type: 3}
   materials:
   - {fileID: 2100000, guid: 62aeb54fcc8db534fa60922237f14acc, type: 2}

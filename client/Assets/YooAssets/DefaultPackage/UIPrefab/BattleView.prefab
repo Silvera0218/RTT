@@ -717,7 +717,8 @@ RectTransform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 890200000000000016}
   m_Father: {fileID: 1982776449009209545}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -857,6 +858,81 @@ MonoBehaviour:
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 0}
+  m_Type: 0
+  m_PreserveAspect: 1
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!1 &890200000000000015
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 890200000000000016}
+  - component: {fileID: 890200000000000017}
+  - component: {fileID: 890200000000000018}
+  m_Layer: 5
+  m_Name: ScoreParticleTemplate
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!224 &890200000000000016
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 890200000000000015}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 880100000000000002}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 14, y: 14}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!222 &890200000000000017
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 890200000000000015}
+  m_CullTransparentMesh: 1
+--- !u!114 &890200000000000018
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 890200000000000015}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 0
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
@@ -2140,8 +2216,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 137.9, y: 60}
+  m_AnchoredPosition: {x: -41.81421, y: 0}
+  m_SizeDelta: {x: 181.5285, y: 60}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &5109750267891692156
 CanvasRenderer:
@@ -2205,7 +2281,7 @@ MonoBehaviour:
   m_fontSizeMin: 18
   m_fontSizeMax: 72
   m_fontStyle: 0
-  m_HorizontalAlignment: 2
+  m_HorizontalAlignment: 4
   m_VerticalAlignment: 512
   m_textAlignment: 65535
   m_characterSpacing: 0
@@ -3103,6 +3179,8 @@ GameObject:
   - component: {fileID: 1326944099465260020}
   - component: {fileID: 890000000000000017}
   - component: {fileID: 880100000000000005}
+  - component: {fileID: 920210000000000001}
+  - component: {fileID: 890200000000000014}
   m_Layer: 5
   m_Name: BattleView
   m_TagString: Untagged
@@ -3147,6 +3225,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   presentation: {fileID: 11400000, guid: deaf7b320c364e37b3d4b1313175d97c, type: 2}
   effects: {fileID: 880100000000000005}
+  scoreFeedback: {fileID: 890200000000000014}
   boardRoot: {fileID: 890000000000000001}
   cellTemplate: {fileID: 890000000000000005}
   currentPreview: {fileID: 1364182186823055839}
@@ -3214,6 +3293,40 @@ MonoBehaviour:
   - {fileID: 5901354198590800080}
   - {fileID: 8184354946919458793}
   - {fileID: 4505544919281894846}
+--- !u!114 &920210000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3184378008917265348}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d5c6b0ab66f4e82882f8210b9d3f2b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  targets:
+  - target: {fileID: 1982776449009209545}
+    safeAnchorMin: {x: 0, y: 0}
+    safeAnchorMax: {x: 1, y: 1}
+    avoidMenuButton: 1
+  menuButtonPadding: 12
+--- !u!114 &890200000000000014
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3184378008917265348}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 272cc392a72c4636bdee83be4decaaa4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  particleTemplate: {fileID: 890200000000000018}
+  overlay: {fileID: 880100000000000002}
+  progress: {fileID: 567274438902255365}
+  progressFill: {fileID: 6591326666405078262}
 --- !u!1 &3246828395785551280
 GameObject:
   m_ObjectHideFlags: 0
@@ -3533,6 +3646,7 @@ GameObject:
   - component: {fileID: 8348657887491954108}
   - component: {fileID: 5920179209010633189}
   - component: {fileID: 6329582240071277488}
+  - component: {fileID: 890200000000000003}
   m_Layer: 5
   m_Name: BagBtn
   m_TagString: Untagged
@@ -3658,6 +3772,19 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &890200000000000003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3501328124046377143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 6329582240071277488}
 --- !u!1 &3606315265655776588
 GameObject:
   m_ObjectHideFlags: 0
@@ -4216,6 +4343,7 @@ GameObject:
   - component: {fileID: 5943474115011133801}
   - component: {fileID: 5618961430050274734}
   - component: {fileID: 890000000000000006}
+  - component: {fileID: 890200000000000006}
   m_Layer: 5
   m_Name: PauseBtn
   m_TagString: Untagged
@@ -4340,6 +4468,19 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &890200000000000006
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3782564639037381092}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 890000000000000006}
 --- !u!1 &3852275973529787912
 GameObject:
   m_ObjectHideFlags: 0
@@ -4960,6 +5101,7 @@ GameObject:
   - component: {fileID: 7401148686996959055}
   - component: {fileID: 434698444337172089}
   - component: {fileID: 7000000000000000073}
+  - component: {fileID: 890200000000000008}
   m_Layer: 5
   m_Name: BagBtn
   m_TagString: Untagged
@@ -5085,6 +5227,19 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &890200000000000008
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4315408844091247096}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 7000000000000000073}
 --- !u!1 &4353037548255811927
 GameObject:
   m_ObjectHideFlags: 0
@@ -6690,8 +6845,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 104, y: -24}
-  m_SizeDelta: {x: 81.8, y: 48}
+  m_AnchoredPosition: {x: 124.4, y: -24}
+  m_SizeDelta: {x: 93.0978, y: 48}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7419675689569021427
 CanvasRenderer:
@@ -6755,7 +6910,7 @@ MonoBehaviour:
   m_fontSizeMin: 18
   m_fontSizeMax: 72
   m_fontStyle: 0
-  m_HorizontalAlignment: 2
+  m_HorizontalAlignment: 1
   m_VerticalAlignment: 512
   m_textAlignment: 65535
   m_characterSpacing: 0

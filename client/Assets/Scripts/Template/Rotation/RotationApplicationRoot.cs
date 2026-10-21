@@ -34,7 +34,15 @@ namespace Rotation
             modules = new IApplicationModule[] { new RotationApplicationModule(EventSystem, ServicesRoot) };
             return new AppServiceContext(MainCamera, UIRoot, UIConfig, RotationViews.Loading, EventSystem,
                 ServicesRoot, settings.MainSceneAddress, new AssetService(settings),
-                new MiniGameKit.Wechat.WechatScreenSafeAreaSource(), startupLoadingView);
+                CreateSafeAreaSource(), startupLoadingView);
+        }
+        private static MiniGameKit.Core.IScreenSafeAreaSource CreateSafeAreaSource()
+        {
+#if UNITY_WEBGL && ROTATION_DOUYIN && !UNITY_EDITOR
+            return new RotationDouyinSafeAreaSource();
+#else
+            return new MiniGameKit.Wechat.WechatScreenSafeAreaSource();
+#endif
         }
         protected override Task<bool> WaitForStartupRetryAsync(Exception error, CancellationToken token)
             => startupLoadingView.WaitForRetryAsync("启动失败", "资源准备失败，请检查网络后重试。\n" + error.Message, false, token);

@@ -188,6 +188,7 @@ GameObject:
   - component: {fileID: 2050052230664186298}
   - component: {fileID: 6357296963010247477}
   - component: {fileID: 5687681234845561388}
+  - component: {fileID: 890200000000000001}
   m_Layer: 5
   m_Name: Btn
   m_TagString: Untagged
@@ -723,9 +724,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   targets:
   - target: {fileID: 8667913892785000274}
-    safeAnchorMin: {x: 0.5, y: 0.5}
-    safeAnchorMax: {x: 0.5, y: 0.5}
-    avoidMenuButton: 0
+    safeAnchorMin: {x: 0, y: 0}
+    safeAnchorMax: {x: 1, y: 1}
+    avoidMenuButton: 1
+  menuButtonPadding: 12
 --- !u!114 &880000000000000036
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -968,3 +970,16 @@ MonoBehaviour:
   m_hasFontAssetChanged: 0
   m_baseMaterial: {fileID: 0}
   m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!114 &890200000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2742301419726654837}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 880000000000000035}

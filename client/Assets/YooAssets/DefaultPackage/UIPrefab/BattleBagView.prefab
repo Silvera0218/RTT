@@ -911,6 +911,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3982313837659019959}
   - component: {fileID: 7000000000000000019}
+  - component: {fileID: 920210000000000001}
   m_Layer: 5
   m_Name: BattleBagView
   m_TagString: Untagged
@@ -2539,6 +2540,8 @@ GameObject:
   - component: {fileID: 1974191232147489362}
   - component: {fileID: 6406756957414206801}
   - component: {fileID: 7000000000000000021}
+  - component: {fileID: 1732913396416353836}
+  - component: {fileID: 890200000000000001}
   m_Layer: 5
   m_Name: Bg
   m_TagString: Untagged
@@ -2561,7 +2564,7 @@ RectTransform:
   m_Father: {fileID: 3982313837659019959}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
-  m_AnchorMax: {x: 1, y: 1}
+  m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
@@ -2663,6 +2666,20 @@ MonoBehaviour:
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
+--- !u!114 &1732913396416353836
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5111648196910492994}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 86710e43de46f6f4bac7c8e50813a599, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  m_AspectMode: 4
+  m_AspectRatio: 0.4620853
 --- !u!1 &5251453380157796591
 GameObject:
   m_ObjectHideFlags: 0
@@ -3281,7 +3298,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 0.992156863, g: 0.980392157, b: 0.949019608, a: 0.392}
+  m_Color: {r: 0.99215686, g: 0.98039216, b: 0.9490196, a: 0.392}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -4215,6 +4232,7 @@ GameObject:
   - component: {fileID: 8860160253266414283}
   - component: {fileID: 5313988180820019575}
   - component: {fileID: 7000000000000000023}
+  - component: {fileID: 890200000000000002}
   m_Layer: 5
   m_Name: CloseBtn
   m_TagString: Untagged
@@ -4792,3 +4810,47 @@ MonoBehaviour:
   layerPath: "\u9053\u5177\u80CC\u5305/\u7EC4 20 \u62F7\u8D1D/\u94F2\u5B50"
   generatedType: text
   generatedTags: []
+--- !u!114 &920210000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2341152640379271064}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d5c6b0ab66f4e82882f8210b9d3f2b1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  targets:
+  - target: {fileID: 5417256839233768747}
+    safeAnchorMin: {x: 0.5, y: 0.5}
+    safeAnchorMax: {x: 0.5, y: 0.5}
+    avoidMenuButton: 1
+  menuButtonPadding: 12
+--- !u!114 &890200000000000001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5111648196910492994}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 7000000000000000021}
+--- !u!114 &890200000000000002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8013455237144893559}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 55af40b7be0f4eaa859be2474be4a8de, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  button: {fileID: 7000000000000000023}

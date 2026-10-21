@@ -12,6 +12,21 @@ namespace Rotation.Battle
         public bool NeedsSupply => state.status == RotationRunStatus.LevelComplete && state.levelIndex + 1 >= catalog.SupplyUnlockLevel
             && catalog.All.Any();
         public RotationInventoryEntry[] Inventory => state.inventory.Where(i => catalog.IsVisible(i.id)).Select(i => i.Clone()).ToArray();
+        internal int VisibleInventoryCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var entry in state.inventory) if (catalog.IsVisible(entry.id)) count++;
+                return count;
+            }
+        }
+        internal RotationInventoryEntry VisibleInventoryAt(int index)
+        {
+            foreach (var entry in state.inventory)
+                if (catalog.IsVisible(entry.id) && index-- == 0) return entry;
+            return null;
+        }
         public RotationSupplyState Supply => state.supply?.entered == true ? state.supply.Clone() : null;
 
         private void InitializeItems()
@@ -33,21 +48,62 @@ namespace Rotation.Battle
             else entry.count = checked(entry.count + count);
             return true;
         }
-        private string DominantColor() => state.board.GroupBy(c => c.color).OrderByDescending(g => g.Count())
-            .ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key).FirstOrDefault();
+        private string DominantColor()
+        {
+            string best = null;
+            int maximum = 0;
+            foreach (var color in RotationShapes.Types)
+            {
+                int count = 0;
+                foreach (var cell in state.board) if (cell.color == color) count++;
+                if (count > maximum || count > 0 && count == maximum && string.CompareOrdinal(color, best) < 0)
+                { best = color; maximum = count; }
+            }
+            return best;
+        }
+        private bool IsQuickItem(string id)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var entry = VisibleInventoryAt(i);
+                if (entry == null) break;
+                if (entry.id == id && entry.count > 0) return true;
+            }
+            return false;
+        }
+        private bool CanSpread()
+        {
+            PrepareCollision();
+            bool missing = false;
+            foreach (var cell in CurrentPhase.cells) if (!collision.Contains(cell)) { missing = true; break; }
+            if (!missing) return false;
+            // Eligibility needs only one empty neighbouring cell, not a sorted spread result.
+            if (state.board.Count == 0)
+            {
+                foreach (var direction in RotationBattleGeometry.SpreadDirections)
+                    if (rules.InBounds(direction.x, direction.y) && !collision.Contains(direction)) return true;
+            }
+            else foreach (var cell in state.board)
+                foreach (var direction in RotationBattleGeometry.SpreadDirections)
+                {
+                    var point = new RotationCell(cell.x + direction.x, cell.y + direction.y);
+                    if (rules.InBounds(point.x, point.y) && !collision.Contains(point)) return true;
+                }
+            return false;
+        }
         public bool CanUseItem(string id)
         {
             var item = catalog.Get(id);
             if (state.status != RotationRunStatus.Playing || state.current == null || item == null
-                || !Inventory.Take(3).Any(i => i.id == id && i.count > 0)) return false;
+                || !IsQuickItem(id)) return false;
             if (item.Special) return item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {
                 case RotationItemEffect.Dye: return DominantColor() is string color && color != state.current.color;
                 case RotationItemEffect.Repair: return state.lives < Math.Min(rules.InitialLives, item.Maximum);
                 case RotationItemEffect.Supply: return (long)CurrentLevel.Drops + state.extraDrops + SupplyAmount <= int.MaxValue;
-                case RotationItemEffect.Swap: return catalog.Unlocked(state.levelIndex).Any(i => i.Special);
-                case RotationItemEffect.Spread: return CurrentPhase.cells.Any(p => !state.board.Any(c => c.Position.Equals(p))) && SpreadRing().Count > 0;
+                case RotationItemEffect.Swap: return catalog.HasUnlockedSpecial(state.levelIndex);
+                case RotationItemEffect.Spread: return CanSpread();
                 default: return false;
             }
         }
@@ -82,9 +138,7 @@ namespace Rotation.Battle
         {
             var basis = state.board.Count > 0 ? state.board.Select(c => c.Position).ToArray() : new[] { new RotationCell(0, 0) };
             var occupied = RotationBattleGeometry.Occupied(state.board); var ring = new List<RotationCell>(); var seen = new HashSet<RotationCell>();
-            var directions = new[] { new RotationCell(1,0), new RotationCell(-1,0), new RotationCell(0,1), new RotationCell(0,-1),
-                new RotationCell(1,1), new RotationCell(1,-1), new RotationCell(-1,1), new RotationCell(-1,-1) };
-            foreach (var c in basis) foreach (var d in directions)
+            foreach (var c in basis) foreach (var d in RotationBattleGeometry.SpreadDirections)
             {
                 var p = new RotationCell(c.x + d.x, c.y + d.y);
                 if (rules.InBounds(p.x, p.y) && !occupied.Contains(p) && seen.Add(p)) ring.Add(p);
@@ -172,12 +226,12 @@ namespace Rotation.Battle
                     var growth = System.Numerics.BigInteger.Pow(100 + item.Amount, removed.Length) - denominator;
                     int extra = checked((int)(((System.Numerics.BigInteger)snapshot * growth * 2 + denominator) / (denominator * 2)));
                     state.totalScore = checked(state.totalScore + extra); state.levelScore = checked(state.levelScore + extra);
-                    Emit(RotationBattleEventKind.Clear, before, removed, points: checked(points + extra)); compact = true; break;
+                    Emit(RotationBattleEventKind.Clear, before, removed, points: checked(points + extra), effect: item.Effect); compact = true; break;
             }
             // Landing powers are single-use; persistent coin/diamond/mirror marks live on cells.
             foreach (var c in state.board) if (ids.Contains(c.id)) c.effectId = null;
-            if (compact && item.Effect != RotationItemEffect.Blast) Emit(RotationBattleEventKind.Compact, before);
-            else if (!compact) Emit(RotationBattleEventKind.Effect, before);
+            if (compact && item.Effect != RotationItemEffect.Blast) Emit(RotationBattleEventKind.Compact, before, effect: item.Effect);
+            else if (!compact) Emit(RotationBattleEventKind.Effect, before, effect: item.Effect);
             return compact;
         }
         private void LockHeavy(RotationPiece piece, RotationItemDefinition item)
@@ -204,16 +258,14 @@ namespace Rotation.Battle
                     * (1 + rules.ComboStep * (Math.Max(state.chain, state.clearStreak) - 1)));
                 state.totalScore = checked(state.totalScore + extra); state.levelScore = checked(state.levelScore + extra); points += extra;
             }
-            Emit(RotationBattleEventKind.Clear, before, batch, points: points);
+            Emit(RotationBattleEventKind.Clear, before, batch, points: points, effect: item.Effect);
             Compact();
             double mean = landed.Count > 0 ? landed.Average(c => (double)c.x) : 0;
             int direction = item.RetainTorque ? mean >= rules.TorqueThreshold ? -1 : mean <= -rules.TorqueThreshold ? 1 : 0 : 0;
             if (CheckClear() || Complete()) return;
             if (direction != 0)
             {
-                before = state.board.Select(c => c.Clone()).ToArray();
-                foreach (var c in state.board) { int x = c.x; c.x = direction > 0 ? -c.y : c.y; c.y = direction > 0 ? x : -x; }
-                Emit(RotationBattleEventKind.Rotate, before, direction: direction); settlement = Settlement.Rotate;
+                RotateBoard(direction);
             }
             else { state.clearStreak = 0; if (!CheckDropLimit() && !Deadlock()) Spawn(); }
         }

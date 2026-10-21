@@ -11,12 +11,30 @@ namespace Rotation.Battle
         private readonly RotationLevelDocument levels;
         private readonly RotationBattleRules rules;
         private readonly List<RotationBattleEvent> events = new List<RotationBattleEvent>();
+        private readonly HashSet<RotationCell> collision = new HashSet<RotationCell>();
+        private readonly List<RotationBoardCell> compactOrder = new List<RotationBoardCell>();
+        private readonly List<RotationCompactStep> compactSteps = new List<RotationCompactStep>();
+        private static readonly Comparison<RotationBoardCell> CompactComparison = CompareCompact;
         private RotationRunState state;
         private bool resolving;
         private int pendingPhase = -1;
         private enum Settlement { None, Clear, Rotate }
         private Settlement settlement;
         public RotationRunState Snapshot => state.Clone();
+        // Borrowed only by synchronous presenters in this assembly. Never mutate or retain for replay/save.
+        internal RotationRunState PresentationState => state;
+        internal RotationCell[] PresentationTarget => CurrentPhase.cells;
+        internal int BoardCapacity => checked((rules.MaxX - rules.MinX + 1) * (rules.MaxY - rules.MinY + 1) - 1);
+        internal int OutlineCapacity
+        {
+            get
+            {
+                int cells = 0;
+                foreach (var level in levels.levels)
+                    foreach (var phase in level.phases) cells = Math.Max(cells, phase.cells.Length);
+                return checked(cells * 4);
+            }
+        }
         public RotationRunStatus Status => state.status;
         public int Lives => state.lives;
         public int PieceSerial => state.pieceSerial;
@@ -29,7 +47,15 @@ namespace Rotation.Battle
         public static int CalculateClearReward(int levelIndex, int score, int goal, RotationBattleRules rules)
             => checked(RotationBattleRules.Round(rules.ClearCoins * (1 + rules.CoinLogMultiplier * Math.Log(levelIndex + 1)))
                 + RotationBattleRules.Round(Math.Max(0, score - goal) / rules.OverflowDivisor));
-        public int SpawnHeight => Math.Min(rules.MaxY - 2, Math.Max(11, Math.Min(rules.MaxY - 2, 8 + CurrentPhase.cells.Max(c => c.y))) + 2);
+        public int SpawnHeight
+        {
+            get
+            {
+                int maximum = int.MinValue;
+                foreach (var cell in CurrentPhase.cells) maximum = Math.Max(maximum, cell.y);
+                return Math.Min(rules.MaxY - 2, Math.Max(11, Math.Min(rules.MaxY - 2, 8 + maximum)) + 2);
+            }
+        }
         private RotationLevelConfig CurrentLevel => levels.levels[state.levelIndex];
         private RotationPhaseConfig CurrentPhase => CurrentLevel.phases[state.phaseIndex];
         private long MaxRotatedCoordinate => Math.Max(Math.Max(Math.Abs((long)rules.MinX), Math.Abs((long)rules.MaxX)),
@@ -40,6 +66,8 @@ namespace Rotation.Battle
             RotationLevelValidator.Validate(document).ThrowIfInvalid();
             this.catalog = catalog ?? RotationItemCatalog.Empty;
             levels = document.Clone(); this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
+            collision.EnsureCapacity(BoardCapacity + 1);
+            compactOrder.Capacity = BoardCapacity + 32;
             state = new RotationRunState { randomState = seed, lives = rules.InitialLives, bag = new List<string> { "L", "L" } };
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
         }
@@ -47,6 +75,20 @@ namespace Rotation.Battle
             : this(document, rules, saved?.randomState ?? 0, catalog)
         {
             ValidateState(saved); state = saved.Clone(); InitializeItems(); events.Clear();
+        }
+        // Save validation borrows the save service's immutable config; it does not create a game, spawn a piece or copy levels.
+        private RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationItemCatalog catalog)
+        {
+            levels = document; this.rules = rules; this.catalog = catalog ?? RotationItemCatalog.Empty;
+        }
+        internal static RotationBattleSimulation CreateSaveValidator(RotationLevelDocument document, RotationBattleRules rules, RotationItemCatalog catalog)
+            => new RotationBattleSimulation(document, rules, catalog);
+        internal RotationRunState ValidateAndNormalize(RotationRunState saved)
+        {
+            ValidateState(saved);
+            var previous = state;
+            try { state = saved; InitializeItems(); return saved; }
+            finally { state = previous; }
         }
         public bool Execute(RotationBattleCommand command)
         {
@@ -139,9 +181,45 @@ namespace Rotation.Battle
         public RotationBoardCell[] Ghost()
         {
             if (state.current == null) return Array.Empty<RotationBoardCell>();
-            var piece = state.current.Clone();
-            while (Valid(Cells(piece, 0, -1))) piece.y--;
-            return Cells(piece);
+            return Cells(state.current, 0, -DropDistance());
+        }
+        private void PrepareCollision()
+        {
+            collision.Clear();
+            collision.Add(new RotationCell(0, 0));
+            foreach (var cell in state.board) collision.Add(cell.Position);
+        }
+        private bool Fits(RotationCell[] shape, int x, int y)
+        {
+            for (int i = 0; i < shape.Length; i++)
+            {
+                int px = shape[i].x + x, py = shape[i].y + y;
+                if (!rules.InBounds(px, py) || collision.Contains(new RotationCell(px, py))) return false;
+            }
+            return true;
+        }
+        internal int DropDistance()
+        {
+            var piece = state.current;
+            if (piece == null) return 0;
+            PrepareCollision();
+            int distance = 0;
+            while (Fits(piece.shape, piece.x, piece.y - distance - 1)) distance++;
+            return distance;
+        }
+        internal int FillPieceCells(RotationBoardCell[] buffer, bool ghost = false)
+        {
+            var piece = state.current;
+            if (piece == null) return 0;
+            int offset = ghost ? DropDistance() : 0;
+            for (int i = 0; i < piece.shape.Length; i++)
+            {
+                var cell = buffer[i];
+                cell.x = piece.shape[i].x + piece.x;
+                cell.y = piece.shape[i].y + piece.y - offset;
+                cell.color = piece.color; cell.effectId = piece.effectId;
+            }
+            return piece.shape.Length;
         }
         private RotationBoardCell[] Cells(RotationPiece piece, int dx = 0, int dy = 0) => piece == null
             ? Array.Empty<RotationBoardCell>() : piece.shape.Select(c => new RotationBoardCell
@@ -153,19 +231,28 @@ namespace Rotation.Battle
         }
         private bool Move(int x, int y)
         {
-            if (!Valid(Cells(state.current, x, y))) return false;
+            PrepareCollision();
+            if (!Fits(state.current.shape, state.current.x + x, state.current.y + y)) return false;
             state.current.x += x; state.current.y += y; return true;
         }
         private bool RotatePiece()
         {
             // O is invariant under rotation. Rotating its offsets around (0,0) would shift the square.
             if (state.current.type == "O") return false;
-            var piece = state.current.Clone(); piece.shape = RotationShapes.Clockwise(piece.shape);
+            var piece = state.current;
+            PrepareCollision();
             foreach (int kick in RotationBattleGeometry.Kicks)
             {
-                piece.x = state.current.x + kick;
-                if (!Valid(Cells(piece))) continue;
-                state.current = piece; return true;
+                bool fits = true;
+                foreach (var cell in piece.shape)
+                {
+                    int x = cell.y + piece.x + kick, y = -cell.x + piece.y;
+                    if (!rules.InBounds(x, y) || collision.Contains(new RotationCell(x, y))) { fits = false; break; }
+                }
+                if (!fits) continue;
+                piece.x += kick;
+                for (int i = 0; i < piece.shape.Length; i++) piece.shape[i] = new RotationCell(piece.shape[i].y, -piece.shape[i].x);
+                return true;
             }
             return false;
         }
@@ -218,9 +305,7 @@ namespace Rotation.Battle
                 if (CheckClear() || Complete()) return;
                 if (direction != 0)
                 {
-                    before = state.board.Select(c => c.Clone()).ToArray();
-                    foreach (var c in state.board) { int x = c.x; c.x = direction > 0 ? -c.y : c.y; c.y = direction > 0 ? x : -x; }
-                    Emit(RotationBattleEventKind.Rotate, before, direction: direction); settlement = Settlement.Rotate; return;
+                    RotateBoard(direction); return;
                 }
                 if (Deadlock()) return;
             }
@@ -305,26 +390,38 @@ namespace Rotation.Battle
         }
         private void Compact()
         {
-            var before = state.board.Select(c => c.Clone()).ToArray();
-            var steps = new List<RotationCompactStep>();
+            RotationBoardCell[] before = null;
+            compactSteps.Clear();
             var occupied = RotationBattleGeometry.Occupied(state.board); bool moved = false;
             while (true)
             {
                 bool pass = false;
-                foreach (var c in state.board.OrderBy(c => Math.Abs(c.x) + Math.Abs(c.y)).ThenBy(c => c.x).ThenBy(c => c.y).ToArray())
+                compactOrder.Clear(); compactOrder.AddRange(state.board); compactOrder.Sort(CompactComparison);
+                foreach (var c in compactOrder)
                 {
                     var horizontal = new RotationCell(-Math.Sign(c.x), 0); var vertical = new RotationCell(0, -Math.Sign(c.y));
-                    foreach (var d in Math.Abs(c.x) >= Math.Abs(c.y) ? new[] { horizontal, vertical } : new[] { vertical, horizontal })
+                    bool horizontalFirst = Math.Abs(c.x) >= Math.Abs(c.y);
+                    for (int direction = 0; direction < 2; direction++)
                     {
+                        var d = (direction == 0) == horizontalFirst ? horizontal : vertical;
                         var p = new RotationCell(c.x + d.x, c.y + d.y);
                         if (d.x == 0 && d.y == 0 || !rules.InBounds(p.x, p.y) || occupied.Contains(p)) continue;
-                        steps.Add(new RotationCompactStep(c.id, c.Position, p));
+                        if (before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
+                        compactSteps.Add(new RotationCompactStep(c.id, c.Position, p));
                         occupied.Remove(c.Position); c.x = p.x; c.y = p.y; occupied.Add(p); pass = moved = true; break;
                     }
                 }
                 if (!pass) break;
             }
-            if (moved) Emit(RotationBattleEventKind.Compact, before, steps: steps);
+            if (moved) Emit(RotationBattleEventKind.Compact, before, steps: compactSteps);
+            compactOrder.Clear();
+        }
+        private static int CompareCompact(RotationBoardCell a, RotationBoardCell b)
+        {
+            int radius = (Math.Abs(a.x) + Math.Abs(a.y)).CompareTo(Math.Abs(b.x) + Math.Abs(b.y));
+            if (radius != 0) return radius;
+            int x = a.x.CompareTo(b.x);
+            return x != 0 ? x : a.y.CompareTo(b.y);
         }
         private bool CheckDropLimit()
         {
@@ -353,12 +450,13 @@ namespace Rotation.Battle
             if (state.status != RotationRunStatus.Playing || state.levelScore < Goal) return false;
             state.current = null;
             state.status = state.levelIndex == levels.levels.Length - 1 ? RotationRunStatus.Won : RotationRunStatus.LevelComplete;
+            int coinsBefore = state.coins;
             if (!state.rewardPaid)
             {
                 state.rewardPaid = true;
                 state.coins = checked(state.coins + ClearReward);
             }
-            Emit(RotationBattleEventKind.Complete, state.board); return true;
+            Emit(RotationBattleEventKind.Complete, state.board, coinsGained: state.coins - coinsBefore); return true;
         }
         private bool Deadlock()
         {
@@ -370,10 +468,29 @@ namespace Rotation.Battle
         }
         private void Fail(string reason)
         { state.failedPiece = state.current?.Clone(); state.status = RotationRunStatus.Lost; state.current = null; state.reason = reason; Emit(RotationBattleEventKind.Lose, state.board); }
+        private void RotateBoard(int direction)
+        {
+            var before = state.board.Select(c => c.Clone()).ToArray();
+            foreach (var cell in state.board)
+            {
+                int x = cell.x;
+                cell.x = direction > 0 ? -cell.y : cell.y;
+                cell.y = direction > 0 ? x : -x;
+            }
+            Emit(RotationBattleEventKind.Rotate, before, direction: direction);
+            settlement = Settlement.Rotate;
+        }
         private void UpdateIds() { state.levelId = CurrentLevel.id; state.phaseId = CurrentPhase.id; }
         private void Emit(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
-            IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, IEnumerable<RotationCompactStep> steps = null)
-            => events.Add(new RotationBattleEvent(kind, before, state.board, cells, direction, points, CurrentPhase.cells, steps));
+            IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, IEnumerable<RotationCompactStep> steps = null,
+            RotationItemEffect? effect = null, int coinsGained = 0)
+        {
+            var batch = cells?.ToArray();
+            if (kind == RotationBattleEventKind.Clear && catalog.ShopEnabled && batch != null)
+                coinsGained = batch.Length * batch.Count(c => c.coin);
+            events.Add(new RotationBattleEvent(kind, before, state.board, batch, direction, points, CurrentPhase.cells, steps,
+                Math.Max(state.chain, state.clearStreak), state.levelScore, coinsGained, state.lives, effect));
+        }
 
         public void ValidateState(RotationRunState saved)
         {
@@ -401,9 +518,7 @@ namespace Rotation.Battle
                 if (piece == null || !RotationShapes.IsType(piece.type) || !RotationShapes.IsType(piece.color) || piece.shape == null || piece.shape.Length != 4
                     || saved.lives == 0 || saved.dropsUsed >= (long)level.Drops + saved.extraDrops || saved.rewardPaid || saved.levelScore >= level.Goal)
                     throw new FormatException("存档当前方块无效");
-                var shape = RotationShapes.Get(piece.type); bool match = false;
-                for (int r = 0; r < 4; r++) { match |= new HashSet<RotationCell>(shape).SetEquals(piece.shape); shape = RotationShapes.Clockwise(shape); }
-                if (!match || piece.shape.Distinct().Count() != 4 || Cells(piece).Any(c => !rules.InBounds(c.x, c.y)
+                if (!ValidPieceShape(piece) || Cells(piece).Any(c => !rules.InBounds(c.x, c.y)
                     || c.x == 0 && c.y == 0 || positions.Contains(c.Position))) throw new FormatException("存档当前方块发生重叠");
             }
             else if (saved.current != null || saved.status != RotationRunStatus.Lost && (!saved.rewardPaid || saved.levelScore < level.Goal)
@@ -414,11 +529,21 @@ namespace Rotation.Battle
         private static bool ValidPieceShape(RotationPiece piece)
         {
             if (!RotationShapes.IsType(piece.type) || !RotationShapes.IsType(piece.color) || piece.shape == null || piece.shape.Length != 4) return false;
-            var shape = RotationShapes.Get(piece.type);
+            for (int a = 0; a < piece.shape.Length; a++)
+                for (int b = 0; b < a; b++) if (piece.shape[a].Equals(piece.shape[b])) return false;
+            var shape = RotationShapes.SharedShape(piece.type);
             for (int i = 0; i < 4; i++)
             {
-                if (new HashSet<RotationCell>(shape).SetEquals(piece.shape)) return true;
-                shape = RotationShapes.Clockwise(shape);
+                bool match = true;
+                foreach (var original in shape)
+                {
+                    var rotated = original;
+                    for (int turn = 0; turn < i; turn++) rotated = new RotationCell(rotated.y, -rotated.x);
+                    bool found = false;
+                    foreach (var cell in piece.shape) if (rotated.Equals(cell)) { found = true; break; }
+                    if (!found) { match = false; break; }
+                }
+                if (match) return true;
             }
             return false;
         }
