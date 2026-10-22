@@ -68,27 +68,7 @@ namespace MiniGameKit.Template.Editor
             }
             var battle = root.GetComponent<BattleView>();
             if (battle == null) return;
-            var view = new SerializedObject(battle);
-            var effects = new SerializedObject(battle.Effects);
-            var overlay = effects.FindProperty("overlay").objectReferenceValue as RectTransform;
-            if (overlay == null) throw new InvalidOperationException("Bind battle effects before score feedback.");
-            var template = overlay.Find("ScoreParticleTemplate")?.GetComponent<Image>();
-            if (template == null)
-            {
-                var node = new GameObject("ScoreParticleTemplate", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-                node.layer = 5; node.transform.SetParent(overlay, false); template = node.GetComponent<Image>();
-                template.rectTransform.anchorMin = template.rectTransform.anchorMax = Vector2.one * .5f;
-                template.rectTransform.sizeDelta = Vector2.one * 14;
-            }
-            template.raycastTarget = false; template.maskable = false; template.preserveAspect = true;
-            template.gameObject.SetActive(false);
-            var feedback = root.GetComponent<RotationScoreFeedback>() ?? root.AddComponent<RotationScoreFeedback>();
-            var fieldsFeedback = new SerializedObject(feedback);
-            Set(fieldsFeedback, "particleTemplate", template); Set(fieldsFeedback, "overlay", overlay);
-            Set(fieldsFeedback, "progress", view.FindProperty("progress").objectReferenceValue);
-            Set(fieldsFeedback, "progressFill", effects.FindProperty("progressFill").objectReferenceValue);
-            fieldsFeedback.ApplyModifiedPropertiesWithoutUndo();
-            Set(view, "scoreFeedback", feedback); view.ApplyModifiedPropertiesWithoutUndo();
+            RotationScoreFeedbackSetup.Bind(root);
         }
         private static void Set(SerializedObject fields, string name, UnityEngine.Object value)
         {

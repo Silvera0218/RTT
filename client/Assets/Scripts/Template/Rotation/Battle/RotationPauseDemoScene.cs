@@ -35,11 +35,15 @@ namespace Rotation.Battle
 
     public static class RotationPauseDemoScene
     {
+        public static bool RequiresBoardDemo(RotationItemDefinition item)
+            => item != null && (item.Special || item.Effect == RotationItemEffect.Dye || item.Effect == RotationItemEffect.Spread);
+
         public static RotationPauseDemoClip Build(string id, int stage, RotationLevelDocument source,
             RotationBattleRules rules, RotationItemCatalog catalog, RotationMotionSettings motion,
             Func<RotationBattleEventKind, float> duration)
         {
             var item = catalog.Get(id) ?? throw new ArgumentException("Unknown demo item: " + id);
+            if (!RequiresBoardDemo(item)) throw new ArgumentException("This item uses a text description only: " + id);
             var document = source.Clone();
             // A teaching outline and a high goal prevent unrelated phase/level transitions; budgets use the current level.
             var target = new[] { new RotationCell(-1,-1), new RotationCell(0,-1), new RotationCell(1,-1),
@@ -55,7 +59,7 @@ namespace Rotation.Battle
             state.randomState = 1729u; state.itemRandomState = 314159u;
             state.next = "I"; state.bag = new List<string> { "I", "O", "T", "L", "J", "S", "Z" };
             state.current = new RotationPiece { type = "I", color = "T", shape = RotationShapes.Get("I"), x = 0, y = 5 };
-            state.lives = item.Effect == RotationItemEffect.Repair ? rules.InitialLives - 1 : rules.InitialLives;
+            state.lives = rules.InitialLives;
             state.totalScore = state.levelScore = item.Effect == RotationItemEffect.Blast ? 1000 : 0;
             void Cell(int x, int y, string color) => state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = x, y = y, color = color });
             Cell(-1,0,"T"); Cell(1,0,"L"); Cell(-1,-1,"T"); Cell(0,-1,"T"); Cell(1,-1,"L");
@@ -107,11 +111,6 @@ namespace Rotation.Battle
             Hold(.6f, "使用前");
             if (!model.TryUseItem(id)) throw new InvalidOperationException("Demo item rejected: " + id);
             if (item.Effect == RotationItemEffect.Spread) Events();
-            else if (item.Effect == RotationItemEffect.Swap)
-            {
-                var received = model.Inventory.First(i => i.id != id);
-                Hold(1f, "获得：" + catalog.Get(received.id).Name);
-            }
             else Hold(.7f, item.Special ? "已改造 · 本次投放消耗 " + (1 + item.Cost) + " 次" : "使用后");
             if (item.Special)
             {

@@ -14,6 +14,7 @@ namespace Rotation.Battle
         private readonly Canvas canvas;
         private readonly RotationItemCatalog items;
         private readonly RotationAtlasSprites itemSprites;
+        private readonly float verticalOffsetCells;
         private RotationCell[] contourCells = Array.Empty<RotationCell>();
         private RotationOutlineRun[] contourRuns = Array.Empty<RotationOutlineRun>();
         private Vector2 projectionOrigin;
@@ -22,8 +23,8 @@ namespace Rotation.Battle
         private readonly RotationBoardFrame liveFrame = new RotationBoardFrame();
         public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
         public float CellWorldSize => cellPitch * root.lossyScale.x;
-        public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null)
-        { this.items = items; this.itemSprites = itemSprites; this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>(); pool = new RotationCellPool(template, root); }
+        public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null, float verticalOffsetCells = 0)
+        { this.items = items; this.itemSprites = itemSprites; this.verticalOffsetCells = verticalOffsetCells; this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>(); pool = new RotationCellPool(template, root); }
 
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
         {
@@ -71,7 +72,7 @@ namespace Rotation.Battle
             float radius = frame.Radius, maxY = frame.MaxY, minY = frame.MinY;
             if (visual != null && visual.FreezeProjection) { radius = visual.Radius; minY = visual.MinY; maxY = visual.MaxY; }
             float size = Mathf.Max(1, Mathf.Min(root.rect.width / (2 * radius + 3), root.rect.height / (maxY - minY + 3)));
-            Vector2 origin = new Vector2(0, -(maxY + minY) * size * .5f);
+            Vector2 origin = new Vector2(0, (verticalOffsetCells - (maxY + minY) * .5f) * size);
             if (visual?.Landing != null)
                 origin += new Vector2(visual.Landing.OffsetX, visual.Landing.OffsetY) / (canvas != null ? Mathf.Max(.001f, canvas.scaleFactor) : 1);
             Vector2 Position(float x, float y) => origin + new Vector2(x, y) * size;

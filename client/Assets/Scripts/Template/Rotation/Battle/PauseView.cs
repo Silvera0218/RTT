@@ -64,6 +64,7 @@ namespace Rotation.Battle
             int stage, RotationAtlasSprites sprites, RotationBattlePresentation presentation)
         {
             ValidateBindings(); StopDemo();
+            demoStatus.text = ""; demoStatus.gameObject.SetActive(false);
             itemSprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
             var unlocked = items.Unlocked(stage);
             categories = new[] { unlocked.Where(i => !i.Special).ToArray(), unlocked.Where(i => i.Special).ToArray() };
@@ -87,7 +88,7 @@ namespace Rotation.Battle
             list.SetItemCount(entries.Length, BindCell, RecycleCell, false);
             scroll.StopMovement();
             if (selectedId == null)
-            { demo.Stop(); itemName.text = description.text = ""; demoStatus.text = "暂无已解锁内容"; return; }
+            { demo.Stop(); demoRoot.gameObject.SetActive(false); itemName.text = ""; description.text = "暂无已解锁内容"; return; }
             SelectItem(selectedId);
             list.ScrollToIndex(Array.FindIndex(entries, i => i.Id == selectedId), true);
         }
@@ -112,7 +113,8 @@ namespace Rotation.Battle
             if (entry == null) return;
             selectedId = remembered[category] = id; itemName.text = entry.Name; description.text = entry.Description;
             list.SetItemCount(categories[category].Length, BindCell, RecycleCell, true);
-            try { demo.Select(id); demoStatus.text = demo.Caption; }
+            demoRoot.gameObject.SetActive(RotationPauseDemoScene.RequiresBoardDemo(entry));
+            try { demo.Select(id); }
             catch (Exception error)
             { FailDemo(error); }
         }
@@ -122,10 +124,9 @@ namespace Rotation.Battle
             float delta = skipDelta ? 0 : Mathf.Min(Time.unscaledDeltaTime, .1f); skipDelta = false;
             try { demo.Tick(delta); }
             catch (Exception error) { FailDemo(error); return; }
-            if (demo.Caption != null && demoStatus.text != demo.Caption) demoStatus.text = demo.Caption;
         }
         private void FailDemo(Exception error)
-        { demo.Stop(); demoStatus.text = "演示暂不可用"; Debug.LogError("[Rotation.Pause.Demo] " + selectedId + ": " + error); }
+        { demo.Stop(); demoRoot.gameObject.SetActive(false); description.text += "\n演示暂不可用"; Debug.LogError("[Rotation.Pause.Demo] " + selectedId + ": " + error); }
         private void OnApplicationPause(bool paused) { background = paused; skipDelta = true; }
         private void OnApplicationFocus(bool hasFocus) { focused = hasFocus; skipDelta = true; }
         private void OnRectTransformDimensionsChange() { demo?.Invalidate(); }

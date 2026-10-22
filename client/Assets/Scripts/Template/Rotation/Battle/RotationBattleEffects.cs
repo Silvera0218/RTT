@@ -33,10 +33,10 @@ namespace Rotation.Battle
         {
             ValidateBindings(); StopSession(); Service = new UIEffectService(catalog, poolRoot);
         }
-        public void Bind()
+        public void Bind(bool showScore = true)
         {
             Service?.ReturnOwner(this);
-            if (Service == null) return;
+            if (Service == null || !showScore) return;
             // Preserve the authored 32-pixel size instead of enlarging it to the progress bar height.
             var size = Vector2.one * 32f;
             Service.TryPlay(RotationEffects.ScoreBar, new UIEffectRequest(overlay, ScorePosition(), size, this), out score);

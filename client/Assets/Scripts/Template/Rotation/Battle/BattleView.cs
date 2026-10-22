@@ -6,41 +6,13 @@ using UnityEngine.UI;
 
 namespace Rotation.Battle
 {
-    [Serializable]
-    public sealed class BattleLayoutBindings
-    {
-        public GameObject root;
-        public RotationBattleCommandButton[] commandButtons;
-        public GameObject itemGroup;
-        public Button bagButton;
-        public RotationItemSlot[] itemSlots;
-        public void Validate()
-        {
-            if (root == null || itemGroup == null || bagButton == null || commandButtons == null || commandButtons.Length != 5
-                || itemSlots == null || itemSlots.Length != 3)
-                throw new InvalidOperationException("Battle layout requires a root, five commands, bag and three item slots.");
-            var seen = new System.Collections.Generic.HashSet<RotationBattleCommand>();
-            foreach (var button in commandButtons)
-                if (button == null || !button.transform.IsChildOf(root.transform) || !seen.Add(button.Command)
-                    || !Enum.IsDefined(typeof(RotationBattleCommand), button.Command))
-                    throw new InvalidOperationException("Battle layout command bindings are invalid.");
-            var slots = new System.Collections.Generic.HashSet<RotationItemSlot>();
-            foreach (var slot in itemSlots)
-            {
-                if (slot == null || !slots.Add(slot) || !slot.transform.IsChildOf(itemGroup.transform))
-                    throw new InvalidOperationException("Battle layout item slot bindings are invalid.");
-                slot.ValidateBindings(true);
-            }
-        }
-        public void HideInventory() { itemGroup.SetActive(false); bagButton.gameObject.SetActive(false); }
-    }
-
     [DisallowMultipleComponent]
     public sealed class BattleView : MonoBehaviour, IUIViewLifecycle
     {
         [SerializeField] private RotationBattlePresentation presentation;
         [SerializeField] private RotationBattleEffects effects;
         [SerializeField] private RotationScoreFeedback scoreFeedback;
+        [SerializeField] private RotationTutorialView tutorial;
         public RotationScoreFeedback ScoreFeedback => scoreFeedback;
         public RotationBattleEffects Effects => effects;
         private Action<string> useItem;
@@ -53,12 +25,13 @@ namespace Rotation.Battle
         [SerializeField] private GameObject[] coinDisplays;
         [SerializeField] private Image[] hearts;
         [SerializeField] private Button pauseButton;
-        [SerializeField] private BattleLayoutBindings layoutA = new BattleLayoutBindings(), layoutB = new BattleLayoutBindings();
-        private BattleLayoutBindings activeLayout;
-        private RotationBattleCommandButton[] commandButtons => activeLayout?.commandButtons;
-        private GameObject itemGroup => activeLayout?.itemGroup;
-        private Button bagButton => activeLayout?.bagButton;
-        private RotationItemSlot[] itemSlots => activeLayout?.itemSlots;
+        [SerializeField] private RotationBattleCommandButton[] sharedCommands;
+        [SerializeField] private RotationBattleCommandButton fastDropA, fastDropB;
+        [SerializeField] private GameObject itemGroup;
+        [SerializeField] private Button bagButton;
+        [SerializeField] private RotationItemSlot[] itemSlots;
+        private readonly RotationBattleCommandButton[] commandButtons = new RotationBattleCommandButton[5];
+        private BattleLayout activeLayout;
         public RotationAtlasSprites ItemSprites { get; set; }
         private RotationBattleController controller;
         private BoardPresenter board;
@@ -73,14 +46,16 @@ namespace Rotation.Battle
         public RectTransform BoardArea => boardRoot;
         public void ValidateBindings()
         {
+            if (tutorial == null) throw new InvalidOperationException("Battle tutorial overlay is missing.");
+            tutorial.ValidateBindings();
             if (effects == null) throw new InvalidOperationException("Battle effect presenter is missing.");
             effects.ValidateBindings();
             if (scoreFeedback == null) throw new InvalidOperationException("Battle score feedback is missing.");
             scoreFeedback.ValidateBindings();
             if (presentation == null || boardRoot == null || cellTemplate == null || currentPreview == null || nextPreview == null
-                || totalScore == null || levelScore == null || goalScore == null || coinCount == null || dropCount == null || progress == null
+                || totalScore == null || levelScore == null || goalScore == null || dropCount == null || progress == null
                 || pauseButton == null || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null)
-                || layoutA == null || layoutB == null)
+                || itemGroup == null || bagButton == null)
                 throw new InvalidOperationException("BattleView serialized bindings are missing.");
             ValidateLayouts();
             presentation.Validate();
@@ -88,21 +63,38 @@ namespace Rotation.Battle
         }
         private void ValidateLayouts()
         {
-            if (layoutA == null || layoutB == null) throw new InvalidOperationException("BattleView layout bindings are missing.");
-            layoutA.Validate(); layoutB.Validate();
-            if (layoutA.root == layoutB.root || layoutA.itemGroup == layoutB.itemGroup || layoutA.bagButton == layoutB.bagButton)
-                throw new InvalidOperationException("BattleView layouts must reference distinct controls.");
+            if (sharedCommands == null || sharedCommands.Length != 4 || fastDropA == null || fastDropB == null
+                || fastDropA == fastDropB || fastDropA.Command != RotationBattleCommand.HardDrop || fastDropB.Command != RotationBattleCommand.HardDrop
+                || itemGroup == null || bagButton == null || itemSlots == null || itemSlots.Length != 3)
+                throw new InvalidOperationException("BattleView requires four shared commands, two fast drops and one inventory.");
+            var seen = new System.Collections.Generic.HashSet<RotationBattleCommand>();
+            foreach (var button in sharedCommands)
+                if (button == null || !button.transform.IsChildOf(transform) || button.Command == RotationBattleCommand.HardDrop
+                    || !Enum.IsDefined(typeof(RotationBattleCommand), button.Command) || !seen.Add(button.Command))
+                    throw new InvalidOperationException("BattleView shared command bindings are invalid.");
+            if (!fastDropA.transform.IsChildOf(transform) || !fastDropB.transform.IsChildOf(transform))
+                throw new InvalidOperationException("BattleView fast drop buttons must belong to the view.");
+            var slots = new System.Collections.Generic.HashSet<RotationItemSlot>();
+            foreach (var slot in itemSlots)
+            {
+                if (slot == null || !slots.Add(slot) || !slot.transform.IsChildOf(itemGroup.transform))
+                    throw new InvalidOperationException("BattleView item slot bindings are invalid.");
+                slot.ValidateBindings(true);
+            }
         }
         public void Bind(RotationBattleController owner, BattleLayout layout = BattleLayout.A)
         {
             ValidateRuntimeBindings(); Unbind();
             if (layout != BattleLayout.A && layout != BattleLayout.B) throw new ArgumentOutOfRangeException(nameof(layout));
-            activeLayout = layout == BattleLayout.A ? layoutA : layoutB;
-            layoutA.HideInventory(); layoutB.HideInventory();
-            layoutA.root.SetActive(layout == BattleLayout.A); layoutB.root.SetActive(layout == BattleLayout.B);
+            activeLayout = layout;
+            Array.Copy(sharedCommands, commandButtons, sharedCommands.Length);
+            commandButtons[4] = layout == BattleLayout.A ? fastDropA : fastDropB;
+            fastDropA.gameObject.SetActive(layout == BattleLayout.A); fastDropB.gameObject.SetActive(layout == BattleLayout.B);
             controller = owner;
+            if (pauseButton != null) pauseButton.gameObject.SetActive(!owner.IsTutorial);
             useItem = owner.UseItem;
-            effects.Bind();
+            effects.Bind(!owner.IsTutorial);
+            tutorial.Bind(owner);
             if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.SourceClicked += UseItemFromSlot;
             if (itemGroup != null) itemGroup.SetActive(false);
             if (bagButton != null) bagButton.gameObject.SetActive(false);
@@ -110,18 +102,23 @@ namespace Rotation.Battle
             styledScore = resources.PrepareScore(presentation.ScoreStyle, totalScore);
             hudReady = false;
             if (totalScore != null) totalScore.enabled = styledScore;
-            board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites);
+            board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 2);
             if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
             if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation);
             if (bagButton != null) bagButton.onClick.AddListener(OpenBag);
             if (pauseButton != null) pauseButton.onClick.AddListener(Pause);
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
-            { button.Pressed += Press; button.Released += Release; }
+            {
+                button.gameObject.SetActive(!owner.IsTutorial || button.Command != RotationBattleCommand.Down && button.Command != RotationBattleCommand.Rotate);
+                button.Pressed += Press; button.Released += Release;
+            }
         }
         internal void Prewarm(RotationBattleSimulation model)
-        { board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal); }
+        { board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal, model.BoardCapacity); }
         public void ValidateRuntimeBindings()
         {
+            if (tutorial == null) throw new InvalidOperationException("BattleView.tutorial is missing. Rebind Rotation/Battle prefabs.");
+            tutorial.ValidateBindings();
             if (effects == null) throw new InvalidOperationException("BattleView.effects is missing. Run Rotation/Effects/Setup And Validate.");
             if (scoreFeedback == null) throw new InvalidOperationException("BattleView.scoreFeedback is missing. Run Rotation/Audio/Setup And Validate.");
             scoreFeedback.ValidateBindings();
@@ -135,7 +132,7 @@ namespace Rotation.Battle
             presentation.ValidateRuntime();
             resources.Check(currentPreview, nameof(currentPreview)); resources.Check(nextPreview, nameof(nextPreview));
             resources.Check(totalScore, nameof(totalScore)); resources.Check(levelScore, nameof(levelScore));
-            resources.Check(goalScore, nameof(goalScore)); resources.Check(coinCount, nameof(coinCount));
+            resources.Check(goalScore, nameof(goalScore));
             resources.Check(dropCount, nameof(dropCount)); resources.Check(progress, nameof(progress));
             resources.Check(pauseButton, nameof(pauseButton));
             if (hearts == null || hearts.Length != 3) resources.Error("hearts", "Expected three heart Images; missing displays are skipped.");
@@ -174,11 +171,13 @@ namespace Rotation.Battle
             string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;
             next?.RenderNext(nextType);
             board.Render(model, animation, animationProgress, visual);
+            tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, activeLayout);
         }
         public void ResetPresses() { if (commandButtons != null) foreach (var button in commandButtons) if (button != null) button.ResetPress(); }
         public void PlayClearEffects(RotationBattleEvent entry)
-        { effects.Clear(entry, board); scoreFeedback.BeginClear(entry, board, presentation); }
+        { effects.Clear(entry, board); if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation); }
         public void PlayHpLoss(int before, int after) => effects.HpLoss(before, after);
+        public void ShowTutorialCompletionRetry() => tutorial.ShowCompletionRetry();
         private void UseItemFromSlot(RotationItemSlot slot, string id)
         {
             var position = effects.CaptureItemPosition(slot.IconTransform);
@@ -198,12 +197,14 @@ namespace Rotation.Battle
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
             { button.Pressed -= Press; button.Released -= Release; button.ResetPress(); }
             controller = null;
+            tutorial?.Unbind();
             scoreFeedback?.Cancel();
             useItem = null; effects?.Unbind();
             board?.Dispose(); current?.Dispose(); next?.Dispose(); board = null; current = next = null;
-            activeLayout = null;
+            Array.Clear(commandButtons, 0, commandButtons.Length);
         }
         private void OnDestroy() => Unbind();
-        private void OnApplicationFocus(bool focused) { if (!focused) controller?.Pause(true); }
+        private void OnApplicationFocus(bool focused) => controller?.SetApplicationFocus(focused);
+        private void OnApplicationPause(bool paused) => controller?.SetApplicationPaused(paused);
     }
 }

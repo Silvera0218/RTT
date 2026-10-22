@@ -95,6 +95,7 @@ namespace MiniGameKit.Template.Editor
             status.font = nameText.font; status.fontSharedMaterial = nameText.fontSharedMaterial;
             status.fontSize = 22; status.alignment = TextAlignmentOptions.Center; status.color = Color.white;
             status.raycastTarget = false; status.text = "";
+            statusNode.gameObject.SetActive(false);
             var statusRect = (RectTransform)statusNode;
             statusRect.anchorMin = Vector2.zero; statusRect.anchorMax = new Vector2(1, 0);
             statusRect.offsetMin = new Vector2(12, 4); statusRect.offsetMax = new Vector2(-12, 60);
@@ -127,6 +128,7 @@ namespace MiniGameKit.Template.Editor
                 || fields.FindProperty("list").objectReferenceValue != loop
                 || fields.FindProperty("demoRoot").objectReferenceValue != Node(root, "Panel/DesContent/DemoBoard")
                 || Node(root, "Panel/Icon").gameObject.activeSelf
+                || Node(root, "Panel/DesContent/DemoStatus").gameObject.activeSelf
                 || scroll.content.GetComponent<LayoutGroup>() != null || scroll.content.GetComponent<ContentSizeFitter>() != null)
                 throw new InvalidOperationException("Pause demo hierarchy or list configuration is invalid.");
             var boardRect = (RectTransform)Node(root, "Panel/DesContent/DemoBoard");

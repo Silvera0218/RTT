@@ -92,10 +92,12 @@ namespace Rotation
                                 authenticated = true;
                             }
                             State = LoginFlowState.PreparingMain;
-                            loading.SetProgress(.9f, "正在准备主界面");
+                            loading.SetProgress(.9f, "正在准备游戏");
                             main = await loader.LoadAsync<MainView>(RotationViews.Main, token);
                             token.ThrowIfCancellationRequested();
                             battles.BindMain(main.View, mainAtlas);
+                            await battles.EnterInitialTutorialAsync(token);
+                            token.ThrowIfCancellationRequested();
                             login?.Dispose(); login = null;
                             loading.SetProgress(1f, "加载完成");
                             State = LoginFlowState.Completed;
@@ -107,8 +109,8 @@ namespace Rotation
                             main?.Dispose(); main = null;
                             State = LoginFlowState.WaitingForRetry;
                             Debug.LogWarning("[Rotation.Login] " + error.Message);
-                            bool retry = await loading.WaitForRetryAsync(authenticated ? "主界面加载失败" : "登录失败",
-                                (authenticated ? "主界面资源准备失败，请重试。\n" : "连接失败，请稍后重试。\n") + error.Message,
+                            bool retry = await loading.WaitForRetryAsync(authenticated ? "界面加载失败" : "登录失败",
+                                (authenticated ? "界面资源准备失败，请重试。\n" : "连接失败，请稍后重试。\n") + error.Message,
                                 manual && !authenticated, token);
                             askAccount = !retry;
                         }

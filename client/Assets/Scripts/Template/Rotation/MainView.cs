@@ -78,7 +78,7 @@ namespace Rotation
             hasProgress = progress.HasProgress;
             if (restartText != null) restartText.text = hasProgress ? "重新开始" : "开始游戏";
             if (bestScoreText != null) bestScoreText.text = progress.BestScore.ToString(CultureInfo.InvariantCulture);
-            if (levelText != null) { levelText.text = hasProgress ? "第" + progress.LevelNumber.ToString(CultureInfo.InvariantCulture) + "关" : string.Empty; levelText.gameObject.SetActive(hasProgress); }
+            if (levelText != null) { levelText.text = hasProgress ? progress.LevelNumber == 0 ? "第0关 · 新手引导" : "第" + progress.LevelNumber.ToString(CultureInfo.InvariantCulture) + "关" : string.Empty; levelText.gameObject.SetActive(hasProgress); }
             if (scoreText != null) { scoreText.text = hasProgress ? progress.TotalScore.ToString(CultureInfo.InvariantCulture) + "分" : string.Empty; scoreText.gameObject.SetActive(hasProgress); }
             int number = progress.DisplayLevelNumber;
             UpdateButtons();

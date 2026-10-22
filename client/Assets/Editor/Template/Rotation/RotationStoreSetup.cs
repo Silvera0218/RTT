@@ -68,7 +68,7 @@ namespace MiniGameKit.Template.Editor
             Set(fields, "coinArea", Node(root, "Panel/CoinBg").gameObject); Set(fields, "interaction", Ensure<CanvasGroup>(root.transform)); fields.ApplyModifiedPropertiesWithoutUndo();
             HideItemIcons(root);
         }
-        public static void BindBattleCurrency(GameObject root) => Currency(root, Get<BattleView>(root, ""), "Panel/TopArea/CoinIcon", "Panel/TopArea/CointCount");
+        public static void BindBattleCurrency(GameObject root) { if (root.transform.Find("Panel/TopArea/CointCount") != null) Currency(root, Get<BattleView>(root, ""), "Panel/TopArea/CoinIcon", "Panel/TopArea/CointCount"); }
         public static void BindSettleCurrency(GameObject root) => Currency(root, Get<SettleView>(root, ""), "SuccessPanel/CoinIcon", "SuccessPanel/CoinCount", "SuccessPanel/Text");
         private static void Currency(GameObject root, Component view, params string[] paths)
         {

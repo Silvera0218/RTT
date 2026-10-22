@@ -24,17 +24,23 @@ namespace Rotation.Battle
         }
         private readonly IStringStore store;
         private readonly string key;
+        private readonly string tutorialCompletedKey;
+        private readonly bool tutorial;
         private readonly string configHash;
         private readonly RotationBattleSimulation validator;
         public string LastError { get; private set; }
+        public bool TutorialCompleted => store.GetString(tutorialCompletedKey) == "done";
         public int BestTotalScore => int.TryParse(store.GetString(key + "BestTotalScore"), NumberStyles.None,
             CultureInfo.InvariantCulture, out int score) ? Math.Max(0, score) : 0;
 
         public RotationBattleSaveService(IStringStore store, string fixedAccountKey,
-            RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null)
+            RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             key = fixedAccountKey + ".Rotation.1003.Battle.v1.";
+            tutorialCompletedKey = key + "TutorialCompletedV1";
+            this.tutorial = tutorial;
+            if (tutorial) key += "TutorialV1.";
             validator = RotationBattleSimulation.CreateSaveValidator(levels.Clone(), rules, catalog);
             configHash = Hash(RotationLevelJson.Serialize(levels) + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
         }
@@ -48,7 +54,7 @@ namespace Rotation.Battle
                 if (latest == null) return hasA || hasB ? RotationSaveReadResult.Damaged : RotationSaveReadResult.Empty;
                 if (latest.version != 1 || latest.configHash != configHash) return RotationSaveReadResult.Incompatible;
                 state = ReferenceEquals(latest, a) ? stateA : stateB;
-                if (UpdateBest(state.totalScore)) store.Save();
+                if (!tutorial && UpdateBest(state.totalScore)) store.Save();
                 return RotationSaveReadResult.Valid;
             }
             catch (Exception error) { LastError = error.Message; state = null; return RotationSaveReadResult.Damaged; }
@@ -59,6 +65,7 @@ namespace Rotation.Battle
             try
             {
                 validator.ValidateState(state);
+                if (tutorial != (state.tutorialStep != RotationTutorialStep.None)) throw new FormatException("战斗与引导存档不可混用");
                 var a = ReadSlot(0, out _, out _); var b = ReadSlot(1, out _, out _);
                 int slot = a == null ? 0 : b == null ? 1 : a.generation <= b.generation ? 0 : 1;
                 long generation = checked(Math.Max(a?.generation ?? 0, b?.generation ?? 0) + 1);
@@ -67,10 +74,16 @@ namespace Rotation.Battle
                 string encoded = JsonUtility.ToJson(envelope);
                 // Decode and validate before touching either persisted slot.
                 Decode(envelope);
-                UpdateBest(state.totalScore);
+                if (!tutorial) UpdateBest(state.totalScore);
                 store.SetString(key + slot, encoded); store.Save();
                 return true;
             }
+            catch (Exception error) { LastError = error.Message; return false; }
+        }
+        public bool MarkTutorialCompleted()
+        {
+            LastError = null;
+            try { store.SetString(tutorialCompletedKey, "done"); store.Save(); return true; }
             catch (Exception error) { LastError = error.Message; return false; }
         }
         private bool UpdateBest(int score)
@@ -104,7 +117,9 @@ namespace Rotation.Battle
             if (state != null && state.status != RotationRunStatus.Playing && IsEmptyPiece(state.current))
                 state.current = null;
             if (state != null && IsEmptyPiece(state.failedPiece)) state.failedPiece = null;
-            return validator.ValidateAndNormalize(state);
+            state = validator.ValidateAndNormalize(state);
+            if (tutorial != (state.tutorialStep != RotationTutorialStep.None)) throw new FormatException("战斗与引导存档不可混用");
+            return state;
         }
         private static bool IsEmptyPiece(RotationPiece piece) => piece != null
             && string.IsNullOrEmpty(piece.type) && string.IsNullOrEmpty(piece.color) && string.IsNullOrEmpty(piece.effectId)

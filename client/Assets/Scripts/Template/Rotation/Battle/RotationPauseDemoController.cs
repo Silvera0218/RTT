@@ -7,6 +7,7 @@ namespace Rotation.Battle
     /// <summary>One presenter/pool per pause session; clips are built lazily, reused, and bounded by catalog IDs.</summary>
     public sealed class RotationPauseDemoController : IDisposable
     {
+        private const float PlaybackSpeed = .5f;
         private readonly BoardPresenter board;
         private readonly RotationLevelDocument levels;
         private readonly RotationBattleRules rules;
@@ -30,6 +31,8 @@ namespace Rotation.Battle
         public void Select(string id)
         {
             Stop();
+            var item = items.Get(id) ?? throw new ArgumentException("Unknown demo item: " + id);
+            if (!RotationPauseDemoScene.RequiresBoardDemo(item)) return;
             if (!clips.TryGetValue(id, out var next))
             {
                 next = RotationPauseDemoScene.Build(id, stage, levels, rules, items, presentation.Motion, presentation.Duration);
@@ -51,8 +54,9 @@ namespace Rotation.Battle
         public void Tick(float delta)
         {
             if (clip == null) return;
+            delta = Math.Max(0, delta) * PlaybackSpeed;
             var step = clip.Steps[index];
-            elapsed += Math.Max(0, delta);
+            elapsed += delta;
             if (elapsed >= step.Seconds)
             { index = (index + 1) % clip.Steps.Length; BeginStep(); step = clip.Steps[index]; delta = 0; }
             float progress = Math.Min(1, elapsed / step.Seconds);

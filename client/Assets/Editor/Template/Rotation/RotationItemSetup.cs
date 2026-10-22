@@ -29,10 +29,9 @@ namespace MiniGameKit.Template.Editor
         public static void BindBattle(GameObject root)
         {
             RotationBattleSetup.BindLayoutCommands(root);
-            BindBattleItems(root, "layoutA", "Panel/RightArea/ItemGroupA", "Panel/RightArea/BagBtn");
-            BindBattleItems(root, "layoutB", "Panel/DownArea/DownAreaB/ItemGroup", "Panel/DownArea/DownAreaB/BagBtn");
+            BindBattleItems(root, "Panel/RightArea/ItemGroupA", "Panel/RightArea/BagBtn");
         }
-        private static void BindBattleItems(GameObject root, string field, string group, string bag)
+        private static void BindBattleItems(GameObject root, string group, string bag)
         {
             var template = Node(root, group + "/Item");
             for (int i = 2; i <= 3; i++) if (root.transform.Find(group + "/Item" + i) == null)
@@ -45,9 +44,9 @@ namespace MiniGameKit.Template.Editor
                 slots[i] = Slot(root, path, "Icon", "Text", "Count", graphic: "Bg");
             }
             var fields = new SerializedObject(Get<BattleView>(root, ""));
-            Set(fields, field + ".itemGroup", Node(root, group).gameObject); Set(fields, field + ".bagButton", Button(root, bag));
-            Array(fields, field + ".itemSlots", slots); fields.ApplyModifiedPropertiesWithoutUndo();
-            // Preserve the hand-authored vertical A layout and horizontal B layout.
+            Set(fields, "itemGroup", Node(root, group).gameObject); Set(fields, "bagButton", Button(root, bag));
+            Array(fields, "itemSlots", slots); fields.ApplyModifiedPropertiesWithoutUndo();
+            // Both fast drop layouts share the authored inventory.
             Node(root, group).gameObject.SetActive(false); Node(root, bag).gameObject.SetActive(false);
         }
         private static void BindBag(GameObject root)
@@ -93,7 +92,7 @@ namespace MiniGameKit.Template.Editor
             Set(fields, "background", Button(root, "Bg")); Set(fields, "closeButton", Button(root, "Panel/CloseBtn")); Array(fields, "quickSlots", slots);
             Set(fields, "reserveTemplate", reserve); Set(fields, "scroll", scroll); Set(fields, "reserveList", loop); Set(fields, "quickCount", Get<TMP_Text>(root, "Panel/QuickBar/CountText"));
             Set(fields, "reserveCount", Get<TMP_Text>(root, "Panel/StageBar/CountText")); fields.FindProperty("emptyText").objectReferenceValue = emptyText; fields.ApplyModifiedPropertiesWithoutUndo();
-            RotationStoreSetup.HideItemIcons(root);
+            HideItemIcons(root);
         }
         private static void BindSupply(GameObject root)
         {
@@ -148,6 +147,14 @@ namespace MiniGameKit.Template.Editor
             var sourceNames = AssetDatabase.FindAssets("t:Sprite", new[] { "Assets/YooAssets/DefaultPackage/UI/Item" })
                 .Select(AssetDatabase.GUIDToAssetPath).SelectMany(AssetDatabase.LoadAllAssetsAtPath).OfType<Sprite>().Select(s => s.name).ToArray();
             foreach (var item in catalog.All) if (!sourceNames.Contains(item.SpriteName)) throw new InvalidOperationException("Missing configured item sprite: " + item.SpriteName);
+        }
+        public static void HideItemIcons(GameObject root)
+        {
+            foreach (var slot in root.GetComponentsInChildren<RotationItemSlot>(true))
+            {
+                var icon = new SerializedObject(slot).FindProperty("icon").objectReferenceValue as Image;
+                if (icon != null) { icon.enabled = false; icon.sprite = null; }
+            }
         }
         private static RotationItemSlot Slot(GameObject root, string path, string icon, string name, string count, string description = null, string graphic = null, string selected = null, string newTag = null)
         {

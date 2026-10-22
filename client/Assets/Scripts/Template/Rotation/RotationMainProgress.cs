@@ -14,7 +14,7 @@ namespace Rotation
         public RotationMainProgress(RotationRunState state, int historicalBest)
         {
             HasProgress = state != null && (state.status == RotationRunStatus.Playing || state.status == RotationRunStatus.LevelComplete);
-            LevelNumber = HasProgress ? (int)Math.Min(int.MaxValue, Math.Max(1L, (long)state.levelIndex + 1)) : 0;
+            LevelNumber = HasProgress && state.tutorialStep == RotationTutorialStep.None ? (int)Math.Min(int.MaxValue, Math.Max(1L, (long)state.levelIndex + 1)) : 0;
             TotalScore = HasProgress ? Math.Max(0, state.totalScore) : 0;
             BestScore = Math.Max(Math.Max(0, historicalBest), state == null ? 0 : state.totalScore);
         }

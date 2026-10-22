@@ -73,7 +73,7 @@ namespace MiniGameKit.Template.Editor
             CheckPage(errors, "SettingView", typeof(SettingView), new[] { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton", "soundSlider", "percentText", "soundOn", "soundOff", "planAImage", "planBImage", "mask" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
             CheckPage(errors, "PauseView", typeof(PauseView), new[] { "continueButton", "returnButton", "closeButton", "mask" });
-            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "coinCount", "dropCount", "progress", "hearts", "pauseButton", "layoutA.root", "layoutA.commandButtons", "layoutA.itemGroup", "layoutA.bagButton", "layoutA.itemSlots", "layoutB.root", "layoutB.commandButtons", "layoutB.itemGroup", "layoutB.bagButton", "layoutB.itemSlots", "coinDisplays" });
+            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "dropCount", "progress", "hearts", "pauseButton", "sharedCommands", "fastDropA", "fastDropB", "itemGroup", "bagButton", "itemSlots", "tutorial" });
             CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea", "coinDisplays" });
             CheckPage(errors, "BattleBagView", typeof(BattleBagView), new[] { "background", "closeButton", "quickSlots", "reserveTemplate", "scroll", "reserveList", "quickCount", "reserveCount" });
             CheckPage(errors, "SupplyView", typeof(SupplyView), new[] { "options", "confirmButton", "refreshButton", "nextButton", "coinCount", "refreshText", "adSettings", "storeButton", "coinArea", "interaction" });
@@ -83,6 +83,7 @@ namespace MiniGameKit.Template.Editor
             Check(errors, "Item config and bindings", RotationItemSetup.Validate);
             Check(errors, "Settlement bindings", RotationSettlementSetup.Validate);
             Check(errors, "Audio resources and score feedback", RotationAudioSetup.Validate);
+            Check(errors, "Float art and score feedback", RotationScoreFeedbackSetup.Validate);
             Check(errors, "Pause bindings", RotationPauseSetup.Validate);
             Check(errors, "Setting bindings", RotationSettingSetup.Validate);
             Check(errors, "MainView bindings", () => AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.MainPath).GetComponent<MainView>().ValidateBindings());

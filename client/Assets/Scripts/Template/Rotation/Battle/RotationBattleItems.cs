@@ -9,7 +9,7 @@ namespace Rotation.Battle
     {
         private readonly RotationItemCatalog catalog;
         public RotationItemCatalog Items => catalog;
-        public bool NeedsSupply => state.status == RotationRunStatus.LevelComplete && state.levelIndex + 1 >= catalog.SupplyUnlockLevel
+        public bool NeedsSupply => !IsTutorial && state.status == RotationRunStatus.LevelComplete && state.levelIndex + 1 >= catalog.SupplyUnlockLevel
             && catalog.All.Any();
         public RotationInventoryEntry[] Inventory => state.inventory.Where(i => catalog.IsVisible(i.id)).Select(i => i.Clone()).ToArray();
         internal int VisibleInventoryCount
@@ -42,7 +42,7 @@ namespace Rotation.Battle
         { state.itemRandomState = unchecked(state.itemRandomState * 1664525u + 1013904223u); return state.itemRandomState / 4294967296.0; }
         public bool GrantItem(string id, int count = 1)
         {
-            if (!catalog.IsVisible(id) || count <= 0) return false;
+            if (IsTutorial || !catalog.IsVisible(id) || count <= 0) return false;
             var entry = state.inventory.FirstOrDefault(i => i.id == id);
             if (entry == null) state.inventory.Add(new RotationInventoryEntry { id = id, count = count });
             else entry.count = checked(entry.count + count);
@@ -94,7 +94,7 @@ namespace Rotation.Battle
         public bool CanUseItem(string id)
         {
             var item = catalog.Get(id);
-            if (state.status != RotationRunStatus.Playing || state.current == null || item == null
+            if (IsTutorial || state.status != RotationRunStatus.Playing || state.current == null || item == null
                 || !IsQuickItem(id)) return false;
             if (item.Special) return item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
@@ -129,7 +129,7 @@ namespace Rotation.Battle
             if (item.Effect == RotationItemEffect.Spread)
             {
                 state.chain = 0;
-                if (!CheckClear() && !Complete()) EnsureActiveSpace();
+                if (!CheckClear(RotationClearSource.Tool) && !Complete()) EnsureActiveSpace();
                 Resolve();
             }
             return true;
@@ -220,13 +220,13 @@ namespace Rotation.Battle
                     int snapshot = state.levelScore;
                     var removed = state.board.Where(c => c.color == color && !c.mirror).ToArray();
                     state.board.RemoveAll(c => c.color == color && !c.mirror);
-                    int points = Score(removed);
+                    int points = Score(removed, out var breakdown);
                     // Compound the configured percentage, then round once, as in v5.
                     var denominator = System.Numerics.BigInteger.Pow(100, removed.Length);
                     var growth = System.Numerics.BigInteger.Pow(100 + item.Amount, removed.Length) - denominator;
                     int extra = checked((int)(((System.Numerics.BigInteger)snapshot * growth * 2 + denominator) / (denominator * 2)));
                     state.totalScore = checked(state.totalScore + extra); state.levelScore = checked(state.levelScore + extra);
-                    Emit(RotationBattleEventKind.Clear, before, removed, points: checked(points + extra), effect: item.Effect); compact = true; break;
+                    Emit(RotationBattleEventKind.Clear, before, removed, points: checked(points + extra), effect: item.Effect, scoreBreakdown: breakdown.WithBlast(extra), clearSource: RotationClearSource.Blast); compact = true; break;
             }
             // Landing powers are single-use; persistent coin/diamond/mirror marks live on cells.
             foreach (var c in state.board) if (ids.Contains(c.id)) c.effectId = null;
@@ -251,14 +251,16 @@ namespace Rotation.Battle
             state.board.RemoveAll(c => removed.Any(r => r.id == c.id));
             var batch = removed.Concat(landed).ToArray();
             int points = 0;
+            var breakdown = default(RotationScoreBreakdown);
             if (batch.Length > 0)
             {
-                points = Score(batch);
+                points = Score(batch, out breakdown);
                 int extra = RotationBattleRules.Round(batch.Length * Math.Min(3, batch.Length / 3) * rules.PointsPerCell
                     * (1 + rules.ComboStep * (Math.Max(state.chain, state.clearStreak) - 1)));
                 state.totalScore = checked(state.totalScore + extra); state.levelScore = checked(state.levelScore + extra); points += extra;
+                breakdown = breakdown.WithHeavy(extra);
             }
-            Emit(RotationBattleEventKind.Clear, before, batch, points: points, effect: item.Effect);
+            Emit(RotationBattleEventKind.Clear, before, batch, points: points, effect: item.Effect, scoreBreakdown: breakdown);
             Compact();
             double mean = landed.Count > 0 ? landed.Average(c => (double)c.x) : 0;
             int direction = item.RetainTorque ? mean >= rules.TorqueThreshold ? -1 : mean <= -rules.TorqueThreshold ? 1 : 0 : 0;

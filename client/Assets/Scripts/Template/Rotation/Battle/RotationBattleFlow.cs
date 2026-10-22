@@ -40,10 +40,11 @@ namespace Rotation.Battle
         private CancellationTokenSource settlementRequest;
         private RotationBattleController controller;
         private RotationBattleSaveService saves;
+        private RotationBattleSaveService tutorialSaves;
         private RotationBattleRules rules;
         private RotationLevelDocument levels;
         private MainView main;
-        private bool entering, dialog, disposed, settingOpen;
+        private bool entering, dialog, disposed, settingOpen, applicationPaused;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("BattleFlow");
         public RotationBattleFlow(IUIViewLoader loader, IUISpriteAtlasService atlases, ILoadingOverlayService loading, DataManager data, EventSystem eventSystem, RotationSettingsService settings, bool shopEnabled = true)
         { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.settings = settings ?? throw new ArgumentNullException(nameof(settings)); this.shopEnabled = shopEnabled; }
@@ -61,6 +62,7 @@ namespace Rotation.Battle
                 .OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => "rotation.battle." + p.Key.Substring("rotation_battle_".Length) + "=" + p.Value.value));
             saves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items);
+            tutorialSaves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items, tutorial: true);
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
             RefreshMain();
@@ -68,10 +70,34 @@ namespace Rotation.Battle
         private void RefreshMain()
         {
             var read = saves.Read(out var state);
+            // Persist migration evidence before a later config update can invalidate the legacy run.
+            if (read == RotationSaveReadResult.Valid && !saves.TutorialCompleted && !saves.MarkTutorialCompleted())
+                Debug.LogError("[Rotation.Tutorial.Migrate] " + saves.LastError);
+            if (!saves.TutorialCompleted && read != RotationSaveReadResult.Valid
+                && tutorialSaves.Read(out var guide) == RotationSaveReadResult.Valid)
+            { state = guide; read = RotationSaveReadResult.Valid; }
             main.Render(new RotationMainProgress(read == RotationSaveReadResult.Valid ? state : null, saves.BestTotalScore));
         }
         private void Continue() => Enter(false);
         private void Restart() => Enter(true);
+        public async Task EnterInitialTutorialAsync(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            if (disposed) throw new ObjectDisposedException(nameof(RotationBattleFlow));
+            if (saves.TutorialCompleted || saves.Read(out _) == RotationSaveReadResult.Valid) return;
+            if (entering || controller != null) throw new InvalidOperationException("Initial tutorial entry is already running.");
+            entering = true; main.SetBusy(true); main.gameObject.SetActive(false);
+            try
+            {
+                using (var request = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token))
+                {
+                    var read = tutorialSaves.Read(out var state);
+                    await LoadBattleAsync(read == RotationSaveReadResult.Valid ? state : null, true, request.Token, false);
+                }
+            }
+            catch { Leave(false); throw; }
+            finally { entering = false; if (main != null && !disposed) main.SetBusy(false); }
+        }
         private async void OpenSettings()
         {
             if (disposed || entering || settingOpen || controller != null) return;
@@ -114,6 +140,9 @@ namespace Rotation.Battle
             {
                 var token = lifetime.Token;
                 var read = saves.Read(out var state);
+                // A valid pre-guide run is an existing player's progress. Continue it without forcing level zero.
+                bool tutorial = !saves.TutorialCompleted && read != RotationSaveReadResult.Valid;
+                if (tutorial && !restartRun) read = tutorialSaves.Read(out state);
                 if (!restartRun && (read == RotationSaveReadResult.Damaged || read == RotationSaveReadResult.Incompatible))
                 {
                     bool restart = await Choice("本地续局", read == RotationSaveReadResult.Incompatible ? "关卡或玩法配置已更新，原续局无法继续。是否重新开始？" : "本地续局数据损坏，是否重新开始？",
@@ -124,19 +153,7 @@ namespace Rotation.Battle
                 if (restartRun) state = null;
                 else if (!new RotationMainProgress(state, saves.BestTotalScore).HasProgress)
                 { RefreshMain(); return; }
-                await loading.ShowAsync(token); loading.SetProgress(.3f, "正在准备战斗");
-                foreach (string name in new[] { "CommonUI", "Block", "BattleUI", "Item" })
-                {
-                    var handle = await resources.LoadOptionalAtlasAsync(atlases, name, token);
-                    if (handle != null) handles.Add(handle);
-                    if (name == "Item") itemSprites = new RotationAtlasSprites(handle?.Asset, "Item");
-                }
-                battle = await loader.LoadAsync<BattleView>(RotationViews.Battle, token);
-                token.ThrowIfCancellationRequested();
-                battle.View.ItemSprites = itemSprites;
-                battle.View.Effects.StartSession();
-                Start(state);
-                main.gameObject.SetActive(false); loading.Hide();
+                await LoadBattleAsync(state, tutorial, token);
             }
             catch (OperationCanceledException) { Leave(); }
             catch (Exception error)
@@ -147,21 +164,69 @@ namespace Rotation.Battle
             }
             finally { entering = false; if (main != null) main.SetBusy(false); }
         }
-        private void Start(RotationRunState state)
+        private async Task LoadBattleAsync(RotationRunState state, bool tutorial, CancellationToken token, bool hideLoading = true)
+        {
+            await loading.ShowAsync(token); loading.SetProgress(.3f, "正在准备战斗");
+            foreach (string name in new[] { "CommonUI", "Block", "BattleUI", "Float", "Item" })
+            {
+                var handle = await resources.LoadOptionalAtlasAsync(atlases, name, token);
+                if (handle != null) handles.Add(handle);
+                if (name == "Item") itemSprites = new RotationAtlasSprites(handle?.Asset, "Item");
+            }
+            battle = await loader.LoadAsync<BattleView>(RotationViews.Battle, token);
+            token.ThrowIfCancellationRequested();
+            battle.View.ItemSprites = itemSprites;
+            battle.View.Effects.StartSession();
+            Start(state, tutorial);
+            main.gameObject.SetActive(false);
+            if (hideLoading) loading.Hide();
+        }
+        private void Start(RotationRunState state, bool tutorial = false)
         {
             controller?.Dispose(); controller = null;
-            var model = state == null ? new RotationBattleSimulation(levels, rules, unchecked((uint)DateTime.UtcNow.Ticks), items)
-                : new RotationBattleSimulation(levels, rules, state, items);
-            controller = new RotationBattleController(battle.View, eventSystem, model, rules, saves, settings.Current.layout);
+            var model = state != null ? new RotationBattleSimulation(levels, rules, state, items)
+                : tutorial ? RotationBattleSimulation.CreateTutorial(levels, rules, items)
+                : new RotationBattleSimulation(levels, rules, unchecked((uint)DateTime.UtcNow.Ticks), items);
+            controller = new RotationBattleController(battle.View, eventSystem, model, rules, model.IsTutorial ? tutorialSaves : saves, settings.Current.layout);
             if (state == null) RotationAudioService.Play(RotationSound.Phase);
             controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled; controller.BagRequested += OnBagRequested;
+            controller.TutorialCompleted += OnTutorialCompleted;
+            controller.SetApplicationPaused(applicationPaused);
             controller.Save();
+        }
+        private async void OnTutorialCompleted()
+        {
+            if (disposed || entering || dialog || controller == null || !controller.CanCompleteTutorial) return;
+            var owner = controller; dialog = true;
+            try
+            {
+                owner.Pause(false);
+                var first = new RotationBattleSimulation(levels, rules, unchecked((uint)DateTime.UtcNow.Ticks), items).Snapshot;
+                // Persist the destination before recording completion; tutorial runs never overwrite ordinary progress before clearing.
+                if (!saves.Save(first) || !saves.MarkTutorialCompleted())
+                    throw new InvalidOperationException("引导进度未能保存，请重试。" + saves.LastError);
+                Start(first);
+                RotationAudioService.Play(RotationSound.Phase);
+            }
+            catch (Exception error)
+            {
+                Debug.LogError("[Rotation.Tutorial.Exit] " + error);
+                if (!disposed)
+                    try { await Choice("无法开始第1关", error.Message, "返回引导", null, lifetime.Token); }
+                    catch (OperationCanceledException) { }
+                if (!disposed && controller == owner)
+                {
+                    battle.View.ShowTutorialCompletionRetry(); owner.Resume();
+                }
+                else if (!disposed) Leave();
+            }
+            finally { dialog = false; }
         }
         private async void OnPauseRequested() => await ShowDialog(false);
         private async void OnSettled() => await ShowDialog(true);
         private async Task ShowDialog(bool settlement)
         {
-            if (disposed || dialog || controller == null) return;
+            if (disposed || dialog || controller == null || controller.IsTutorial) return;
             var dialogOwner = controller;
             dialog = true;
             try
@@ -433,9 +498,12 @@ namespace Rotation.Battle
                 finally { if (popup == lease) popup = null; }
             }
         }
-        public void Suspend() { if (controller != null) controller.Pause(true); }
+        public void SetApplicationPaused(bool paused)
+        {
+            applicationPaused = paused; controller?.SetApplicationPaused(paused);
+        }
         public void Save() => controller?.Save();
-        private void Leave()
+        private void Leave(bool revealMain = true)
         {
             var request = settlementRequest; settlementRequest = null;
             var page = settle; settle = null;
@@ -448,8 +516,8 @@ namespace Rotation.Battle
             battle?.Dispose(); battle = null;
             itemSprites?.Dispose(); itemSprites = null;
             foreach (var handle in handles) handle.Dispose(); handles.Clear();
-            loading.Hide();
-            if (main != null && !disposed) { RefreshMain(); main.gameObject.SetActive(true); }
+            if (revealMain) loading.Hide();
+            if (revealMain && main != null && !disposed) { RefreshMain(); main.gameObject.SetActive(true); }
         }
         public void Dispose()
         {

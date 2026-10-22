@@ -49,7 +49,7 @@ namespace Rotation
         public async Task ExecuteAsync(IServiceScope scope, CancellationToken token)
         { await data.InitializeAsync(token); await audio.InitializeAsync(token); }
         public Task RollbackAsync(IServiceScope scope, CancellationToken token) { audio.Dispose(); data.UnloadAll(); return Task.CompletedTask; }
-        public void OnApplicationPause(bool paused) { if (paused) battles?.Suspend(); }
+        public void OnApplicationPause(bool paused) => battles?.SetApplicationPaused(paused);
         public void OnApplicationQuit() => battles?.Save();
         public void Shutdown() { battles?.Dispose(); RuntimeAudio.Clear(); audio?.Dispose(); }
     }

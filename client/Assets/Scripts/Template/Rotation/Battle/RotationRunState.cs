@@ -7,6 +7,7 @@ namespace Rotation.Battle
 {
     public enum RotationRunStatus { Playing, LevelComplete, Lost, Won }
     public enum RotationBattleCommand { Left, Right, Down, Rotate, HardDrop }
+    public enum RotationTutorialStep { None, Rotate, Fill, Done }
 
     [Serializable]
     public sealed class RotationBoardCell
@@ -16,6 +17,8 @@ namespace Rotation.Battle
         public string effectId;
         public bool coin, mirror;
         public int diamondMultiplier;
+        // Set only on an event's existing cell clones, never on the live board or in a save.
+        [NonSerialized] internal bool scoreColorBonus;
         public RotationCell Position => new RotationCell(x, y);
         public RotationBoardCell Clone() => (RotationBoardCell)MemberwiseClone();
     }
@@ -58,6 +61,8 @@ namespace Rotation.Battle
         public bool fallbackUsed, rewardPaid;
         public RotationRunStatus status;
         public string reason;
+        public RotationTutorialStep tutorialStep;
+        public int tutorialRetries;
 
         public RotationRunState Clone()
         {
@@ -92,7 +97,7 @@ namespace Rotation.Battle
         { var copy = (RotationSupplyState)MemberwiseClone(); copy.options = options == null ? null : (string[])options.Clone(); return copy; }
     }
 
-    public enum RotationBattleEventKind { Lock, Miss, Rotate, Clear, Compact, Phase, Complete, Lose, Effect }
+    public enum RotationBattleEventKind { Lock, Miss, Rotate, Clear, Compact, Phase, Complete, Lose, Effect, TutorialRetry }
 
     public readonly struct RotationCompactStep
     {
@@ -111,6 +116,9 @@ namespace Rotation.Battle
         public RotationBoardCell[] Cells { get; }
         public int Direction { get; }
         public int Points { get; }
+        public RotationScoreBreakdown ScoreBreakdown { get; }
+        public RotationClearSource ClearSource { get; }
+        internal bool IsColorBonusCell(int index) => Cells[index].scoreColorBonus;
         public int Combo { get; }
         public int ScoreBefore { get; }
         public int ScoreAfter { get; }
@@ -122,12 +130,18 @@ namespace Rotation.Battle
         public RotationBattleEvent(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
             IEnumerable<RotationBoardCell> after, IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null,
             IEnumerable<RotationCompactStep> steps = null, int combo = 0, int scoreAfter = 0, int coinsGained = 0,
-            int lives = 0, RotationItemEffect? effect = null)
+            int lives = 0, RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
+            RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null)
         {
             Kind = kind; Before = before.Select(c => c.Clone()).ToArray();
             After = after.Select(c => c.Clone()).ToArray();
             Cells = cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>();
             Direction = direction; Points = points;
+            ScoreBreakdown = scoreBreakdown; ClearSource = clearSource;
+            if (kind == RotationBattleEventKind.Clear && scoreBreakdown.Total != points)
+                throw new ArgumentException("Clear score breakdown does not match the award.");
+            for (int i = 0; i < Cells.Length; i++)
+                Cells[i].scoreColorBonus = colorBonusCellIds != null && colorBonusCellIds.Contains(Cells[i].id);
             Combo = combo; ScoreAfter = scoreAfter; ScoreBefore = scoreAfter - points;
             CoinsGained = coinsGained; Lives = lives; Effect = effect;
             Target = target == null ? Array.Empty<RotationCell>() : (RotationCell[])target.Clone();

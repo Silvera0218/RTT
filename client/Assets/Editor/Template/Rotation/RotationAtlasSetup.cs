@@ -15,12 +15,12 @@ namespace MiniGameKit.Template.Editor
     public static class RotationAtlasSetup
     {
         private const string Root = "Assets/YooAssets/DefaultPackage/UI/";
-        private static readonly string[] AtlasNames = { "MainUI", "CommonUI", "PauseUI", "Setting", "Block", "BattleUI", "SettleUI", "Item", "BattleBagUI", "SupplyUI", "StoreUI" };
+        private static readonly string[] AtlasNames = { "MainUI", "CommonUI", "PauseUI", "Setting", "Block", "BattleUI", "Float", "SettleUI", "Item", "BattleBagUI", "SupplyUI", "StoreUI" };
         public static IEnumerable<string> RequiredAddresses => AtlasNames.Select(name => "UI/Sprites/" + name);
         private static DirectorySpriteAtlasRequest[] Requests() => AtlasNames
             .Select(name => new DirectorySpriteAtlasRequest(Root + name, Root + "Sprites/" + name + ".spriteatlas",
                 false, false, 4, false, false, true, FilterMode.Bilinear,
-                "WebGL", true, 2048, false, path => !path.Contains("/_DuplicateImages/"),
+                "WebGL", true, 2048, false, path => !path.Contains("/_DuplicateImages/") && path != Root + "BattleUI/下2.png",
                 name == "Block" ? TextureImporterFormat.RGBA32 : TextureImporterFormat.ASTC_4x4,
                 name == "Block" ? TextureImporterCompression.Uncompressed : TextureImporterCompression.Compressed))
             .Concat(new[] { new DirectorySpriteAtlasRequest("Assets/Resources/UI/Loading", "Assets/Resources/UI/Loading.spriteatlas",
