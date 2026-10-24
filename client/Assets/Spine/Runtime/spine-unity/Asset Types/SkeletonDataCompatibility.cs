@@ -177,7 +177,7 @@ namespace Spine.Unity {
 				char c = (char)content[i];
 				if (char.IsWhiteSpace(c))
 					continue;
-				return c == '{';
+				return c == '{' || c == '[';
 			}
 			return true;
 		}

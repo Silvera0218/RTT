@@ -19,10 +19,14 @@ namespace MiniGameKit.Core.Input
         public int PointerCount { get; }
         /// <summary>Number of keys registered for this source's lifetime.</summary>
         public int KeyCount { get; }
+        /// <summary>Mouse wheel movement for this sample; zero when mouse input is disabled.</summary>
+        public float ScrollDelta { get; }
+        /// <summary>Mouse screen position associated with this sample's wheel movement.</summary>
+        public UnityEngine.Vector2 ScrollPosition { get; }
 
         /// <summary>Wraps source-owned buffers without copying; counts must fit those buffers.</summary>
         public InputSourceFrame(double time, int screenWidth, PointerSample[] pointers,
-            int pointerCount, KeySample[] keys, int keyCount)
+            int pointerCount, KeySample[] keys, int keyCount, float scrollDelta = 0, UnityEngine.Vector2 scrollPosition = default)
         {
             if (pointerCount < 0 || pointerCount > (pointers?.Length ?? 0))
                 throw new ArgumentOutOfRangeException(nameof(pointerCount));
@@ -34,6 +38,8 @@ namespace MiniGameKit.Core.Input
             PointerCount = pointerCount;
             this.keys = keys;
             KeyCount = keyCount;
+            ScrollDelta = scrollDelta;
+            ScrollPosition = scrollPosition;
         }
 
         /// <summary>Returns a pointer by value without exposing the mutable source buffer.</summary>

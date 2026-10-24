@@ -20,6 +20,8 @@ namespace Rotation.Battle
         private RotationItemDefinition renderedItem;
         private RotationAtlasSprites renderedSprites;
         private int renderedQuantity = -1;
+        private bool renderedUsage;
+        private int renderedUsageQuantity = -1;
         private readonly char[] numberBuffer = new char[11];
         private void Awake() { EnsureListener(); }
         private void EnsureListener()
@@ -32,7 +34,7 @@ namespace Rotation.Battle
                 throw new InvalidOperationException("Item slot bindings missing: " + name);
         }
         public void Render(RotationItemDefinition item, int quantity, RotationAtlasSprites sprites, Action<string> onClick = null,
-            bool enabled = true, bool isSelected = false, bool isNew = false, bool showQuantity = true)
+            bool enabled = true, bool isSelected = false, bool isNew = false, bool showQuantity = true, bool showUsage = false)
         {
             ValidateBindings(onClick != null, requireCount: showQuantity); id = item?.Id; clicked = onClick;
             gameObject.SetActive(item != null);
@@ -41,9 +43,11 @@ namespace Rotation.Battle
             {
                 icon.sprite = sprites?.Get(item.SpriteName); icon.enabled = icon.sprite != null;
                 icon.gameObject.SetActive(icon.enabled);
-                itemName.text = item.Name;
                 if (description != null) description.text = item.Description;
             }
+            if (!ReferenceEquals(item, renderedItem) || renderedUsage != showUsage || showUsage && renderedUsageQuantity != quantity)
+                itemName.text = showUsage ? item.Name + "\n<size=65%>" + (quantity > 0 ? "剩余 " + quantity + " 次" : "看广告使用") + "</size>" : item.Name;
+            renderedUsage = showUsage; renderedUsageQuantity = quantity;
             if (count != null) count.gameObject.SetActive(showQuantity);
             if (showQuantity && (renderedQuantity != quantity || !ReferenceEquals(item, renderedItem)))
                 RotationScoreStyle.SetNumber(count, quantity, numberBuffer);
@@ -56,7 +60,7 @@ namespace Rotation.Battle
         private void Click() { if (clicked == null) return; if (SourceClicked != null) SourceClicked(this, id); else clicked(id); }
         public void Clear()
         {
-            clicked = null; renderedItem = null; renderedSprites = null; renderedQuantity = -1;
+            clicked = null; renderedItem = null; renderedSprites = null; renderedQuantity = renderedUsageQuantity = -1; renderedUsage = false;
             if (icon != null) { icon.enabled = false; icon.sprite = null; icon.gameObject.SetActive(false); }
         }
         private void OnDestroy() { Clear(); if (listening && button != null) button.onClick.RemoveListener(Click); SourceClicked = null; }

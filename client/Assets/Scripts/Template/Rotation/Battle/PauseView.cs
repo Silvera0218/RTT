@@ -68,6 +68,7 @@ namespace Rotation.Battle
             itemSprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
             var unlocked = items.Unlocked(stage);
             categories = new[] { unlocked.Where(i => !i.Special).ToArray(), unlocked.Where(i => i.Special).ToArray() };
+            specialTab.gameObject.SetActive(categories[1].Length > 0);
             remembered[0] = remembered[1] = null;
             itemName.enableWordWrapping = false; itemName.overflowMode = TextOverflowModes.Overflow;
             var board = new BoardPresenter(demoRoot, cellTemplate, presentation, items, sprites);

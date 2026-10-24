@@ -17,10 +17,12 @@ namespace Rotation.Battle
         public float rotateDamping = .82f;
         public float rotateFrequency = 15.5f;
         public float compactStepSeconds = .22f;
+        public float projectionSeconds = .3f;
+        public float spreadSeconds = 1.2f;
         public void Validate()
         {
             foreach (float value in new[] { softSeconds, rapidBaseSeconds, rapidPerCellSeconds, rapidMaxSeconds,
-                landingSeconds, landingPixels, landingCompression, rotateDamping, rotateFrequency, compactStepSeconds })
+                landingSeconds, landingPixels, landingCompression, rotateDamping, rotateFrequency, compactStepSeconds, projectionSeconds, spreadSeconds })
                 if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0)
                     throw new InvalidOperationException("Battle motion parameters must be finite and positive.");
             if (rapidMaxSeconds < rapidBaseSeconds || landingCompression >= 1 || rotateDamping >= 1)
@@ -28,6 +30,77 @@ namespace Rotation.Battle
         }
         public static float FallProgress(float progress)
         { float p = Math.Max(0, Math.Min(1, progress)); return p * (.25f + .75f * p); }
+    }
+
+    /// <summary>Outline/settled-structure framing and linear view transitions, independent of falling pieces.</summary>
+    public sealed class RotationProjectionMotion
+    {
+        private bool initialized;
+        private float fromPitch, targetPitch, fromOrigin, targetOrigin, elapsed, duration;
+        public float Pitch { get; private set; }
+        public float OriginY { get; private set; }
+        public float ManualZoom { get; private set; } = 1;
+        public bool Active => initialized && elapsed < duration;
+        public bool AdjustZoom(float factor, float minimum, float maximum)
+        {
+            if (float.IsNaN(factor) || factor <= 0) return false;
+            float value = Math.Max(minimum, Math.Min(maximum, ManualZoom * factor));
+            if (value == ManualZoom) return false;
+            ManualZoom = value; return true;
+        }
+
+        public static void Fit(IEnumerable<RotationCell> target, float width, float height, float spawnHeight,
+            float verticalOffsetCells, out float pitch, out float originY,
+            IEnumerable<RotationBoardCell> settled = null, IEnumerable<RotationBoardCell> after = null)
+        {
+            const float minimumHalfExtent = 3, padding = 3, referenceTop = 15;
+            float halfWidth = minimumHalfExtent, halfHeight = minimumHalfExtent;
+            void Include(int x, int y)
+            {
+                halfWidth = Math.Max(halfWidth, Math.Abs(x));
+                halfHeight = Math.Max(halfHeight, Math.Abs(y));
+            }
+            foreach (var cell in target) Include(cell.x, cell.y);
+            if (settled != null) foreach (var cell in settled) Include(cell.x, cell.y);
+            if (after != null) foreach (var cell in after) Include(cell.x, cell.y);
+            // Preserve the initial layout's axis position. Content growth and spawn-height changes only affect scale.
+            float referencePitch = Math.Max(1, Math.Min(width / (2 * minimumHalfExtent + padding),
+                height / (referenceTop + minimumHalfExtent + padding)));
+            originY = (verticalOffsetCells - (referenceTop - minimumHalfExtent) * .5f) * referencePitch;
+            float verticalRoom = Math.Max(0, height * .5f - Math.Abs(originY));
+            // Respect the space on both sides of the fixed axis while retaining the feed-lane zoom limit.
+            float top = Math.Max(halfHeight, spawnHeight + 2);
+            pitch = Math.Max(1, Math.Min(Math.Min(width / (2 * halfWidth + padding), height / (top + halfHeight + padding)),
+                verticalRoom / (halfHeight + padding * .5f)));
+        }
+
+        public void SetTarget(float pitch, float originY, float seconds, bool immediate = false)
+        {
+            if (!initialized || immediate)
+            {
+                initialized = true;
+                Pitch = fromPitch = targetPitch = pitch;
+                OriginY = fromOrigin = targetOrigin = originY;
+                elapsed = duration = 0;
+                return;
+            }
+            if (pitch == targetPitch && originY == targetOrigin) return;
+            fromPitch = Pitch; fromOrigin = OriginY;
+            targetPitch = pitch; targetOrigin = originY;
+            elapsed = 0; duration = seconds;
+        }
+
+        public bool Tick(float delta)
+        {
+            if (!Active) return false;
+            elapsed = Math.Min(duration, elapsed + Math.Max(0, delta));
+            float progress = elapsed / duration;
+            Pitch = fromPitch + (targetPitch - fromPitch) * progress;
+            OriginY = fromOrigin + (targetOrigin - fromOrigin) * progress;
+            return true;
+        }
+
+        public void Reset() { initialized = false; elapsed = duration = 0; ManualZoom = 1; }
     }
 
     /// <summary>Only integer, collision-checked rows reach the model; interpolation offsets remain transient.</summary>
@@ -113,6 +186,24 @@ namespace Rotation.Battle
             bool done = elapsed >= limit || Math.Abs(angle - target) < .0025 && Math.Abs(velocity) < .035;
             if (done) angle = target;
             return done;
+        }
+    }
+
+    /// <summary>Reveals new ring cells as a sweep around the axis, starting at the original centre of mass.</summary>
+    public sealed class RotationSpreadTimeline
+    {
+        private readonly Dictionary<int, float> arrivals = new Dictionary<int, float>();
+        public RotationSpreadTimeline(RotationBattleEvent animation)
+        {
+            RotationBattleGeometry.SpreadOrientation(animation.Before, out double start, out _);
+            foreach (var cell in animation.Cells)
+                arrivals.Add(cell.id, (float)(RotationBattleGeometry.SpreadAngle(cell.Position, start, animation.Direction) / (2 * Math.PI)));
+        }
+        public float Scale(int id, float progress)
+        {
+            if (!arrivals.TryGetValue(id, out float arrival)) return 1;
+            // Leave the final tenth of the sweep for the last cells to finish appearing.
+            return Math.Max(0, Math.Min(1, (progress - arrival * .9f) / .1f));
         }
     }
 

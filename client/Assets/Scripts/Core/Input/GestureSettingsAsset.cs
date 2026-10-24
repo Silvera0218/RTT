@@ -20,9 +20,9 @@ namespace MiniGameKit.Core.Input
         public bool EnableMouse => enableMouse;
 
         /// <summary>Validates all serialized numeric settings before gameplay begins.</summary>
-        public GestureSettings CreateSettings()
+        public GestureSettings CreateSettings(float pixelScale = 1)
         {
-            return new GestureSettings(tapMaxMovementPixels, tapMaxSeconds, swipeMinDistancePixels,
+            return new GestureSettings(tapMaxMovementPixels * pixelScale, tapMaxSeconds, swipeMinDistancePixels * pixelScale,
                 swipeMaxSeconds, directionToleranceDegrees);
         }
     }

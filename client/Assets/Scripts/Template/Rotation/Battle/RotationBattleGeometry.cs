@@ -7,6 +7,18 @@ namespace Rotation.Battle
 {
     internal static class RotationBattleGeometry
     {
+        internal static void SpreadOrientation(IReadOnlyList<RotationBoardCell> board, out double start, out int direction)
+        {
+            double x = 0, y = 0;
+            foreach (var cell in board) { x += cell.x; y += cell.y; }
+            direction = x > 0 || x == 0 && y >= 0 ? -1 : 1;
+            start = x != 0 || y != 0 ? Math.Atan2(y, x) : Math.PI / 2;
+        }
+        internal static double SpreadAngle(RotationCell point, double start, int direction)
+        {
+            double angle = direction * (Math.Atan2(point.y, point.x) - start);
+            return (angle % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+        }
         internal static readonly RotationCell[] Neighbours =
         { new RotationCell(1,0), new RotationCell(-1,0), new RotationCell(0,1), new RotationCell(0,-1) };
         internal static readonly int[] Kicks = { 0, -1, 1, -2, 2 };

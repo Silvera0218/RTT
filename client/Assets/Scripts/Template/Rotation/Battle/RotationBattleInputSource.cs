@@ -1,11 +1,15 @@
+using System;
+using System.Collections.Generic;
 using MiniGameKit.Core.Input;
+using UnityEngine;
 
 namespace Rotation.Battle
 {
-    /// <summary>A single pointer owns both UI commands and board gestures until release, including presses over HUD.</summary>
+    /// <summary>Routes pinch/wheel zoom separately from single-pointer commands and board gestures.</summary>
     public sealed class RotationBattleInputSource : IInputSource
     {
         private readonly IInputSource source;
+        private readonly RotationViewZoomGesture zoom;
         private readonly PointerSample[] pointer = new PointerSample[1];
         private KeySample[] keys;
         private InputSourceFrame frame;
@@ -14,7 +18,11 @@ namespace Rotation.Battle
         private int primaryId;
         private PointerDevice primaryDevice;
         public int FrameId => source.FrameId;
-        public RotationBattleInputSource(IInputSource source) { this.source = source; }
+        public float ZoomFactor => zoom.Factor;
+        public bool SuppressSinglePointer => zoom.SuppressPointer;
+        public RotationBattleInputSource(IInputSource source, IPointerBlocker blocker = null, float wheelStep = .12f)
+        { this.source = source; zoom = new RotationViewZoomGesture(blocker, wheelStep); }
+        public void CancelZoomGesture() { zoom.Cancel(); ownsPointer = releaseNextFrame = false; }
         public bool CanPress(int id) { Capture(); return ownsPointer && primaryId == id; }
         public bool IsKeyHeld(UnityEngine.KeyCode key)
         {
@@ -28,12 +36,14 @@ namespace Rotation.Battle
             if (captured && capturedFrame == FrameId) return frame;
             if (releaseNextFrame) { ownsPointer = false; releaseNextFrame = false; }
             var raw = source.Capture();
+            zoom.Capture(raw);
             if (keys == null || keys.Length != raw.KeyCount) keys = new KeySample[raw.KeyCount];
             for (int i = 0; i < keys.Length; i++) keys[i] = raw.GetKey(i);
             bool touch = false;
             for (int i = 0; i < raw.PointerCount; i++) if (raw.GetPointer(i).Device == PointerDevice.Touch) touch = true;
             if (ownsPointer && primaryDevice == PointerDevice.Mouse && touch) ownsPointer = false;
-            if (!ownsPointer)
+            if (zoom.SuppressPointer) ownsPointer = releaseNextFrame = false;
+            if (!ownsPointer && !zoom.SuppressPointer)
                 for (int i = 0; i < raw.PointerCount; i++)
                 {
                     var sample = raw.GetPointer(i);
@@ -54,7 +64,63 @@ namespace Rotation.Battle
                 if (count == 0) ownsPointer = false;
             }
             captured = true; capturedFrame = FrameId;
-            return frame = new InputSourceFrame(raw.Time, raw.ScreenWidth, pointer, count, keys, keys.Length);
+            return frame = new InputSourceFrame(raw.Time, raw.ScreenWidth, pointer, count, keys, keys.Length, raw.ScrollDelta, raw.ScrollPosition);
+        }
+    }
+
+    internal sealed class RotationViewZoomGesture
+    {
+        private readonly IPointerBlocker blocker;
+        private readonly float wheelStep;
+        private readonly HashSet<int> eligible = new HashSet<int>();
+        private bool multiTouch;
+        private int firstId = -1, secondId = -1;
+        private float previousDistance;
+        public float Factor { get; private set; } = 1;
+        public bool SuppressPointer { get; private set; }
+        public RotationViewZoomGesture(IPointerBlocker blocker, float wheelStep)
+        { this.blocker = blocker; this.wheelStep = wheelStep; }
+        private bool Blocked(PointerSample pointer) => blocker != null && blocker.IsBlocked(pointer.PointerId, pointer.Position);
+        public void Capture(InputSourceFrame frame)
+        {
+            Factor = 1;
+            int active = 0, candidates = 0;
+            PointerSample first = default, second = default;
+            for (int i = 0; i < frame.PointerCount; i++)
+            {
+                var pointer = frame.GetPointer(i);
+                if (pointer.Device != PointerDevice.Touch) continue;
+                if (pointer.Phase == PointerPhase.Ended || pointer.Phase == PointerPhase.Canceled)
+                { eligible.Remove(pointer.PointerId); continue; }
+                active++;
+                if (pointer.Phase == PointerPhase.Began && !Blocked(pointer)) eligible.Add(pointer.PointerId);
+                if (!eligible.Contains(pointer.PointerId) || Blocked(pointer)) continue;
+                if (candidates == 0 || pointer.PointerId < first.PointerId)
+                { second = first; first = pointer; }
+                else if (candidates == 1 || pointer.PointerId < second.PointerId) second = pointer;
+                candidates++;
+            }
+            SuppressPointer = multiTouch || active >= 2;
+            multiTouch = SuppressPointer && active > 0;
+            if (candidates >= 2)
+            {
+                float distance = Vector2.Distance(first.Position, second.Position);
+                if (firstId == first.PointerId && secondId == second.PointerId && previousDistance >= 10 && distance >= 10)
+                    Factor = distance / previousDistance;
+                firstId = first.PointerId; secondId = second.PointerId; previousDistance = distance;
+            }
+            else { firstId = secondId = -1; previousDistance = 0; }
+            if (active == 0)
+            {
+                eligible.Clear();
+                if (frame.ScrollDelta != 0 && (blocker == null || !blocker.IsBlocked(-1, frame.ScrollPosition)))
+                    Factor = (float)Math.Pow(1 + wheelStep, frame.ScrollDelta);
+            }
+        }
+        public void Cancel()
+        {
+            eligible.Clear(); previousDistance = 0; firstId = secondId = -1;
+            multiTouch = SuppressPointer = true; Factor = 1;
         }
     }
 }

@@ -102,7 +102,7 @@ namespace Rotation.Battle
             styledScore = resources.PrepareScore(presentation.ScoreStyle, totalScore);
             hudReady = false;
             if (totalScore != null) totalScore.enabled = styledScore;
-            board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 2);
+            board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 5);
             if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
             if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation);
             if (pauseButton != null) pauseButton.onClick.AddListener(Pause);
@@ -141,13 +141,12 @@ namespace Rotation.Battle
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float animationProgress = 1, RotationBattleVisualFrame visual = null)
         {
             var state = model.PresentationState;
-            int inventoryCount = model.VisibleInventoryCount;
-            if (itemGroup != null) itemGroup.SetActive(inventoryCount > 0);
+            if (itemGroup != null) itemGroup.SetActive(!model.IsTutorial);
             if (itemSlots != null) for (int i = 0; i < itemSlots.Length; i++) if (itemSlots[i] != null)
             {
-                var entry = model.VisibleInventoryAt(i);
-                itemSlots[i].Render(entry != null ? model.Items.Get(entry.id) : null, entry?.count ?? 0,
-                    ItemSprites, useItems[i], entry != null && controller.CanUseItem(i), showQuantity: false);
+                var item = model.Items.AtSlot(i);
+                int quantity = item == null ? 0 : model.ItemCount(item.Id);
+                itemSlots[i].Render(item, quantity, ItemSprites, useItems[i], controller.CanUseItem(i), showQuantity: false, showUsage: true);
             }
             if (totalScore != null && styledScore && (!hudReady || renderedTotal != state.totalScore))
                 totalScore.SetCharArray(scoreBuffer, 0, presentation.ScoreStyle.Format(state.totalScore, scoreBuffer));
@@ -165,6 +164,8 @@ namespace Rotation.Battle
             board.Render(model, animation, animationProgress, visual);
             tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, activeLayout);
         }
+        public bool TickProjection(float delta) => board != null && board.TickProjection(delta);
+        public bool AdjustZoom(float factor) => board != null && board.AdjustZoom(factor);
         public void ResetPresses() { if (commandButtons != null) foreach (var button in commandButtons) if (button != null) button.ResetPress(); }
         public void PlayClearEffects(RotationBattleEvent entry)
         { effects.Clear(entry, board); if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation); }

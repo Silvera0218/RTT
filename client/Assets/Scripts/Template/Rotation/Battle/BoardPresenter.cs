@@ -19,6 +19,7 @@ namespace Rotation.Battle
         private RotationOutlineRun[] contourRuns = Array.Empty<RotationOutlineRun>();
         private Vector2 projectionOrigin;
         private float cellPitch;
+        private readonly RotationProjectionMotion projection = new RotationProjectionMotion();
         private RotationBoardFrame animationFrame;
         private readonly RotationBoardFrame liveFrame = new RotationBoardFrame();
         public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
@@ -63,16 +64,26 @@ namespace Rotation.Battle
             contourCells = target;
         }
 
-        public void Clear() { pool.Begin(); pool.End(); }
+        public bool TickProjection(float delta) => projection.Tick(delta);
+        public bool AdjustZoom(float factor) => projection.AdjustZoom(factor, settings.MinimumZoom, settings.MaximumZoom);
+        public void Clear() { pool.Begin(); pool.End(); projection.Reset(); }
 
         public void Render(RotationBoardFrame frame, float progress = 1, RotationBattleVisualFrame visual = null)
         {
             var animation = frame.Animation; var target = frame.Target;
             var active = frame.Active; var ghost = frame.Ghost; var displayed = frame.Displayed;
-            float radius = frame.Radius, maxY = frame.MaxY, minY = frame.MinY;
-            if (visual != null && visual.FreezeProjection) { radius = visual.Radius; minY = visual.MinY; maxY = visual.MaxY; }
-            float size = Mathf.Max(1, Mathf.Min(root.rect.width / (2 * radius + 3), root.rect.height / (maxY - minY + 3)));
-            Vector2 origin = new Vector2(0, (verticalOffsetCells - (maxY + minY) * .5f) * size);
+            bool fixedDemo = visual != null && visual.FreezeProjection;
+            float targetSize, targetOrigin;
+            if (fixedDemo)
+            {
+                targetSize = Mathf.Max(1, Mathf.Min(root.rect.width / (2 * visual.Radius + 3), root.rect.height / (visual.MaxY - visual.MinY + 3)));
+                targetOrigin = (verticalOffsetCells - (visual.MaxY + visual.MinY) * .5f) * targetSize;
+            }
+            else RotationProjectionMotion.Fit(target, root.rect.width, root.rect.height, frame.SpawnHeight,
+                verticalOffsetCells, out targetSize, out targetOrigin, settled: displayed, after: frame.After?.Values);
+            projection.SetTarget(targetSize, targetOrigin, settings.Motion.projectionSeconds, immediate: fixedDemo);
+            float size = projection.Pitch * (fixedDemo ? 1 : projection.ManualZoom);
+            Vector2 origin = new Vector2(0, projection.OriginY);
             if (visual?.Landing != null)
                 origin += new Vector2(visual.Landing.OffsetX, visual.Landing.OffsetY) / (canvas != null ? Mathf.Max(.001f, canvas.scaleFactor) : 1);
             Vector2 Position(float x, float y) => origin + new Vector2(x, y) * size;
@@ -108,7 +119,8 @@ namespace Rotation.Battle
                 var position = Position(c.x, c.y); float scale = 1, angle = 0;
                 if (animation != null)
                 {
-                    if (animation.Kind == RotationBattleEventKind.Rotate)
+                    if (animation.Kind == RotationBattleEventKind.Spread) scale = frame.Spread.Scale(c.id, progress);
+                    else if (animation.Kind == RotationBattleEventKind.Rotate)
                     {
                         angle = visual != null ? visual.TurnDegrees : 90 * animation.Direction * progress;
                         float radians = angle * Mathf.Deg2Rad;
@@ -124,6 +136,7 @@ namespace Rotation.Battle
                     }
                     else if (after.TryGetValue(c.id, out var destination)) position = Vector2.Lerp(position, Position(destination.x, destination.y), progress);
                 }
+                if (scale <= 0) continue;
                 if (visual?.Landing != null) scale *= visual.Landing.Scale(c.id);
                 var shown = animation?.Kind == RotationBattleEventKind.Effect && progress >= .5f && after.TryGetValue(c.id, out var changed) ? changed : c;
                 DrawBlock(position, cellSize * scale, shown.color, Color.white, angle);

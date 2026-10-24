@@ -57,7 +57,8 @@ namespace MiniGameKit.Core.Input
                 keys[i] = new KeySample(key, LegacyInput.GetKey(key), LegacyInput.GetKeyDown(key));
             }
             return new InputSourceFrame(Time.unscaledTimeAsDouble, Screen.width,
-                pointers, pointerCount, keys, keys.Length);
+                pointers, pointerCount, keys, keys.Length,
+                enableMouse && physicalTouchCount == 0 ? LegacyInput.mouseScrollDelta.y : 0, LegacyInput.mousePosition);
         }
 
         private static PointerPhase ConvertPhase(TouchPhase phase)

@@ -24,8 +24,11 @@ namespace Rotation.Battle
         [SerializeField] private float holdDelay = .25f;
         [SerializeField] private float moveRepeat = .10f;
         [SerializeField] private float downRepeat = .08f;
-        [SerializeField] private float doubleTapSeconds = .28f;
-        [SerializeField] private float doubleTapDistance = 32f;
+        [SerializeField] private float doubleTapSeconds = .38f;
+        [SerializeField] private float doubleTapDistance = 72f;
+        [SerializeField] private float minimumZoom = .5f;
+        [SerializeField] private float maximumZoom = 1.8f;
+        [SerializeField] private float wheelZoomStep = .12f;
         [SerializeField] private float previewPadding = 4f;
         [SerializeField] private float cellGapRatio = .035f;
         [SerializeField] private float outlineWidth = 8f;
@@ -49,6 +52,9 @@ namespace Rotation.Battle
         public float DownRepeat => downRepeat;
         public float DoubleTapSeconds => doubleTapSeconds;
         public float DoubleTapDistance => doubleTapDistance;
+        public float MinimumZoom => minimumZoom;
+        public float MaximumZoom => maximumZoom;
+        public float WheelZoomStep => wheelZoomStep;
         public float PreviewPadding => previewPadding;
         public float CellGapRatio => cellGapRatio;
         public float OutlineWidth => outlineWidth;
@@ -56,7 +62,8 @@ namespace Rotation.Battle
         public Color OutlineColor => outlineColor;
         public float GhostAlpha => ghostAlpha;
         public float Duration(RotationBattleEventKind kind) => kind == RotationBattleEventKind.Rotate ? rotateSeconds
-            : kind == RotationBattleEventKind.Clear ? clearSeconds : kind == RotationBattleEventKind.Compact ? compactSeconds : 0;
+            : kind == RotationBattleEventKind.Clear ? clearSeconds : kind == RotationBattleEventKind.Compact ? compactSeconds
+            : kind == RotationBattleEventKind.Spread ? motion.spreadSeconds : 0;
         public Sprite Sprite(string id)
         {
             if (colors != null)
@@ -82,9 +89,11 @@ namespace Rotation.Battle
             motion.Validate();
             if (gestures == null) throw new InvalidOperationException("RotationBattlePresentation.gestures binding is required for battle input.");
             foreach (float value in new[] { holdDelay, moveRepeat, downRepeat, doubleTapSeconds, doubleTapDistance, previewPadding,
-                outlineWidth, outlineDashPixels, rotateSeconds, clearSeconds, compactSeconds })
+                outlineWidth, outlineDashPixels, rotateSeconds, clearSeconds, compactSeconds, minimumZoom, maximumZoom, wheelZoomStep })
                 if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0) throw new InvalidOperationException("Battle presentation timing/size is invalid.");
             if (cellGapRatio < 0 || cellGapRatio >= 1 || float.IsNaN(ghostAlpha) || ghostAlpha <= 0 || ghostAlpha > 1) throw new InvalidOperationException("Battle presentation alpha/gap is invalid.");
+            if (minimumZoom > 1 || maximumZoom < 1 || minimumZoom >= maximumZoom)
+                throw new InvalidOperationException("Battle zoom limits must contain the default scale of one.");
             if (outlineSprite != null && outlineDashPixels > outlineSprite.rect.width)
                 throw new InvalidOperationException("Outline dash length must fit inside the source sprite width.");
             gestures.CreateSettings();

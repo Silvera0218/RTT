@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using MiniGameKit.Ads;
 using MiniGameKit.Core.Input;
 using MiniGameKit.UI;
 using UnityEngine;
@@ -26,6 +29,7 @@ namespace Rotation.Battle
         private readonly RotationBattleSaveService saves;
         private readonly InputService input;
         private readonly RotationBattleInputSource source;
+        private readonly float gesturePixelScale;
         private readonly RotationDoubleTap doubleTap = new RotationDoubleTap();
         private readonly Queue<RotationBattleEvent> animationQueue = new Queue<RotationBattleEvent>();
         private RotationBattleEvent animation;
@@ -39,10 +43,12 @@ namespace Rotation.Battle
         private readonly RotationLandingMotion landing;
         private readonly RotationTurnMotion turn;
         private readonly RotationBattleVisualFrame visual = new RotationBattleVisualFrame();
-        private readonly RotationBoardFrame projection = new RotationBoardFrame();
         private readonly Func<bool> moveDown;
         private bool Busy => fall.Rapid || animation != null || animationQueue.Count > 0 || view.ScoreFeedback.IsBusy;
         private bool disposed, notified;
+        private readonly CancellationTokenSource itemLifetime = new CancellationTokenSource();
+        private readonly RotationReviveAdAdapter itemAds;
+        private bool itemAdPending;
         private bool applicationFocused = true, applicationPaused, applicationSuspended, skipTutorialResumeDelta;
         private bool tutorialTransitionStarted;
         private float tutorialTransitionTime;
@@ -62,33 +68,75 @@ namespace Rotation.Battle
         public event Action TutorialCompleted;
         public void RequestTutorialCompletion() { if (CanCompleteTutorial) { ClearInput(); TutorialCompleted?.Invoke(); } }
         public RotationItemCatalog Items => model.Items;
-        public bool CanUseItem(int index) => !disposed && !Paused && !Busy && model.CanUseItemAt(index);
+        public bool CanUseItem(int index) => !disposed && !Paused && !Busy && !itemAdPending
+            && model.CanApplyItem(model.Items.AtSlot(index)?.Id);
         public void UseItem(int index) => TryUseItem(index);
         public bool TryUseItem(int index)
         {
             if (!CanUseItem(index)) return false;
-            string id = model.VisibleInventoryAt(index).id;
+            string id = model.Items.AtSlot(index).Id;
+            if (model.ItemCount(id) == 0)
+            {
+                if (itemAds != null) _ = UseItemAdAsync(id);
+                return false;
+            }
+            return ApplyItem(id, true);
+        }
+        private bool ApplyItem(string id, bool consumeFree)
+        {
+            var previous = model.Snapshot;
             string next = model.PresentationState.next;
-            FreezeProjection();
-            if (!model.TryUseItemAt(index)) return false;
+            if (!model.TryApplyItem(id, consumeFree)) return false;
+            if (!saves.Save(model.Snapshot))
+            {
+                model.RestoreItemOperation(previous);
+                Debug.LogError("[Rotation.Item.Save] " + saves.LastError);
+                Render(); return false;
+            }
             RotationAudioService.Play(RotationSound.Item);
             if (model.Items.Get(id)?.Effect == RotationItemEffect.Swap) RotationAudioService.Play(RotationSound.Collect);
-            fall.Reset(); ClearInput(); fallTime = 0; Save(); QueueAnimations(next); Render();
+            fall.Reset(); ClearInput(); fallTime = 0; QueueAnimations(next); Render();
             if (!Busy) NotifySettlement();
             return true;
         }
-        public RotationBattleController(BattleView view, EventSystem eventSystem, RotationBattleSimulation model,
-            RotationBattleRules rules, RotationBattleSaveService saves, BattleLayout layout = BattleLayout.A)
+        private async Task UseItemAdAsync(string id)
         {
-            this.view = view; this.model = model; this.rules = rules; this.saves = saves;
+            itemAdPending = true;
+            var token = itemLifetime.Token;
+            try
+            {
+                Pause(false);
+                var result = await itemAds.ShowAsync(token);
+                while (!applicationFocused || applicationPaused) await Task.Delay(100, token);
+                token.ThrowIfCancellationRequested();
+                if (disposed) return;
+                if (result == RewardedAdResult.Completed && model.CanApplyItem(id))
+                    ApplyItem(id, false);
+                else if (result != RewardedAdResult.Completed) Debug.LogWarning("[Rotation.Item.Ad] " + result);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception error) { Debug.LogError("[Rotation.Item.Ad] " + error); }
+            finally
+            {
+                itemAdPending = false;
+                if (!disposed) Resume();
+            }
+        }
+        public RotationBattleController(BattleView view, EventSystem eventSystem, RotationBattleSimulation model,
+            RotationBattleRules rules, RotationBattleSaveService saves, BattleLayout layout = BattleLayout.A,
+            RotationReviveAdAdapter itemAds = null)
+        {
+            this.view = view; this.model = model; this.rules = rules; this.saves = saves; this.itemAds = itemAds;
             moveDown = model.TryMoveActiveDown;
             view.ValidateRuntimeBindings(); var gestures = view.Presentation.Gestures;
             fall = new RotationFallMotion(view.Presentation.Motion);
             landing = new RotationLandingMotion(view.Presentation.Motion);
             turn = new RotationTurnMotion(view.Presentation.Motion); visual.Landing = landing;
+            var blocker = new BoardPointerBlocker(eventSystem, view.BoardArea);
+            gesturePixelScale = Mathf.Max(.5f, Screen.width / 1080f);
             source = new RotationBattleInputSource(new UnityInputSource(new[] { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.DownArrow, KeyCode.UpArrow, KeyCode.Space },
-                gestures.EnableTouch, gestures.EnableMouse));
-            input = new InputService(source, new BoardPointerBlocker(eventSystem, view.BoardArea), gestures.CreateSettings());
+                gestures.EnableTouch, gestures.EnableMouse), blocker, view.Presentation.WheelZoomStep);
+            input = new InputService(source, blocker, gestures.CreateSettings(gesturePixelScale));
             view.Bind(this, layout); view.Prewarm(model); Render(); ClearInput();
             if (IsTutorial) SetApplicationFocus(Application.isFocused);
         }
@@ -101,9 +149,14 @@ namespace Rotation.Battle
             bool playing = model.Status == RotationRunStatus.Playing;
             var frame = input.Capture(!Paused && !Busy && playing && held == null);
             if (Paused) return;
+            if (source.SuppressSinglePointer || source.ZoomFactor != 1)
+            {
+                ClearInput(); frame = input.Capture(false); boundary = inputBoundary;
+                if (playing && view.AdjustZoom(source.ZoomFactor)) layoutDirty = true;
+            }
             view.ScoreFeedback.Tick(delta);
             view.Effects.RefreshScore();
-            bool moving = landing.Active || fall.Soft;
+            bool moving = view.TickProjection(delta) || landing.Active || fall.Soft;
             landing.Tick(delta); fall.TickSoft(delta);
             if (fall.Rapid)
             {
@@ -128,6 +181,7 @@ namespace Rotation.Battle
             }
             if (!playing)
             {
+                if ((moving || layoutDirty) && renderedFrame != source.FrameId) Render();
                 if (IsTutorial && tutorialTransitionStarted && !Busy) tutorialTransitionTime += Math.Max(0, delta);
                 NotifySettlement(); return;
             }
@@ -144,7 +198,7 @@ namespace Rotation.Battle
                         case InputDirection.Up: Command(RotationBattleCommand.Rotate); break;
                     }
                 }
-                else if (doubleTap.Tap(clock, gesture.Position, view.Presentation.DoubleTapSeconds, view.Presentation.DoubleTapDistance))
+                else if (doubleTap.Tap(clock, gesture.StartPosition, view.Presentation.DoubleTapSeconds, view.Presentation.DoubleTapDistance * gesturePixelScale))
                     Command(RotationBattleCommand.HardDrop);
             }
             if (boundary != inputBoundary) return;
@@ -194,7 +248,6 @@ namespace Rotation.Battle
             if (Paused || Busy || model.Status != RotationRunStatus.Playing) return;
             if (IsTutorial && (command == RotationBattleCommand.Down || command == RotationBattleCommand.Rotate)) return;
             if (command == RotationBattleCommand.Left || command == RotationBattleCommand.Right || command == RotationBattleCommand.Rotate) fall.Reset();
-            if (command == RotationBattleCommand.Down || command == RotationBattleCommand.HardDrop) FreezeProjection();
             if (command == RotationBattleCommand.HardDrop)
             {
                 int distance = model.DropDistance();
@@ -260,6 +313,7 @@ namespace Rotation.Battle
         {
             switch (entry.Effect)
             {
+                case RotationItemEffect.Bomb:
                 case RotationItemEffect.Blast: RotationAudioService.Play(RotationSound.Blast); break;
                 case RotationItemEffect.Heavy: RotationAudioService.Play(RotationSound.Heavy); break;
                 case RotationItemEffect.Diamond:
@@ -279,18 +333,9 @@ namespace Rotation.Battle
                 case RotationBattleEventKind.Phase: RotationAudioService.Play(RotationSound.Phase); break;
             }
         }
-        private void FreezeProjection()
-        {
-            if (visual.FreezeProjection) return;
-            projection.Refresh(model);
-            // Keep the live frame's complete bounds, including off-axis landing previews.
-            visual.Radius = projection.Radius; visual.MinY = projection.MinY; visual.MaxY = projection.MaxY;
-            visual.FreezeProjection = true;
-        }
         private void Render()
         {
             visual.ActiveOffsetY = fall.OffsetY;
-            if (!Busy && !fall.Soft && !landing.Active) visual.FreezeProjection = false;
             view.Render(model, animation, animation == null ? 1 : Mathf.Clamp01(animationTime / animationDuration), visual);
             renderedFrame = source.FrameId; layoutDirty = false;
             if (pendingClearEffect != null)
@@ -326,6 +371,7 @@ namespace Rotation.Battle
         {
             if (disposed || IsTutorial && showDialog) return;
             bool changed = !Paused;
+            source.CancelZoomGesture();
             Paused = true; ClearInput(); fallTime = 0;
             view.Effects.SetPaused(true);
             Save(); Render();
@@ -346,21 +392,29 @@ namespace Rotation.Battle
             if (disposed) return;
             if (IsTutorial && (!applicationFocused || applicationPaused)) { applicationSuspended = true; return; }
             if (IsTutorial) skipTutorialResumeDelta = true;
+            source.CancelZoomGesture();
             applicationSuspended = false; Paused = false; view.Effects.SetPaused(false); fallTime = 0; ClearInput(); Render();
         }
         public void AdvanceLevel()
         {
+            var previous = model.Snapshot;
             if (!model.AdvanceLevel()) return;
+            if (!saves.Save(model.Snapshot))
+            {
+                model.RestoreItemOperation(previous);
+                Debug.LogError("[Rotation.Item.Reward.Save] " + saves.LastError);
+                throw new InvalidOperationException("下一关及道具奖励未能保存，请继续原轮重试。");
+            }
             ResetMotion(); view.ScoreFeedback.ResetDisplay(model.PresentationState.levelScore, model.Goal);
             RotationAudioService.Play(RotationSound.Phase);
-            notified = false; Paused = false; fallTime = 0; ClearInput(); Save(); Render();
+            notified = false; Paused = false; fallTime = 0; ClearInput(); Render();
             view.Effects.Bind();
         }
         public bool TryRevive()
         {
             if (disposed || !model.TryRevive()) return false;
             ClearInput(); notified = false; fallTime = 0;
-            ResetMotion(); FreezeProjection();
+            ResetMotion();
             int displayScore = model.PresentationState.levelScore;
             foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Clear) { displayScore = entry.ScoreBefore; break; }
             view.ScoreFeedback.ResetDisplay(displayScore, model.Goal);
@@ -377,7 +431,9 @@ namespace Rotation.Battle
         public void Dispose()
         {
             if (disposed) return;
+            itemLifetime.Cancel();
             Save(); ClearInput(); disposed = true; ResetMotion();
+            itemLifetime.Dispose();
             input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; TutorialCompleted = null;
         }
     }

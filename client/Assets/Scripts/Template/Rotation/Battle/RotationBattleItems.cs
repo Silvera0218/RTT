@@ -10,20 +10,11 @@ namespace Rotation.Battle
         private readonly RotationItemCatalog catalog;
         public RotationItemCatalog Items => catalog;
         public RotationInventoryEntry[] Inventory => state.inventory.Where(i => catalog.IsVisible(i.id)).Select(i => i.Clone()).ToArray();
-        internal int VisibleInventoryCount
+        public int ItemCount(string id) => state.inventory.Where(i => i.id == id).Sum(i => i.count);
+        internal void RestoreItemOperation(RotationRunState previous)
         {
-            get
-            {
-                int count = 0;
-                foreach (var entry in state.inventory) if (catalog.IsVisible(entry.id)) count++;
-                return count;
-            }
-        }
-        internal RotationInventoryEntry VisibleInventoryAt(int index)
-        {
-            foreach (var entry in state.inventory)
-                if (catalog.IsVisible(entry.id) && index-- == 0) return entry;
-            return null;
+            state = previous;
+            events.Clear(); settlement = Settlement.None; pendingPhase = -1;
         }
 
         private void InitializeItems()
@@ -38,8 +29,9 @@ namespace Rotation.Battle
         public bool GrantItem(string id, int count = 1)
         {
             if (IsTutorial || !catalog.IsVisible(id) || count <= 0) return false;
-            checked { _ = state.inventory.Count + count; }
-            for (int i = 0; i < count; i++) state.inventory.Add(new RotationInventoryEntry { id = id, count = 1 });
+            var entry = state.inventory.FirstOrDefault(i => i.id == id);
+            if (entry == null) state.inventory.Add(new RotationInventoryEntry { id = id, count = count });
+            else entry.count = checked(entry.count + count);
             return true;
         }
         private string DominantColor()
@@ -59,9 +51,7 @@ namespace Rotation.Battle
         {
             for (int i = 0; i < 3; i++)
             {
-                var entry = VisibleInventoryAt(i);
-                if (entry == null) break;
-                if (entry.id == id) return i;
+                if (catalog.AtSlot(i)?.Id == id) return i;
             }
             return -1;
         }
@@ -85,16 +75,18 @@ namespace Rotation.Battle
                 }
             return false;
         }
-        public bool CanUseItem(string id) => CanUseItemAt(QuickItemIndex(id));
-        public bool CanUseItemAt(int index)
+        public bool CanUseItem(string id) => catalog.IsVisible(id) && ItemCount(id) > 0 && CanApplyItem(id);
+        public bool CanUseItemAt(int index) => CanUseItem(catalog.AtSlot(index)?.Id);
+        public bool CanApplyItem(string id)
         {
-            if (index < 0 || index >= 3) return false;
-            var entry = VisibleInventoryAt(index);
-            var item = catalog.Get(entry?.id);
+            var item = catalog.Get(id);
             if (IsTutorial || state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
+            if (!catalog.IsVisible(id) || item.UnlockStage > state.levelIndex) return false;
             if (item.Special) return item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {
+                case RotationItemEffect.Column: return state.current.effectId != item.Id;
+                case RotationItemEffect.Bomb: return DominantColor() != null;
                 case RotationItemEffect.Dye: return DominantColor() is string color && color != state.current.color;
                 case RotationItemEffect.Repair: return state.lives < Math.Min(rules.InitialLives, item.Maximum);
                 case RotationItemEffect.Supply: return (long)CurrentLevel.Drops + state.extraDrops + SupplyAmount <= int.MaxValue;
@@ -104,13 +96,14 @@ namespace Rotation.Battle
             }
         }
         private int SupplyAmount => checked(3 + RotationBattleRules.Round(CurrentLevel.Drops * .1));
-        public bool TryUseItem(string id) => TryUseItemAt(QuickItemIndex(id));
-        public bool TryUseItemAt(int index)
+        public bool TryUseItem(string id) => TryApplyItem(id, true);
+        public bool TryUseItemAt(int index) => TryUseItem(catalog.AtSlot(index)?.Id);
+        internal bool TryApplyItem(string id, bool consumeFree)
         {
             events.Clear();
-            if (!CanUseItemAt(index)) return false;
-            var entry = VisibleInventoryAt(index);
-            var item = catalog.Get(entry.id);
+            if (!CanApplyItem(id) || consumeFree && ItemCount(id) == 0) return false;
+            var item = catalog.Get(id);
+            state.chain = 0;
             switch (item.Effect)
             {
                 case RotationItemEffect.Dye: state.current.color = DominantColor(); break;
@@ -120,16 +113,36 @@ namespace Rotation.Battle
                     var pool = catalog.Unlocked(state.levelIndex).Where(i => i.Special).ToArray();
                     GrantItem(pool[(int)(ItemRandom() * pool.Length)].Id); break;
                 case RotationItemEffect.Spread: Spread(); break;
+                case RotationItemEffect.Bomb: Bomb(); break;
                 default: state.current.effectId = item.Id; break;
             }
-            state.inventory.Remove(entry);
+            if (consumeFree)
+            {
+                var entry = state.inventory.First(i => i.id == id);
+                if (--entry.count == 0) state.inventory.Remove(entry);
+            }
             if (item.Effect == RotationItemEffect.Spread)
             {
                 state.chain = 0;
                 if (!CheckClear(RotationClearSource.Tool) && !Complete()) EnsureActiveSpace();
                 Resolve();
             }
+            else if (item.Effect == RotationItemEffect.Bomb)
+            {
+                settlement = Settlement.Clear;
+                Resolve();
+            }
             return true;
+        }
+        private void Bomb()
+        {
+            string color = DominantColor();
+            var before = state.board.Select(c => c.Clone()).ToArray();
+            var removed = state.board.Where(c => c.color == color).ToArray();
+            state.board.RemoveAll(c => c.color == color);
+            int points = Score(removed, out var breakdown);
+            Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: RotationItemEffect.Bomb,
+                scoreBreakdown: breakdown, clearSource: RotationClearSource.Tool);
         }
         private List<RotationCell> SpreadRing()
         {
@@ -140,21 +153,24 @@ namespace Rotation.Battle
                 var p = new RotationCell(c.x + d.x, c.y + d.y);
                 if (rules.InBounds(p.x, p.y) && !occupied.Contains(p) && seen.Add(p)) ring.Add(p);
             }
-            double cx = basis.Average(c => (double)c.x), cy = basis.Average(c => (double)c.y);
-            bool clockwise = cx > 0 || cx == 0 && cy >= 0;
-            double start = cx != 0 || cy != 0 ? Math.Atan2(cy, cx) : Math.PI / 2;
-            double Angle(RotationCell p)
-            { double a = clockwise ? start - Math.Atan2(p.y, p.x) : Math.Atan2(p.y, p.x) - start; return (a % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); }
-            return ring.OrderBy(Angle).ThenBy(p => p.x * p.x + p.y * p.y).Take(32).ToList();
+            RotationBattleGeometry.SpreadOrientation(state.board, out double start, out int direction);
+            return ring.OrderBy(p => RotationBattleGeometry.SpreadAngle(p, start, direction))
+                .ThenBy(p => p.x * p.x + p.y * p.y).Take(32).ToList();
         }
         private void Spread()
         {
             string dominant = DominantColor();
             string[] colors = { "I", "J", "L", "O", "S", "T", "Z" };
             var before = state.board.Select(c => c.Clone()).ToArray();
-            foreach (var p in SpreadRing()) state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = p.x, y = p.y,
-                color = dominant != null && ItemRandom() < .6 ? dominant : colors[(int)(ItemRandom() * colors.Length)] });
-            Emit(RotationBattleEventKind.Compact, before);
+            RotationBattleGeometry.SpreadOrientation(before, out _, out int direction);
+            var added = new List<RotationBoardCell>();
+            foreach (var p in SpreadRing())
+            {
+                var cell = new RotationBoardCell { id = state.nextCellId++, x = p.x, y = p.y,
+                    color = dominant != null && ItemRandom() < .6 ? dominant : colors[(int)(ItemRandom() * colors.Length)] };
+                state.board.Add(cell); added.Add(cell);
+            }
+            Emit(RotationBattleEventKind.Spread, before, added, direction: direction, effect: RotationItemEffect.Spread);
         }
         private void EnsureActiveSpace()
         {
@@ -173,6 +189,7 @@ namespace Rotation.Battle
             {
                 var item = catalog.Get(entry.id);
                 if (item == null) continue;
+                if (item.Effect == RotationItemEffect.Bomb && DominantColor() != null) return true;
                 if (item.Effect == RotationItemEffect.Spread && SpreadRing().Count > 0
                     && CurrentPhase.cells.Any(p => !state.board.Any(c => c.Position.Equals(p)))) return true;
                 if (Rescue(item) && DropsRemaining >= 1 + item.Cost) return true;
@@ -270,16 +287,15 @@ namespace Rotation.Battle
 
         private void GrantStageItem()
         {
-            if (state.levelIndex + 1 < catalog.SupplyUnlockLevel) return;
-            var pool = catalog.Unlocked(state.levelIndex);
+            var pool = catalog.Unlocked(state.levelIndex + 1);
             if (pool.Length > 0) GrantItem(pool[(int)(ItemRandom() * pool.Length)].Id);
         }
         private void ValidateItems(RotationRunState saved)
         {
             var inventory = saved.inventory ?? new List<RotationInventoryEntry>();
             foreach (var entry in inventory)
-                if (entry == null || entry.count != 1 || catalog.Get(entry.id) == null) throw new FormatException("存档道具库存无效");
-            bool ValidEffect(string id) => string.IsNullOrEmpty(id) || catalog.Get(id)?.Special == true;
+                if (entry == null || entry.count < 1 || catalog.Get(entry.id) == null) throw new FormatException("存档道具库存无效");
+            bool ValidEffect(string id) => string.IsNullOrEmpty(id) || catalog.Get(id)?.Special == true || id == RotationItemCatalog.SameColorId;
             if (!ValidEffect(saved.current?.effectId) || !ValidEffect(saved.failedPiece?.effectId)) throw new FormatException("存档功能方块无效");
             if (saved.current != null && catalog.Get(saved.current.effectId) is RotationItemDefinition active
                 && (long)levels.levels[saved.levelIndex].Drops + saved.extraDrops - saved.dropsUsed < 1L + active.Cost)

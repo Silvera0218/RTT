@@ -182,7 +182,11 @@ namespace Rotation.Battle
             var model = state != null ? new RotationBattleSimulation(levels, rules, state, items)
                 : tutorial ? RotationBattleSimulation.CreateTutorial(levels, rules, items)
                 : new RotationBattleSimulation(levels, rules, unchecked((uint)DateTime.UtcNow.Ticks), items);
-            controller = new RotationBattleController(battle.View, eventSystem, model, rules, model.IsTutorial ? tutorialSaves : saves, settings.Current.layout);
+            var adSettings = Resources.Load<RewardedAdSettings>("Config/RewardedAdSettings");
+            var itemAds = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(adSettings, false),
+                RotationPlatform.Current == RotationPlatformKind.Wechat, RewardedAdPlacement.ExtraChance);
+            controller = new RotationBattleController(battle.View, eventSystem, model, rules, model.IsTutorial ? tutorialSaves : saves,
+                settings.Current.layout, itemAds);
             if (state == null) RotationAudioService.Play(RotationSound.Phase);
             controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled;
             controller.TutorialCompleted += OnTutorialCompleted;
@@ -268,7 +272,7 @@ namespace Rotation.Battle
             finally
             {
                 if (pause == page) pause = null;
-                page?.View.Unbind();
+                // The handle owns Unbind; an externally released handle has already cleared View.
                 page?.Dispose(); atlas?.Dispose();
             }
             // Closing or failing to load a pause page must preserve the current battle.

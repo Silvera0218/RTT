@@ -37,5 +37,26 @@
     "des": "沿已有方块外围扩充一圈",
     "res_path": "prop_manyan",
     "unlock_stage": 5
+  },
+  {
+    "id": "10006",
+    "name": "同色",
+    "des": "当前方块落地后，将所在列染成同色",
+    "res_path": "prop_tongse",
+    "unlock_stage": 0
+  },
+  {
+    "id": "10007",
+    "name": "炸弹",
+    "des": "立即消除场上数量最多的一种颜色的所有方块",
+    "res_path": "prop_zhadan",
+    "unlock_stage": 0
+  },
+  {
+    "id": "10008",
+    "name": "补充",
+    "des": "沿已有方块外围扩充一圈",
+    "res_path": "prop_tianchong",
+    "unlock_stage": 0
   }
 ]

@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   enableTouch: 1
   enableMouse: 1
-  tapMaxMovementPixels: 12
-  tapMaxSeconds: 0.3
-  swipeMinDistancePixels: 54
-  swipeMaxSeconds: 0.58
-  directionToleranceDegrees: 30
+  tapMaxMovementPixels: 22
+  tapMaxSeconds: 0.35
+  swipeMinDistancePixels: 36
+  swipeMaxSeconds: 0.75
+  directionToleranceDegrees: 40

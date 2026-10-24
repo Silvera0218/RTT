@@ -14,7 +14,9 @@ namespace Rotation.Battle
         internal readonly Dictionary<int, RotationBoardCell> After;
         internal readonly HashSet<int> Before;
         internal readonly RotationBattleEvent Animation;
+        internal readonly RotationSpreadTimeline Spread;
         internal float Radius, MinY, MaxY;
+        internal int SpawnHeight;
         private readonly RotationBoardCell[] activeBuffer, ghostBuffer;
         internal RotationBoardFrame()
         {
@@ -29,6 +31,7 @@ namespace Rotation.Battle
         // Borrowed only until the next synchronous render. Replays use the public snapshot constructor.
         internal void Refresh(RotationBattleSimulation model)
         {
+            SpawnHeight = model.SpawnHeight;
             Target = model.PresentationTarget;
             Active = model.FillPieceCells(activeBuffer) > 0 ? activeBuffer : Array.Empty<RotationBoardCell>();
             Ghost = model.FillPieceCells(ghostBuffer, true) > 0 ? ghostBuffer : Array.Empty<RotationBoardCell>();
@@ -37,13 +40,16 @@ namespace Rotation.Battle
         }
         public RotationBoardFrame(RotationBattleSimulation model, RotationBattleEvent animation = null, bool showActive = true)
         {
+            SpawnHeight = model.SpawnHeight;
             Animation = animation; Target = animation?.Target ?? model.Target;
             Active = animation == null && showActive ? model.ActiveCells() : Array.Empty<RotationBoardCell>();
             Ghost = animation == null && showActive ? model.Ghost() : Array.Empty<RotationBoardCell>();
             Displayed = animation?.Before ?? model.Snapshot.board.ToArray();
             Before = animation == null ? null : new HashSet<int>(animation.Before.Select(c => c.id));
             After = animation?.After.ToDictionary(c => c.id);
-            if (animation?.Kind == RotationBattleEventKind.Compact || animation?.Kind == RotationBattleEventKind.Effect)
+            if (animation?.Kind == RotationBattleEventKind.Spread) Spread = new RotationSpreadTimeline(animation);
+            if (animation?.Kind == RotationBattleEventKind.Compact || animation?.Kind == RotationBattleEventKind.Effect
+                || animation?.Kind == RotationBattleEventKind.Spread)
                 Displayed = Displayed.Concat(animation.After.Where(c => !Before.Contains(c.id))).ToArray();
             UpdateBounds(model);
         }

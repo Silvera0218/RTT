@@ -35,8 +35,11 @@ MonoBehaviour:
   holdDelay: 0.25
   moveRepeat: 0.1
   downRepeat: 0.08
-  doubleTapSeconds: 0.28
-  doubleTapDistance: 32
+  doubleTapSeconds: 0.38
+  doubleTapDistance: 72
+  minimumZoom: 0.5
+  maximumZoom: 1.8
+  wheelZoomStep: 0.12
   previewPadding: 4
   cellGapRatio: 0.035
   outlineWidth: 8
@@ -57,3 +60,5 @@ MonoBehaviour:
     rotateDamping: 0.82
     rotateFrequency: 15.5
     compactStepSeconds: 0.22
+    projectionSeconds: 0.3
+    spreadSeconds: 1.2

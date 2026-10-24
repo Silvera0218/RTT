@@ -36,7 +36,8 @@ namespace Rotation.Battle
     public static class RotationPauseDemoScene
     {
         public static bool RequiresBoardDemo(RotationItemDefinition item)
-            => item != null && (item.Special || item.Effect == RotationItemEffect.Dye || item.Effect == RotationItemEffect.Spread);
+            => item != null && (item.Special || item.Effect == RotationItemEffect.Column || item.Effect == RotationItemEffect.Bomb
+                || item.Effect == RotationItemEffect.Dye || item.Effect == RotationItemEffect.Spread);
 
         public static RotationPauseDemoClip Build(string id, int stage, RotationLevelDocument source,
             RotationBattleRules rules, RotationItemCatalog catalog, RotationMotionSettings motion,
@@ -92,6 +93,7 @@ namespace Rotation.Battle
                         ? new RotationBattleEvent(RotationBattleEventKind.Effect, entry.After, entry.After, target: entry.Target) : entry;
                     string label = entry.Kind == RotationBattleEventKind.Clear ? "消除 +" + entry.Points
                         : entry.Kind == RotationBattleEventKind.Rotate ? "结构旋转"
+                        : entry.Kind == RotationBattleEventKind.Spread ? "沿外围补充"
                         : entry.Kind == RotationBattleEventKind.Compact ? "结构收拢"
                         : entry.Kind == RotationBattleEventKind.Lock ? "方块落地" : "效果触发";
                     // Final operation totals are shown only after all intermediate events have played.
@@ -109,9 +111,9 @@ namespace Rotation.Battle
             }
             Hold(.6f, "使用前");
             if (!model.TryUseItem(id)) throw new InvalidOperationException("Demo item rejected: " + id);
-            if (item.Effect == RotationItemEffect.Spread) Events();
+            if (item.Effect == RotationItemEffect.Spread || item.Effect == RotationItemEffect.Bomb) Events();
             else Hold(.7f, item.Special ? "已改造 · 本次投放消耗 " + (1 + item.Cost) + " 次" : "使用后");
-            if (item.Special)
+            if (item.Special || item.Effect == RotationItemEffect.Column)
             {
                 Drop();
                 if (item.Effect == RotationItemEffect.Diamond)
