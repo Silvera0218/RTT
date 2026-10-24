@@ -76,8 +76,7 @@ namespace Rotation.Battle
             var initial = model.Snapshot;
             var steps = new List<RotationPauseDemoStep>();
             string Numbers(RotationRunState value) => "生命 " + value.lives + "  次数 "
-                + (document.levels[stage].Drops + value.extraDrops - value.dropsUsed) + "  分数 " + value.levelScore
-                + (catalog.ShopEnabled ? "  金币 " + value.coins : "");
+                + (document.levels[stage].Drops + value.extraDrops - value.dropsUsed) + "  分数 " + value.levelScore;
             void Hold(float seconds, string label, bool active = true)
                 => steps.Add(new RotationPauseDemoStep(new RotationBoardFrame(model, showActive: active), seconds, label + "\n" + Numbers(model.Snapshot)));
             void Events()
@@ -115,7 +114,7 @@ namespace Rotation.Battle
             if (item.Special)
             {
                 Drop();
-                if (item.Effect == RotationItemEffect.Coin || item.Effect == RotationItemEffect.Diamond)
+                if (item.Effect == RotationItemEffect.Diamond)
                 {
                     Hold(.9f, "已落地，等待消除触发奖励", false);
                     while (model.Snapshot.current != null && model.Snapshot.current.y > 6 && model.TryMoveActiveDown()) { }

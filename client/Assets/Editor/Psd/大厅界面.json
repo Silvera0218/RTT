@@ -219,7 +219,7 @@
     {
       "id": "number-0 拷贝",
       "name": "number-0 拷贝",
-      "exportName": "number-0 拷贝",
+      "exportName": "num_0",
       "sourceName": "number-0 拷贝",
       "sourceLayerPath": "大厅界面/关卡数字/number-0 拷贝",
       "sourceHasChildren": false,
@@ -249,7 +249,7 @@
     {
       "id": "number-1 拷贝",
       "name": "number-1 拷贝",
-      "exportName": "number-1 拷贝",
+      "exportName": "num_1",
       "sourceName": "number-1 拷贝",
       "sourceLayerPath": "大厅界面/关卡数字/number-1 拷贝",
       "sourceHasChildren": false,
@@ -279,7 +279,7 @@
     {
       "id": "number-2",
       "name": "number-2",
-      "exportName": "number-2",
+      "exportName": "num_2",
       "sourceName": "number-2",
       "sourceLayerPath": "大厅界面/关卡数字/number-2",
       "sourceHasChildren": false,
@@ -309,7 +309,7 @@
     {
       "id": "number-3",
       "name": "number-3",
-      "exportName": "number-3",
+      "exportName": "num_3",
       "sourceName": "number-3",
       "sourceLayerPath": "大厅界面/关卡数字/number-3",
       "sourceHasChildren": false,
@@ -339,7 +339,7 @@
     {
       "id": "number-4",
       "name": "number-4",
-      "exportName": "number-4",
+      "exportName": "num_4",
       "sourceName": "number-4",
       "sourceLayerPath": "大厅界面/关卡数字/number-4",
       "sourceHasChildren": false,
@@ -369,7 +369,7 @@
     {
       "id": "number-5",
       "name": "number-5",
-      "exportName": "number-5",
+      "exportName": "num_5",
       "sourceName": "number-5",
       "sourceLayerPath": "大厅界面/关卡数字/number-5",
       "sourceHasChildren": false,
@@ -399,7 +399,7 @@
     {
       "id": "number-6",
       "name": "number-6",
-      "exportName": "number-6",
+      "exportName": "num_6",
       "sourceName": "number-6",
       "sourceLayerPath": "大厅界面/关卡数字/number-6",
       "sourceHasChildren": false,
@@ -429,7 +429,7 @@
     {
       "id": "number-7",
       "name": "number-7",
-      "exportName": "number-7",
+      "exportName": "num_7",
       "sourceName": "number-7",
       "sourceLayerPath": "大厅界面/关卡数字/number-7",
       "sourceHasChildren": false,
@@ -459,7 +459,7 @@
     {
       "id": "number-8",
       "name": "number-8",
-      "exportName": "number-8",
+      "exportName": "num_8",
       "sourceName": "number-8",
       "sourceLayerPath": "大厅界面/关卡数字/number-8",
       "sourceHasChildren": false,
@@ -489,7 +489,7 @@
     {
       "id": "number-9",
       "name": "number-9",
-      "exportName": "number-9",
+      "exportName": "num_9",
       "sourceName": "number-9",
       "sourceLayerPath": "大厅界面/关卡数字/number-9",
       "sourceHasChildren": false,
@@ -699,7 +699,12 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
-      "imageTint": {"r": 0.06666666666666667, "g": 0.19215686274509805, "b": 0.5058823529411764, "a": 1.0},
+      "imageTint": {
+        "r": 0.06666666666666667,
+        "g": 0.19215686274509805,
+        "b": 0.5058823529411764,
+        "a": 1.0
+      },
       "opacity": 1,
       "bounds": {
         "x": 62,

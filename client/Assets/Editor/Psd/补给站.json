@@ -24,7 +24,12 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
-      "imageTint": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0},
+      "imageTint": {
+        "r": 1.0,
+        "g": 1.0,
+        "b": 1.0,
+        "a": 1.0
+      },
       "opacity": 1,
       "bounds": {
         "x": 0,
@@ -250,7 +255,7 @@
     {
       "id": "block-color-change",
       "name": "block-color-change",
-      "exportName": "block-color-change",
+      "exportName": "square_bianse",
       "sourceName": "block-color-change",
       "sourceLayerPath": "补给站/1/block-color-change",
       "sourceHasChildren": false,
@@ -272,7 +277,7 @@
         "width": 144,
         "height": 138
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/StoreUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -531,216 +536,6 @@
           "height": 72
         }
       }
-    },
-    {
-      "id": "圆角矩形 3 拷贝",
-      "name": "圆角矩形 3 拷贝",
-      "exportName": "balance_bg",
-      "sourceName": "圆角矩形 3 拷贝",
-      "sourceLayerPath": "补给站/资源/圆角矩形 3 拷贝",
-      "sourceHasChildren": false,
-      "type": "image",
-      "parentId": null,
-      "order": 15,
-      "hierarchyKind": "source",
-      "sourceIndex": 18,
-      "sourceKey": "补给站/资源/圆角矩形 3 拷贝#18",
-      "layerId": 179,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 0.5019607843137255,
-      "bounds": {
-        "x": 654,
-        "y": 45,
-        "width": 344,
-        "height": 61
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
-      "tags": [],
-      "isContainer": false,
-      "exportable": true
-    },
-    {
-      "id": "999",
-      "name": "999",
-      "exportName": "999",
-      "sourceName": "999",
-      "sourceLayerPath": "补给站/资源/999",
-      "sourceHasChildren": false,
-      "type": "text",
-      "parentId": null,
-      "order": 16,
-      "hierarchyKind": "source",
-      "sourceIndex": 19,
-      "sourceKey": "补给站/资源/999#19",
-      "layerId": 180,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 807,
-        "y": 60,
-        "width": 75,
-        "height": 48
-      },
-      "exportPath": "",
-      "tags": [],
-      "isContainer": false,
-      "exportable": false,
-      "text": {
-        "value": "999",
-        "fontFamily": "AlimamaFangYuanTiVF-Medium",
-        "fontSize": 40,
-        "color": {
-          "r": 255,
-          "g": 254.33190000000002,
-          "b": 254.00039999999998
-        },
-        "alignment": "center",
-        "box": {
-          "width": 75,
-          "height": 48
-        }
-      }
-    },
-    {
-      "id": "gold-coin-brown-outline",
-      "name": "gold-coin-brown-outline",
-      "exportName": "icon_coin",
-      "sourceName": "gold-coin-brown-outline",
-      "sourceLayerPath": "补给站/资源/gold-coin-brown-outline",
-      "sourceHasChildren": false,
-      "type": "image",
-      "parentId": null,
-      "order": 17,
-      "hierarchyKind": "source",
-      "sourceIndex": 20,
-      "sourceKey": "补给站/资源/gold-coin-brown-outline#20",
-      "layerId": 185,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 641,
-        "y": 41,
-        "width": 74,
-        "height": 78
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
-      "tags": [],
-      "isContainer": false,
-      "exportable": true
-    },
-    {
-      "id": "图层 4",
-      "name": "图层 4",
-      "exportName": "图层 4",
-      "sourceName": "图层 4",
-      "sourceLayerPath": "补给站/资源/图层 4",
-      "sourceHasChildren": false,
-      "type": "image",
-      "parentId": null,
-      "order": 18,
-      "hierarchyKind": "source",
-      "sourceIndex": 21,
-      "sourceKey": "补给站/资源/图层 4#21",
-      "layerId": 193,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 79,
-        "y": 28,
-        "width": 257,
-        "height": 96
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
-      "tags": [],
-      "isContainer": false,
-      "exportable": true
-    },
-    {
-      "id": "商店",
-      "name": "商店",
-      "exportName": "商店",
-      "sourceName": "商店",
-      "sourceLayerPath": "补给站/资源/商店",
-      "sourceHasChildren": false,
-      "type": "text",
-      "parentId": null,
-      "order": 19,
-      "hierarchyKind": "source",
-      "sourceIndex": 22,
-      "sourceKey": "补给站/资源/商店#22",
-      "layerId": 194,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 203,
-        "y": 54,
-        "width": 88,
-        "height": 53
-      },
-      "exportPath": "",
-      "tags": [],
-      "isContainer": false,
-      "exportable": false,
-      "text": {
-        "value": "商店",
-        "fontFamily": "AlimamaFangYuanTiVF-Bold",
-        "fontSize": 44,
-        "color": {
-          "r": 255,
-          "g": 254.33190000000002,
-          "b": 254.00039999999998
-        },
-        "alignment": "center",
-        "box": {
-          "width": 88,
-          "height": 53
-        }
-      }
-    },
-    {
-      "id": "圆角矩形 1 拷贝",
-      "name": "圆角矩形 1 拷贝",
-      "exportName": "圆角矩形 1 拷贝",
-      "sourceName": "圆角矩形 1 拷贝",
-      "sourceLayerPath": "补给站/资源/圆角矩形 1 拷贝",
-      "sourceHasChildren": false,
-      "type": "image",
-      "parentId": null,
-      "order": 20,
-      "hierarchyKind": "source",
-      "sourceIndex": 23,
-      "sourceKey": "补给站/资源/圆角矩形 1 拷贝#23",
-      "layerId": 267,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 303,
-        "y": 14,
-        "width": 42,
-        "height": 53
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SupplyUI",
-      "tags": [],
-      "isContainer": false,
-      "exportable": true
     },
     {
       "id": "图层 2",

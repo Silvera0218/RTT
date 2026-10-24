@@ -15,7 +15,7 @@ namespace MiniGameKit.Template.Editor
     public static class RotationAtlasSetup
     {
         private const string Root = "Assets/YooAssets/DefaultPackage/UI/";
-        private static readonly string[] AtlasNames = { "MainUI", "CommonUI", "PauseUI", "Setting", "Block", "BattleUI", "Float", "SettleUI", "Item", "BattleBagUI", "SupplyUI", "StoreUI" };
+        private static readonly string[] AtlasNames = { "MainUI", "CommonUI", "PauseUI", "Setting", "Block", "BattleUI", "Float", "SettleUI", "Item", "SupplyUI" };
         public static IEnumerable<string> RequiredAddresses => AtlasNames.Select(name => "UI/Sprites/" + name);
         private static DirectorySpriteAtlasRequest[] Requests() => AtlasNames
             .Select(name => new DirectorySpriteAtlasRequest(Root + name, Root + "Sprites/" + name + ".spriteatlas",

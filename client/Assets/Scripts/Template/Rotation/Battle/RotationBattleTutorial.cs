@@ -75,7 +75,7 @@ namespace Rotation.Battle
                 || saved.dropsUsed != drops || saved.extraDrops != 0 || saved.totalScore != 0 || saved.levelScore != 0
                 || saved.lives != rules.InitialLives || saved.fallbackUsed
                 || saved.failedPiece != null || saved.next != "O" || saved.bag.Count != 0
-                || saved.inventory?.Count > 0 || saved.supply?.entered == true
+                || saved.inventory?.Count > 0
                 || saved.board.Any(c => c.mirror || c.diamondMultiplier != 0 || !string.IsNullOrEmpty(c.effectId)))
                 throw new FormatException("新手引导续局状态无效");
             var expected = new HashSet<RotationCell>();

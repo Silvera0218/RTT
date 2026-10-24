@@ -74,18 +74,6 @@
         "float",
         "连击及连消每次加成"
       ],
-      "rotation_battle_clearCoins": [
-        "float",
-        "通关金币基础值"
-      ],
-      "rotation_battle_coinLogMultiplier": [
-        "float",
-        "关号自然对数金币系数"
-      ],
-      "rotation_battle_overflowDivisor": [
-        "float",
-        "超额分转换金币除数"
-      ],
       "rotation_battle_revive_extraDrops": [
         "int",
         "广告复活增加投放次数"

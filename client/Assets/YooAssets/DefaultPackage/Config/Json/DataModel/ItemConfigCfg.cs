@@ -43,8 +43,4 @@ public class ItemConfigCfg {
   /// </summary>
   public int unlock_stage;
 
-  /// <summary>
-  /// 基础价格
-  /// </summary>
-  public int base_price;
 }

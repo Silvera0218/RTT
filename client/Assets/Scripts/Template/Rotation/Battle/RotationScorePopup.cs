@@ -8,6 +8,7 @@ namespace Rotation.Battle
     [DisallowMultipleComponent]
     public sealed class RotationScorePopup : MonoBehaviour
     {
+        private const float DisplayScale = 1.5f;
         [Serializable]
         public sealed class NumberStrip
         {
@@ -130,7 +131,7 @@ namespace Rotation.Battle
         }
         private void Layout()
         {
-            width = Mathf.Max(1, Mathf.Min(270, bounds.width / Mathf.Max(.001f, unit) / 1.28f));
+            width = Mathf.Max(1, Mathf.Min(270, bounds.width / Mathf.Max(.001f, unit * DisplayScale) / 1.28f));
             float numberHeight = combo >= 3 ? 64 : combo == 2 ? 58 : 50;
             float numberWidth = total.Set(award, scoreDigits, numberHeight);
             float scale = Mathf.Min(1, width / Mathf.Max(1, numberWidth));
@@ -194,7 +195,7 @@ namespace Rotation.Battle
         private void Animate()
         {
             group.alpha = Mathf.Clamp01((duration - age) / .32f);
-            float fitUnit = Mathf.Min(unit, bounds.height / Mathf.Max(1, height * 1.28f));
+            float fitUnit = Mathf.Min(unit * DisplayScale, bounds.height / Mathf.Max(1, height * 1.28f));
             root.localScale = Vector3.one * fitUnit;
             float half = width * fitUnit * .64f + 8 * unit;
             float x = bounds.width < half * 2 ? bounds.center.x : Mathf.Clamp(anchor.x, bounds.xMin + half, bounds.xMax - half);

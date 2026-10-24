@@ -15,7 +15,7 @@ namespace Rotation.Battle
         public int id, x, y;
         public string color;
         public string effectId;
-        public bool coin, mirror;
+        public bool mirror;
         public int diamondMultiplier;
         // Set only on an event's existing cell clones, never on the live board or in a save.
         [NonSerialized] internal bool scoreColorBonus;
@@ -50,15 +50,13 @@ namespace Rotation.Battle
         public int pieceSerial;
         public int levelIndex, phaseIndex;
         public string levelId, phaseId;
-        public int totalScore, levelScore, lives, coins, dropsUsed;
+        public int totalScore, levelScore, lives, dropsUsed;
         public int extraDrops;
         public bool itemsInitialized;
         public uint itemRandomState;
         public List<RotationInventoryEntry> inventory = new List<RotationInventoryEntry>();
-        public RotationSupplyState supply;
-        public List<RotationInventoryEntry> shopPurchases = new List<RotationInventoryEntry>();
         public int chain, clearStreak;
-        public bool fallbackUsed, rewardPaid;
+        public bool fallbackUsed;
         public RotationRunStatus status;
         public string reason;
         public RotationTutorialStep tutorialStep;
@@ -70,8 +68,6 @@ namespace Rotation.Battle
             result.bag = new List<string>(bag);
             result.board = board.Select(c => c.Clone()).ToList();
             result.inventory = inventory?.Select(i => i?.Clone()).ToList() ?? new List<RotationInventoryEntry>();
-            result.supply = supply?.Clone();
-            result.shopPurchases = shopPurchases?.Select(i => i?.Clone()).ToList() ?? new List<RotationInventoryEntry>();
             result.current = current?.Clone();
             result.failedPiece = failedPiece?.Clone();
             return result;
@@ -122,14 +118,13 @@ namespace Rotation.Battle
         public int Combo { get; }
         public int ScoreBefore { get; }
         public int ScoreAfter { get; }
-        public int CoinsGained { get; }
         public int Lives { get; }
         public RotationItemEffect? Effect { get; }
         public RotationCell[] Target { get; }
         public RotationCompactStep[] Steps { get; }
         public RotationBattleEvent(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
             IEnumerable<RotationBoardCell> after, IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null,
-            IEnumerable<RotationCompactStep> steps = null, int combo = 0, int scoreAfter = 0, int coinsGained = 0,
+            IEnumerable<RotationCompactStep> steps = null, int combo = 0, int scoreAfter = 0,
             int lives = 0, RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null)
         {
@@ -143,7 +138,7 @@ namespace Rotation.Battle
             for (int i = 0; i < Cells.Length; i++)
                 Cells[i].scoreColorBonus = colorBonusCellIds != null && colorBonusCellIds.Contains(Cells[i].id);
             Combo = combo; ScoreAfter = scoreAfter; ScoreBefore = scoreAfter - points;
-            CoinsGained = coinsGained; Lives = lives; Effect = effect;
+            Lives = lives; Effect = effect;
             Target = target == null ? Array.Empty<RotationCell>() : (RotationCell[])target.Clone();
             Steps = steps?.ToArray() ?? Array.Empty<RotationCompactStep>();
         }

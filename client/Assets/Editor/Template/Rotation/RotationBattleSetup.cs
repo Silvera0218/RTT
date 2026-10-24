@@ -17,7 +17,7 @@ namespace MiniGameKit.Template.Editor
         public const string MainPath = "Assets/YooAssets/DefaultPackage/UIPrefab/MainView.prefab";
         public const string PresentationPath = "Assets/YooAssets/DefaultPackage/Input/RotationBattlePresentation.asset";
         public const string ScoreStylePath = "Assets/YooAssets/DefaultPackage/Input/RotationScoreStyle.asset";
-        private static readonly string[] ButtonPaths = { "LeftBtn", "RightBtn", "DownBtn", "RotateBtn", "FastDropBtn" };
+        private static readonly string[] ButtonPaths = { "LeftBtn", "RightBtn", "DownBtn", "RotateBtn" };
         [Serializable] private sealed class ConstRows { public global::ConstCfg[] rows; }
 
         [MenuItem("MiniGameKit/Rotation/Battle/Rebind Prefabs")]
@@ -65,19 +65,19 @@ namespace MiniGameKit.Template.Editor
                 Set(fields, "totalScore", Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
                 Set(fields, "levelScore", Get<TMP_Text>(root, "Panel/TopArea/Score/Cur"));
                 Set(fields, "goalScore", Get<TMP_Text>(root, "Panel/TopArea/Score/Aim"));
-                Set(fields, "coinCount", Get<TMP_Text>(root, "Panel/TopArea/CointCount"));
                 Set(fields, "dropCount", Get<TMP_Text>(root, "Panel/LeftArea/BlockCountBg/BlockCount"));
-                var slider = Get<Slider>(root, "Panel/TopArea/Slider"); slider.interactable = false; Set(fields, "progress", slider);
+                ConfigureScoreProgressPresentation(root);
+                var slider = Get<Slider>(root, "Panel/TopArea/Slider"); Set(fields, "progress", slider);
                 var hearts = Node(root, "Panel/TopArea/HeartGroup").GetComponentsInChildren<Image>(true);
                 SetArray(fields, "hearts", hearts);
                 Set(fields, "pauseButton", Button(root, "Panel/TopArea/PauseBtn"));
                 fields.ApplyModifiedPropertiesWithoutUndo();
                 RotationItemSetup.BindBattle(root);
-                RotationStoreSetup.BindBattleCurrency(root);
-                RotationStoreSetup.HideItemIcons(root);
+                RotationItemSetup.HideItemIcons(root);
                 ApplyScoreStyle(Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
                 Get<Image>(root, "Bg").raycastTarget = false;
                 RotationEffectsSetup.BindBattle(root);
+                RotationTutorialSetup.BindBattle(root);
                 view.ValidateBindings();
             });
             Edit(MainPath, root =>
@@ -93,7 +93,8 @@ namespace MiniGameKit.Template.Editor
                 var level = Get<HorizontalLayoutGroup>(root, "Panel/Level");
                 level.childForceExpandWidth = level.childForceExpandHeight = false;
                 SetArray(fields, "levelDigits", new[] { MainDigit(root, "Tens"), MainDigit(root, "Ones") });
-                fields.ApplyModifiedPropertiesWithoutUndo(); view.ValidateBindings();
+                fields.ApplyModifiedPropertiesWithoutUndo();
+                view.ValidateBindings();
             });
             AssetDatabase.SaveAssets(); Validate();
         }
@@ -101,14 +102,16 @@ namespace MiniGameKit.Template.Editor
         [MenuItem("MiniGameKit/Rotation/Battle/Validate Bindings")]
         public static void Validate()
         {
+            RotationTutorialSetup.Validate();
             var constants = JsonUtility.FromJson<ConstRows>("{\"rows\":" + File.ReadAllText("Assets/YooAssets/DefaultPackage/Config/Json/ConstCfgs.json") + "}")
                 .rows.ToDictionary(c => c.name, StringComparer.Ordinal);
             new RotationBattleRules(key => constants.TryGetValue(key, out var row) ? row.value : throw new FormatException("Missing battle constant: " + key));
             var battle = AssetDatabase.LoadAssetAtPath<GameObject>(BattlePath);
             if (battle == null || battle.GetComponent<BattleView>() == null) throw new InvalidOperationException("BattleView is not bound.");
             battle.GetComponent<BattleView>().ValidateBindings();
-            foreach (string path in new[] { "DownAreaA", "DownAreaB" }.SelectMany(layout => ButtonPaths.Select(p => "Panel/DownArea/" + layout + "/" + p))
-                .Concat(new[] { "Panel/TopArea/PauseBtn", "Panel/RightArea/BagBtn", "Panel/DownArea/DownAreaB/BagBtn" }))
+            ValidateScoreProgressPresentation(battle);
+            foreach (string path in ButtonPaths.Select(p => "Panel/DownArea/" + p)
+                .Concat(new[] { "Panel/RightArea/FastDropBtn", "Panel/LeftArea/FastDropBtn", "Panel/TopArea/PauseBtn" }))
             {
                 var button = Get<Button>(battle, path);
                 if (button.targetGraphic == null || !button.targetGraphic.raycastTarget) throw new InvalidOperationException("Button target graphic missing: " + path);
@@ -129,32 +132,65 @@ namespace MiniGameKit.Template.Editor
                 if (Get<Image>(main, "Panel/Level/" + name).raycastTarget)
                     throw new InvalidOperationException("Main level digit intercepts input.");
             if (Get<Image>(battle, "Bg").raycastTarget) throw new InvalidOperationException("Battle background intercepts gestures.");
-            foreach (string path in new[] { "Panel/RightArea/ItemGroupA", "Panel/RightArea/BagBtn", "Panel/DownArea/DownAreaB/ItemGroup", "Panel/DownArea/DownAreaB/BagBtn" })
+            foreach (string path in new[] { "Panel/RightArea/ItemGroupA" })
                 if (Node(battle, path).gameObject.activeSelf) throw new InvalidOperationException("Empty inventory placeholders must start hidden: " + path);
-            if (!Node(battle, "Panel/DownArea/DownAreaA").gameObject.activeSelf || Node(battle, "Panel/DownArea/DownAreaB").gameObject.activeSelf)
+            if (!Node(battle, "Panel/RightArea/FastDropBtn").gameObject.activeSelf || Node(battle, "Panel/LeftArea/FastDropBtn").gameObject.activeSelf)
                 throw new InvalidOperationException("Battle prefab must default to layout A.");
             foreach (string preview in new[] { "CurBlock", "NextBlock" })
                 if (((RectTransform)Node(battle, "Panel/LeftArea/" + preview)).sizeDelta != new Vector2(100, 100))
                     throw new InvalidOperationException("Block preview must remain 100 x 100.");
         }
+        [MenuItem("MiniGameKit/Rotation/Battle/Repair Score Slider Presentation")]
+        public static void RepairScoreSliderPresentation()
+        {
+            Edit(BattlePath, ConfigureScoreProgressPresentation);
+            AssetDatabase.SaveAssets();
+            ValidateScoreProgressPresentation(AssetDatabase.LoadAssetAtPath<GameObject>(BattlePath));
+        }
+        private static void ConfigureScoreProgressPresentation(GameObject root)
+        {
+            var slider = Get<Slider>(root, "Panel/TopArea/Slider");
+            slider.interactable = false;
+            // This is a read-only score display, so the disabled Selectable tint must not darken its art.
+            slider.transition = Selectable.Transition.None;
+            // Stop an in-flight disabled-state fade as well as clearing any residual renderer tint.
+            Get<Image>(root, "Panel/TopArea/Slider/Fill Area/Fill").CrossFadeColor(Color.white, 0, true, true);
+            var background = Node(root, "Panel/TopArea/Slider/Background");
+            var fillArea = Node(root, "Panel/TopArea/Slider/Fill Area");
+            // Repair this pair only. Preserve all other authored sibling order and RectTransforms.
+            if (background.GetSiblingIndex() > fillArea.GetSiblingIndex())
+                background.SetSiblingIndex(fillArea.GetSiblingIndex());
+        }
+        private static void ValidateScoreProgressPresentation(GameObject root)
+        {
+            var slider = Get<Slider>(root, "Panel/TopArea/Slider");
+            if (slider.interactable || slider.transition != Selectable.Transition.None)
+                throw new InvalidOperationException("Score progress must be read-only without Selectable tinting.");
+            if (Node(root, "Panel/TopArea/Slider/Background").GetSiblingIndex()
+                >= Node(root, "Panel/TopArea/Slider/Fill Area").GetSiblingIndex())
+                throw new InvalidOperationException("Slider Background must precede Fill Area so it cannot cover the score fill.");
+        }
         public static void BindLayoutCommands(GameObject root)
         {
             var fields = new SerializedObject(Get<BattleView>(root, ""));
-            foreach (string layout in new[] { "A", "B" })
-            {
-                string path = "Panel/DownArea/DownArea" + layout;
-                Set(fields, "layout" + layout + ".root", Node(root, path).gameObject);
-                var commands = new RotationBattleCommandButton[ButtonPaths.Length];
-                for (int i = 0; i < commands.Length; i++)
-                {
-                    var button = Button(root, path + "/" + ButtonPaths[i]);
-                    commands[i] = button.GetComponent<RotationBattleCommandButton>() ?? button.gameObject.AddComponent<RotationBattleCommandButton>();
-                    var command = new SerializedObject(commands[i]); command.FindProperty("command").enumValueIndex = i; command.ApplyModifiedPropertiesWithoutUndo();
-                }
-                SetArray(fields, "layout" + layout + ".commandButtons", commands);
-                Node(root, path).gameObject.SetActive(layout == "A");
-            }
+            var commands = new RotationBattleCommandButton[ButtonPaths.Length];
+            for (int i = 0; i < commands.Length; i++) commands[i] = Command(root, "Panel/DownArea/" + ButtonPaths[i], i);
+            SetArray(fields, "sharedCommands", commands);
+            Set(fields, "fastDropA", Command(root, "Panel/RightArea/FastDropBtn", 4));
+            Set(fields, "fastDropB", Command(root, "Panel/LeftArea/FastDropBtn", 4));
+            Node(root, "Panel/RightArea/FastDropBtn").gameObject.SetActive(true);
+            Node(root, "Panel/LeftArea/FastDropBtn").gameObject.SetActive(false);
             fields.ApplyModifiedPropertiesWithoutUndo();
+        }
+        private static RotationBattleCommandButton Command(GameObject root, string path, int command)
+        {
+            var button = Button(root, path);
+            var binding = button.GetComponent<RotationBattleCommandButton>() ?? button.gameObject.AddComponent<RotationBattleCommandButton>();
+            var fields = new SerializedObject(binding); fields.FindProperty("command").enumValueIndex = command;
+            fields.ApplyModifiedPropertiesWithoutUndo();
+            var sound = button.GetComponent<RotationButtonSound>();
+            if (sound != null) UnityEngine.Object.DestroyImmediate(sound);
+            return binding;
         }
         private static void ApplyScoreStyle(TMP_Text text)
         {

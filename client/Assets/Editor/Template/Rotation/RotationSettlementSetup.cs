@@ -15,8 +15,8 @@ namespace MiniGameKit.Template.Editor
         public const string Path = "Assets/YooAssets/DefaultPackage/UIPrefab/SettleView.prefab";
         private static readonly string[] Buttons = { "SuccessPanel/NextLevelBtn", "SuccessPanel/ReturnBtn", "FailPanel/RestartBtn", "FailPanel/AdBtn", "FailPanel/ReturnBtn" };
         private static readonly string[] ButtonFields = { "nextLevelButton", "returnButton", "restartButton", "adButton", "failReturnButton" };
-        private static readonly string[] Texts = { "SuccessPanel/CoinCount", "FailPanel/ReasonText", "FailPanel/CurScore", "FailPanel/HistoryScore", "FailPanel/CurLevel", "FailPanel/Count" };
-        private static readonly string[] TextFields = { "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount" };
+        private static readonly string[] Texts = { "FailPanel/ReasonText", "FailPanel/CurScore", "FailPanel/HistoryScore", "FailPanel/CurLevel", "FailPanel/Count" };
+        private static readonly string[] TextFields = { "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount" };
 
         [MenuItem("MiniGameKit/Rotation/Settlement/Rebind Prefab")]
         public static void Rebind()
@@ -39,6 +39,12 @@ namespace MiniGameKit.Template.Editor
                 }
                 for (int i = 0; i < Texts.Length; i++) Set(fields, TextFields[i], Node(root, Texts[i]).GetComponent<TMP_Text>());
                 var background = Node(root, "Bg").GetComponent<Image>(); background.raycastTarget = true;
+                // A tiny atlas sprite samples transparent padding when stretched across the screen.
+                // A sprite-free Image uses UGUI's white texture and keeps the mask alpha uniform.
+                background.sprite = null; background.overrideSprite = null;
+                background.type = Image.Type.Simple; background.material = null;
+                var backgroundFitter = background.GetComponent<AspectRatioFitter>();
+                if (backgroundFitter != null) UnityEngine.Object.DestroyImmediate(backgroundFitter);
                 background.rectTransform.anchorMin = Vector2.zero; background.rectTransform.anchorMax = Vector2.one;
                 background.rectTransform.offsetMin = background.rectTransform.offsetMax = Vector2.zero;
                 Set(fields, "background", background);
@@ -56,7 +62,6 @@ namespace MiniGameKit.Template.Editor
                 fields.FindProperty("adSettings").objectReferenceValue = AssetDatabase.LoadAssetAtPath<RewardedAdSettings>("Assets/Resources/Config/RewardedAdSettings.asset");
                 fields.ApplyModifiedPropertiesWithoutUndo();
                 Node(root, "SuccessPanel").gameObject.SetActive(false); Node(root, "FailPanel").gameObject.SetActive(false);
-                RotationStoreSetup.BindSettleCurrency(root);
                 RotationEffectsSetup.BindSettlement(root);
                 view.ValidateBindings(); PrefabUtility.SaveAsPrefabAsset(root, Path);
             }
@@ -92,13 +97,13 @@ namespace MiniGameKit.Template.Editor
             if (Node(root, "SuccessPanel").gameObject.activeSelf || Node(root, "FailPanel").gameObject.activeSelf)
                 throw new InvalidOperationException("Settlement panels must be hidden until data is bound.");
             var bg = (RectTransform)Node(root, "Bg");
-            // EnvelopeParent drives these values during layout, including nonzero sizeDelta
-            // on other aspect ratios. A prefab asset's stored anchors are not its final layout.
-            var fitter = bg.GetComponent<AspectRatioFitter>();
-            bool coversParent = fitter != null && fitter.enabled && bg.gameObject.activeSelf
-                && fitter.aspectMode == AspectRatioFitter.AspectMode.EnvelopeParent
-                && fitter.aspectRatio > 0f && !float.IsInfinity(fitter.aspectRatio);
-            if (!coversParent && (bg.anchorMin != Vector2.zero || bg.anchorMax != Vector2.one || bg.offsetMin != Vector2.zero || bg.offsetMax != Vector2.zero))
+            var background = bg.GetComponent<Image>();
+            if (background == null || !background.enabled || !bg.gameObject.activeSelf
+                || serialized.FindProperty("background").objectReferenceValue != background
+                || background.sprite != null || background.overrideSprite != null || background.type != Image.Type.Simple
+                || bg.GetComponent<AspectRatioFitter>() != null)
+                throw new InvalidOperationException("Settlement background must be a sprite-free solid Image without an aspect fitter.");
+            if (bg.anchorMin != Vector2.zero || bg.anchorMax != Vector2.one || bg.offsetMin != Vector2.zero || bg.offsetMax != Vector2.zero)
                 throw new InvalidOperationException("Settlement background must stretch to the full screen.");
         }
         private static Transform Node(GameObject root, string path) => root.transform.Find(path)

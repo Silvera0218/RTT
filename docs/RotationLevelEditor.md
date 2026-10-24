@@ -41,7 +41,6 @@
 | v5 效果 ID | 已有图片名 |
 | --- | --- |
 | column | square_bianse |
-| patch | square_jinbi |
 | pack | square_shousuo |
 | heavy | square_chaozhong |
 | glass | square_mirror |

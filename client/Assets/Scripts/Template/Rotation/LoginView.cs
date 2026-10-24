@@ -33,10 +33,18 @@ namespace Rotation
             }
             finally
             {
-                loginButton.onClick.RemoveListener(Submit);
-                accountInput.onValueChanged.RemoveListener(OnValueChanged);
-                loginButton.interactable = false;
-                accountInput.interactable = false;
+                // Cancellation can resume after the view's controls have been destroyed.
+                // Use Unity's null check so cleanup preserves the original cancellation.
+                if (loginButton != null)
+                {
+                    loginButton.onClick.RemoveListener(Submit);
+                    loginButton.interactable = false;
+                }
+                if (accountInput != null)
+                {
+                    accountInput.onValueChanged.RemoveListener(OnValueChanged);
+                    accountInput.interactable = false;
+                }
                 pending = null;
             }
         }

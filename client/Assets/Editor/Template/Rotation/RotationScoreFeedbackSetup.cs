@@ -30,7 +30,18 @@ namespace MiniGameKit.Template.Editor
             foreach (string file in Directory.GetFiles(ArtRoot, "*", SearchOption.TopDirectoryOnly))
                 foreach (char c in Path.GetFileName(file)) if (c > 127) throw new InvalidOperationException("Float filenames must be ASCII: " + file);
             if (Directory.GetFiles(ArtRoot, "*.png").Length != 39) throw new InvalidOperationException("Float requires 39 source PNGs.");
-            AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.BattlePath).GetComponent<RotationScoreFeedback>().ValidateBindings();
+            var battle = AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.BattlePath);
+            var feedback = battle.GetComponent<RotationScoreFeedback>();
+            feedback.ValidateBindings();
+            var fields = new SerializedObject(feedback);
+            var layer = fields.FindProperty("overlay").objectReferenceValue as RectTransform;
+            var effectLayer = new SerializedObject(battle.GetComponent<RotationBattleEffects>()).FindProperty("overlay").objectReferenceValue as RectTransform;
+            var boardLayer = new SerializedObject(battle.GetComponent<BattleView>()).FindProperty("boardRoot").objectReferenceValue as RectTransform;
+            var popup = fields.FindProperty("popup").objectReferenceValue as RotationScorePopup;
+            if (layer == effectLayer || layer.parent != effectLayer.parent || layer.parent != boardLayer.parent
+                || layer.GetSiblingIndex() <= effectLayer.GetSiblingIndex() || layer.GetSiblingIndex() <= boardLayer.GetSiblingIndex()
+                || popup.transform.parent != layer || popup.transform.GetSiblingIndex() != layer.childCount - 1)
+                throw new InvalidOperationException("Score feedback must follow the board and effect branches, with its popup above particles and all battle effects.");
             Debug.Log("[Rotation.ScoreFeedback] Art names, fixed glyph slots and serialized feedback bindings validated.");
         }
         public static void Bind(GameObject root)
@@ -41,10 +52,15 @@ namespace MiniGameKit.Template.Editor
             if (overlay == null) throw new InvalidOperationException("Bind battle effect anchors before score feedback.");
             var old = overlay.Find("ScoreParticleTemplate");
             if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
-            var meshNode = Rect(overlay, "ScoreParticles", Vector2.zero, Vector2.one, Vector2.one * .5f);
+            // Keep all score visuals in a later sibling branch. Effects may append/reorder pooled
+            // children at any time without ever drawing over the popup or its number glyphs.
+            var scoreOverlay = Rect(overlay.parent, "ScoreOverlay", Vector2.zero, Vector2.one, Vector2.one * .5f);
+            scoreOverlay.SetAsLastSibling();
+            MoveLegacy(overlay, scoreOverlay, "ScoreParticles"); MoveLegacy(overlay, scoreOverlay, "ScorePopup");
+            var meshNode = Rect(scoreOverlay, "ScoreParticles", Vector2.zero, Vector2.one, Vector2.one * .5f);
             var mesh = Component<RotationScoreParticleGraphic>(meshNode);
             mesh.raycastTarget = false; mesh.maskable = false;
-            var popupRoot = Rect(overlay, "ScorePopup", Vector2.one * .5f, Vector2.one * .5f, new Vector2(.5f, 0));
+            var popupRoot = Rect(scoreOverlay, "ScorePopup", Vector2.one * .5f, Vector2.one * .5f, new Vector2(.5f, 0));
             var popup = Component<RotationScorePopup>(popupRoot); var popupGroup = Group(popupRoot);
             var impact = Rect(popupRoot, "Impact", new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(.5f, .15f));
             var title = Picture(impact, "Title", new Vector2(.5f, 1), new Vector2(.5f, 1));
@@ -68,7 +84,7 @@ namespace MiniGameKit.Template.Editor
             fields.ApplyModifiedPropertiesWithoutUndo();
             var feedback = root.GetComponent<RotationScoreFeedback>() ?? root.AddComponent<RotationScoreFeedback>();
             var bindings = new SerializedObject(feedback);
-            Set(bindings, "particleGraphic", mesh); Set(bindings, "popup", popup); Set(bindings, "overlay", overlay);
+            Set(bindings, "particleGraphic", mesh); Set(bindings, "popup", popup); Set(bindings, "overlay", scoreOverlay);
             Set(bindings, "progress", view.FindProperty("progress").objectReferenceValue);
             Set(bindings, "progressFill", effects.FindProperty("progressFill").objectReferenceValue);
             Set(bindings, "hudBottom", ((Slider)view.FindProperty("progress").objectReferenceValue).transform);
@@ -76,6 +92,11 @@ namespace MiniGameKit.Template.Editor
             bindings.ApplyModifiedPropertiesWithoutUndo();
             Set(view, "scoreFeedback", feedback); view.ApplyModifiedPropertiesWithoutUndo();
             popupRoot.gameObject.SetActive(false); feedback.ValidateBindings();
+        }
+        private static void MoveLegacy(Transform source, Transform destination, string name)
+        {
+            var existing = source.Find(name);
+            if (existing != null && destination.Find(name) == null) existing.SetParent(destination, false);
         }
         private static void Number(SerializedProperty property, Transform parent, string name, Vector2 anchor, Vector2 pivot)
         {

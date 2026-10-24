@@ -40,7 +40,7 @@ namespace Rotation
             data.Register(new Levels.RotationLevelConfigContainer(new ResourcesConfigAssetProvider(registry.Resolve<IAssetService>())));
             registry.Register(data);
             battles = new Battle.RotationBattleFlow(registry.Resolve<IUIViewLoader>(), registry.Resolve<IUISpriteAtlasService>(),
-                registry.Resolve<ILoadingOverlayService>(), data, eventSystem, settings, RotationFeatureSettings.ReadShopEnabled());
+                registry.Resolve<ILoadingOverlayService>(), data, eventSystem, settings);
             registry.Register(battles);
             registry.Register(new LoginFlowController(registry.Resolve<IUIViewLoader>(),
                 registry.Resolve<ILoadingOverlayService>(), registry.Resolve<IUISpriteAtlasService>(), backend, battles));

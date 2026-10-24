@@ -31,10 +31,6 @@
       "unlock_stage": [
         "int",
         "解锁关卡索引"
-      ],
-      "base_price": [
-        "int",
-        "基础价格"
       ]
     }
   }

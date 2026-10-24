@@ -9,8 +9,6 @@ namespace Rotation.Battle
     {
         private readonly RotationItemCatalog catalog;
         public RotationItemCatalog Items => catalog;
-        public bool NeedsSupply => !IsTutorial && state.status == RotationRunStatus.LevelComplete && state.levelIndex + 1 >= catalog.SupplyUnlockLevel
-            && catalog.All.Any();
         public RotationInventoryEntry[] Inventory => state.inventory.Where(i => catalog.IsVisible(i.id)).Select(i => i.Clone()).ToArray();
         internal int VisibleInventoryCount
         {
@@ -27,13 +25,10 @@ namespace Rotation.Battle
                 if (catalog.IsVisible(entry.id) && index-- == 0) return entry;
             return null;
         }
-        public RotationSupplyState Supply => state.supply?.entered == true ? state.supply.Clone() : null;
 
         private void InitializeItems()
         {
-            InitializeShop();
             if (state.inventory == null) state.inventory = new List<RotationInventoryEntry>();
-            if (state.supply?.entered != true) state.supply = null;
             if (state.itemsInitialized) return;
             state.itemRandomState = state.randomState ^ 0x9e3779b9u;
             state.itemsInitialized = true;
@@ -43,9 +38,8 @@ namespace Rotation.Battle
         public bool GrantItem(string id, int count = 1)
         {
             if (IsTutorial || !catalog.IsVisible(id) || count <= 0) return false;
-            var entry = state.inventory.FirstOrDefault(i => i.id == id);
-            if (entry == null) state.inventory.Add(new RotationInventoryEntry { id = id, count = count });
-            else entry.count = checked(entry.count + count);
+            checked { _ = state.inventory.Count + count; }
+            for (int i = 0; i < count; i++) state.inventory.Add(new RotationInventoryEntry { id = id, count = 1 });
             return true;
         }
         private string DominantColor()
@@ -61,15 +55,15 @@ namespace Rotation.Battle
             }
             return best;
         }
-        private bool IsQuickItem(string id)
+        private int QuickItemIndex(string id)
         {
             for (int i = 0; i < 3; i++)
             {
                 var entry = VisibleInventoryAt(i);
                 if (entry == null) break;
-                if (entry.id == id && entry.count > 0) return true;
+                if (entry.id == id) return i;
             }
-            return false;
+            return -1;
         }
         private bool CanSpread()
         {
@@ -91,11 +85,13 @@ namespace Rotation.Battle
                 }
             return false;
         }
-        public bool CanUseItem(string id)
+        public bool CanUseItem(string id) => CanUseItemAt(QuickItemIndex(id));
+        public bool CanUseItemAt(int index)
         {
-            var item = catalog.Get(id);
-            if (IsTutorial || state.status != RotationRunStatus.Playing || state.current == null || item == null
-                || !IsQuickItem(id)) return false;
+            if (index < 0 || index >= 3) return false;
+            var entry = VisibleInventoryAt(index);
+            var item = catalog.Get(entry?.id);
+            if (IsTutorial || state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
             if (item.Special) return item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {
@@ -108,12 +104,13 @@ namespace Rotation.Battle
             }
         }
         private int SupplyAmount => checked(3 + RotationBattleRules.Round(CurrentLevel.Drops * .1));
-        public bool TryUseItem(string id)
+        public bool TryUseItem(string id) => TryUseItemAt(QuickItemIndex(id));
+        public bool TryUseItemAt(int index)
         {
             events.Clear();
-            if (!CanUseItem(id)) return false;
-            var item = catalog.Get(id);
-            var entry = state.inventory.First(i => i.id == id);
+            if (!CanUseItemAt(index)) return false;
+            var entry = VisibleInventoryAt(index);
+            var item = catalog.Get(entry.id);
             switch (item.Effect)
             {
                 case RotationItemEffect.Dye: state.current.color = DominantColor(); break;
@@ -125,7 +122,7 @@ namespace Rotation.Battle
                 case RotationItemEffect.Spread: Spread(); break;
                 default: state.current.effectId = item.Id; break;
             }
-            if (--entry.count == 0) state.inventory.Remove(entry);
+            state.inventory.Remove(entry);
             if (item.Effect == RotationItemEffect.Spread)
             {
                 state.chain = 0;
@@ -175,7 +172,7 @@ namespace Rotation.Battle
             foreach (var entry in Inventory.Take(3))
             {
                 var item = catalog.Get(entry.id);
-                if (item == null || entry.count <= 0) continue;
+                if (item == null) continue;
                 if (item.Effect == RotationItemEffect.Spread && SpreadRing().Count > 0
                     && CurrentPhase.cells.Any(p => !state.board.Any(c => c.Position.Equals(p)))) return true;
                 if (Rescue(item) && DropsRemaining >= 1 + item.Cost) return true;
@@ -197,7 +194,6 @@ namespace Rotation.Battle
                     var columns = new HashSet<int>(cells.Select(c => c.x));
                     foreach (var c in state.board) if (columns.Contains(c.x) && !c.mirror) c.color = color;
                     break;
-                case RotationItemEffect.Coin: if (catalog.ShopEnabled) foreach (var c in cells) c.coin = true; break;
                 case RotationItemEffect.Pack:
                     state.board.RemoveAll(c => ids.Contains(c.id)); RepackRadially(); compact = true; break;
                 case RotationItemEffect.Mirror:
@@ -228,7 +224,7 @@ namespace Rotation.Battle
                     state.totalScore = checked(state.totalScore + extra); state.levelScore = checked(state.levelScore + extra);
                     Emit(RotationBattleEventKind.Clear, before, removed, points: checked(points + extra), effect: item.Effect, scoreBreakdown: breakdown.WithBlast(extra), clearSource: RotationClearSource.Blast); compact = true; break;
             }
-            // Landing powers are single-use; persistent coin/diamond/mirror marks live on cells.
+            // Landing powers are single-use; persistent diamond/mirror marks live on cells.
             foreach (var c in state.board) if (ids.Contains(c.id)) c.effectId = null;
             if (compact && item.Effect != RotationItemEffect.Blast) Emit(RotationBattleEventKind.Compact, before, effect: item.Effect);
             else if (!compact) Emit(RotationBattleEventKind.Effect, before, effect: item.Effect);
@@ -272,62 +268,17 @@ namespace Rotation.Battle
             else { state.clearStreak = 0; if (!CheckDropLimit() && !Deadlock()) Spawn(); }
         }
 
-        public bool PrepareSupply()
+        private void GrantStageItem()
         {
-            if (!NeedsSupply) return false;
-            if (state.supply?.entered == true) return true;
-            state.supply = new RotationSupplyState { entered = true, levelIndex = state.levelIndex,
-                freeRefreshes = catalog.FreeRefreshes, adRefreshes = catalog.AdRefreshes, options = SupplyOptions(Array.Empty<string>()) };
-            return true;
-        }
-        private string[] SupplyOptions(string[] previous)
-        {
-            List<RotationItemDefinition> Shuffle(IEnumerable<RotationItemDefinition> source)
-            {
-                var result = source.ToList();
-                for (int i = result.Count - 1; i > 0; i--) { int j = (int)(ItemRandom() * (i + 1)); var a = result[i]; result[i] = result[j]; result[j] = a; }
-                return result;
-            }
+            if (state.levelIndex + 1 < catalog.SupplyUnlockLevel) return;
             var pool = catalog.Unlocked(state.levelIndex);
-            var ordinary = Shuffle(pool.Where(i => !i.Special)); var special = Shuffle(pool.Where(i => i.Special));
-            var options = new List<RotationItemDefinition>();
-            if (ordinary.Count > 0) options.Add(ordinary[0]); if (special.Count > 0) options.Add(special[0]);
-            var newly = pool.FirstOrDefault(i => i.UnlockStage == state.levelIndex);
-            if (previous.Length == 0 && newly != null && !options.Contains(newly)) options.Add(newly);
-            var remaining = Shuffle(pool.Where(i => !options.Contains(i)));
-            while (options.Count < 3 && remaining.Count > 0)
-            {
-                var item = remaining.FirstOrDefault(i => !previous.Contains(i.Id)) ?? remaining[0];
-                options.Add(item); remaining.Remove(item);
-            }
-            return Shuffle(options).Select(i => i.Id).ToArray();
-        }
-        public bool SelectSupply(string id)
-        {
-            var s = state.supply;
-            if (!NeedsSupply || s?.entered != true || s.claimed || !s.options.Contains(id)) return false;
-            s.selected = id; return true;
-        }
-        public bool ClaimSupply()
-        {
-            var s = state.supply;
-            if (!NeedsSupply || s?.entered != true || s.claimed || string.IsNullOrEmpty(s.selected) || !s.options.Contains(s.selected)) return false;
-            GrantItem(s.selected); s.received = s.selected; s.selected = null; s.claimed = true; return true;
-        }
-        public bool RefreshSupply(bool completedAd)
-        {
-            var s = state.supply;
-            if (!NeedsSupply || s?.entered != true || s.claimed) return false;
-            if (completedAd) { if (s.freeRefreshes != 0 || s.adRefreshes <= 0) return false; s.adRefreshes--; }
-            else { if (s.freeRefreshes <= 0) return false; s.freeRefreshes--; }
-            s.options = SupplyOptions(s.options); s.selected = null; return true;
+            if (pool.Length > 0) GrantItem(pool[(int)(ItemRandom() * pool.Length)].Id);
         }
         private void ValidateItems(RotationRunState saved)
         {
             var inventory = saved.inventory ?? new List<RotationInventoryEntry>();
-            var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var entry in inventory)
-                if (entry == null || entry.count <= 0 || catalog.Get(entry.id) == null || !ids.Add(entry.id)) throw new FormatException("存档道具库存无效");
+                if (entry == null || entry.count != 1 || catalog.Get(entry.id) == null) throw new FormatException("存档道具库存无效");
             bool ValidEffect(string id) => string.IsNullOrEmpty(id) || catalog.Get(id)?.Special == true;
             if (!ValidEffect(saved.current?.effectId) || !ValidEffect(saved.failedPiece?.effectId)) throw new FormatException("存档功能方块无效");
             if (saved.current != null && catalog.Get(saved.current.effectId) is RotationItemDefinition active
@@ -335,19 +286,6 @@ namespace Rotation.Battle
                 throw new FormatException("存档功能方块投放预算不足");
             if (saved.board != null && saved.board.Any(c => c != null && (!ValidEffect(c.effectId) || c.diamondMultiplier < 0)))
                 throw new FormatException("存档功能格无效");
-            var purchases = saved.shopPurchases ?? new List<RotationInventoryEntry>();
-            ids.Clear();
-            foreach (var entry in purchases)
-                if (entry == null || entry.count < 0 || catalog.Get(entry.id) == null || !ids.Add(entry.id)) throw new FormatException("存档购买次数无效");
-            var s = saved.supply;
-            if (s?.entered != true) return; // Unity serializes absent inline classes as empty objects.
-            if (saved.status != RotationRunStatus.LevelComplete || s.levelIndex != saved.levelIndex || saved.levelIndex + 1 < catalog.SupplyUnlockLevel
-                || s.options == null || s.options.Length != 3 || s.options.Distinct().Count() != 3
-                || s.options.Any(id => catalog.Get(id) == null || catalog.Get(id).UnlockStage > saved.levelIndex)
-                || s.freeRefreshes < 0 || s.freeRefreshes > catalog.FreeRefreshes || s.adRefreshes < 0 || s.adRefreshes > catalog.AdRefreshes
-                || !string.IsNullOrEmpty(s.selected) && (s.claimed || !s.options.Contains(s.selected))
-                || s.claimed && !s.options.Contains(s.received) || !s.claimed && !string.IsNullOrEmpty(s.received))
-                throw new FormatException("存档补给状态无效");
         }
     }
 }

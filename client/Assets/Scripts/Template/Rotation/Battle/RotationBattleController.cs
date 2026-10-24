@@ -56,50 +56,27 @@ namespace Rotation.Battle
         public bool CanCompleteTutorial => !disposed && IsTutorial && model.TutorialStep == RotationTutorialStep.Done
             && tutorialTransitionStarted && tutorialTransitionTime >= TutorialTransitionSeconds && !Paused && !Busy;
         public RotationRunState Snapshot => model.Snapshot;
-        public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot, model.ClearReward, saves.BestTotalScore, rules.ReviveExtraDrops, model.ShopEnabled);
+        public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot, saves.BestTotalScore, rules.ReviveExtraDrops);
         public event Action PauseRequested;
         public event Action Settled;
-        public event Action BagRequested;
         public event Action TutorialCompleted;
         public void RequestTutorialCompletion() { if (CanCompleteTutorial) { ClearInput(); TutorialCompleted?.Invoke(); } }
         public RotationItemCatalog Items => model.Items;
-        public RotationInventoryEntry[] Inventory => model.Inventory;
-        public RotationSupplyState Supply => model.Supply;
-        public bool ShopEnabled => model.ShopEnabled;
-        public bool CanShop => !disposed && model.CanShop;
-        public RotationItemDefinition[] ShopItems => model.ShopItems;
-        public int OwnedItemCount(string id) => model.OwnedItemCount(id);
-        public bool TryGetBuyPrice(string id, out int price) => model.TryGetBuyPrice(id, out price);
-        public bool CanBuyItem(string id) => !disposed && model.CanBuyItem(id);
-        public bool TryBuyItem(string id)
+        public bool CanUseItem(int index) => !disposed && !Paused && !Busy && model.CanUseItemAt(index);
+        public void UseItem(int index) => TryUseItem(index);
+        public bool TryUseItem(int index)
         {
-            if (disposed) return false;
-            bool purchased = model.TryBuyItem(id, saves.Save);
-            if (purchased) RotationAudioService.Play(RotationSound.Collect);
-            if (!purchased && !string.IsNullOrEmpty(saves.LastError)) Debug.LogError("[Rotation.Store.Save] " + saves.LastError);
-            return purchased;
-        }
-        public bool NeedsSupply => model.NeedsSupply;
-        public bool CanUseItem(string id) => !disposed && !Paused && !Busy && model.CanUseItem(id);
-        public bool CanOpenBag => !disposed && !Paused && !Busy && model.Status == RotationRunStatus.Playing && model.VisibleInventoryCount > 0;
-        public void RequestBag() { if (CanOpenBag) BagRequested?.Invoke(); }
-        public void UseItem(string id) => TryUseItem(id);
-        public bool TryUseItem(string id)
-        {
-            if (!CanUseItem(id)) return false;
+            if (!CanUseItem(index)) return false;
+            string id = model.VisibleInventoryAt(index).id;
             string next = model.PresentationState.next;
             FreezeProjection();
-            if (!model.TryUseItem(id)) return false;
+            if (!model.TryUseItemAt(index)) return false;
             RotationAudioService.Play(RotationSound.Item);
             if (model.Items.Get(id)?.Effect == RotationItemEffect.Swap) RotationAudioService.Play(RotationSound.Collect);
             fall.Reset(); ClearInput(); fallTime = 0; Save(); QueueAnimations(next); Render();
             if (!Busy) NotifySettlement();
             return true;
         }
-        public bool PrepareSupply() { bool changed = model.PrepareSupply(); if (changed) Save(); return changed; }
-        public void SelectSupply(string id) { if (model.SelectSupply(id)) Save(); }
-        public void ClaimSupply() { if (model.ClaimSupply()) { Save(); RotationAudioService.Play(RotationSound.Collect); } }
-        public void RefreshSupply(bool completedAd) { if (model.RefreshSupply(completedAd)) Save(); }
         public RotationBattleController(BattleView view, EventSystem eventSystem, RotationBattleSimulation model,
             RotationBattleRules rules, RotationBattleSaveService saves, BattleLayout layout = BattleLayout.A)
         {
@@ -281,7 +258,6 @@ namespace Rotation.Battle
         }
         private void PlayEventSound(RotationBattleEvent entry)
         {
-            if (entry.CoinsGained > 0) RotationAudioService.Play(RotationSound.Collect);
             switch (entry.Effect)
             {
                 case RotationItemEffect.Blast: RotationAudioService.Play(RotationSound.Blast); break;
@@ -402,7 +378,7 @@ namespace Rotation.Battle
         {
             if (disposed) return;
             Save(); ClearInput(); disposed = true; ResetMotion();
-            input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; BagRequested = null; TutorialCompleted = null;
+            input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; TutorialCompleted = null;
         }
     }
 }

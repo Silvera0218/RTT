@@ -24,7 +24,12 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
-      "imageTint": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0},
+      "imageTint": {
+        "r": 0.0,
+        "g": 0.0,
+        "b": 0.0,
+        "a": 1.0
+      },
       "opacity": 0.7490196078431373,
       "bounds": {
         "x": -37,
@@ -98,129 +103,9 @@
       "exportable": true
     },
     {
-      "id": "gold-coin-brown-outline",
-      "name": "gold-coin-brown-outline",
-      "exportName": "icon_coin_large",
-      "sourceName": "gold-coin-brown-outline",
-      "sourceLayerPath": "通关成功/gold-coin-brown-outline",
-      "sourceHasChildren": false,
-      "type": "image",
-      "parentId": null,
-      "order": 3,
-      "hierarchyKind": "source",
-      "sourceIndex": 3,
-      "sourceKey": "通关成功/gold-coin-brown-outline#3",
-      "layerId": 112,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 308,
-        "y": 936,
-        "width": 94,
-        "height": 105
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
-      "tags": [],
-      "isContainer": false,
-      "exportable": true
-    },
-    {
-      "id": "通关金币",
-      "name": "通关金币",
-      "exportName": "通关金币",
-      "sourceName": "通关金币",
-      "sourceLayerPath": "通关成功/通关金币",
-      "sourceHasChildren": false,
-      "type": "text",
-      "parentId": null,
-      "order": 4,
-      "hierarchyKind": "source",
-      "sourceIndex": 4,
-      "sourceKey": "通关成功/通关金币#4",
-      "layerId": 129,
-      "blendMode": "normal",
-      "hasLayerEffects": true,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 423,
-        "y": 960,
-        "width": 236,
-        "height": 58
-      },
-      "exportPath": "",
-      "tags": [],
-      "isContainer": false,
-      "exportable": false,
-      "text": {
-        "value": "通关金币",
-        "fontFamily": "AlimamaFangYuanTiVF-Bold",
-        "fontSize": 58.1858,
-        "color": {
-          "r": 251.99609999999998,
-          "g": 251.99609999999998,
-          "b": 251.99609999999998
-        },
-        "alignment": "center",
-        "box": {
-          "width": 236,
-          "height": 58
-        }
-      }
-    },
-    {
-      "id": "+3",
-      "name": "+3",
-      "exportName": "+3",
-      "sourceName": "+3",
-      "sourceLayerPath": "通关成功/+3",
-      "sourceHasChildren": false,
-      "type": "text",
-      "parentId": null,
-      "order": 5,
-      "hierarchyKind": "source",
-      "sourceIndex": 5,
-      "sourceKey": "通关成功/+3#5",
-      "layerId": 130,
-      "blendMode": "normal",
-      "hasLayerEffects": true,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 688,
-        "y": 957,
-        "width": 77,
-        "height": 68
-      },
-      "exportPath": "",
-      "tags": [],
-      "isContainer": false,
-      "exportable": false,
-      "text": {
-        "value": "+3",
-        "fontFamily": "AlimamaFangYuanTiVF-Bold",
-        "fontSize": 67.8834,
-        "color": {
-          "r": 249.9969,
-          "g": 229.00019999999998,
-          "b": 59.0019
-        },
-        "alignment": "center",
-        "box": {
-          "width": 77,
-          "height": 68
-        }
-      }
-    },
-    {
       "id": "图层 6",
       "name": "图层 6",
-      "exportName": "图层 6",
+      "exportName": "btn_green",
       "sourceName": "图层 6",
       "sourceLayerPath": "通关成功/图层 6",
       "sourceHasChildren": false,
@@ -242,7 +127,7 @@
         "width": 924,
         "height": 128
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/SettleUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true

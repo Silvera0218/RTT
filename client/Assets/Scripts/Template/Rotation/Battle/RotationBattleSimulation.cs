@@ -44,10 +44,6 @@ namespace Rotation.Battle
         public RotationCell[] Target => (RotationCell[])CurrentPhase.cells.Clone();
         public int Goal => CurrentLevel.Goal;
         public int DropsRemaining => Math.Max(0, checked(CurrentLevel.Drops + state.extraDrops) - state.dropsUsed);
-        public int ClearReward => catalog.ShopEnabled ? CalculateClearReward(state.levelIndex, state.levelScore, Goal, rules) : 0;
-        public static int CalculateClearReward(int levelIndex, int score, int goal, RotationBattleRules rules)
-            => checked(RotationBattleRules.Round(rules.ClearCoins * (1 + rules.CoinLogMultiplier * Math.Log(levelIndex + 1)))
-                + RotationBattleRules.Round(Math.Max(0, score - goal) / rules.OverflowDivisor));
         public int SpawnHeight
         {
             get
@@ -121,11 +117,12 @@ namespace Rotation.Battle
         public bool AdvanceLevel()
         {
             events.Clear();
-            if (IsTutorial || state.status != RotationRunStatus.LevelComplete || NeedsSupply && state.supply?.claimed != true) return false;
-            state.levelIndex++; state.phaseIndex = 0; state.supply = null;
+            if (IsTutorial || state.status != RotationRunStatus.LevelComplete) return false;
+            GrantStageItem();
+            state.levelIndex++; state.phaseIndex = 0;
             state.board.Clear(); state.current = state.failedPiece = null; state.extraDrops = 0;
             state.dropsUsed = state.levelScore = state.chain = state.clearStreak = 0;
-            state.fallbackUsed = state.rewardPaid = false; state.reason = null; state.status = RotationRunStatus.Playing;
+            state.fallbackUsed = false; state.reason = null; state.status = RotationRunStatus.Playing;
             UpdateIds(); Spawn(); Resolve(); return true;
         }
         public RotationBoardCell[] ActiveCells() => Cells(state.current);
@@ -363,7 +360,6 @@ namespace Rotation.Battle
             int colorPoints = checked(bonus * rules.PointsPerCell), diamondPoints = checked(diamondBonus * rules.PointsPerCell);
             breakdown = new RotationScoreBreakdown(basis, colorPoints, diamondPoints, combo: checked(points - basis - colorPoints - diamondPoints));
             state.totalScore = checked(state.totalScore + points); state.levelScore = checked(state.levelScore + points);
-            if (catalog.ShopEnabled) state.coins = checked(state.coins + cells.Length * cells.Count(c => c.coin));
             return points;
         }
         private void Resolve()
@@ -473,13 +469,7 @@ namespace Rotation.Battle
             if (state.status != RotationRunStatus.Playing || state.levelScore < Goal) return false;
             state.current = null;
             state.status = state.levelIndex == levels.levels.Length - 1 ? RotationRunStatus.Won : RotationRunStatus.LevelComplete;
-            int coinsBefore = state.coins;
-            if (!state.rewardPaid)
-            {
-                state.rewardPaid = true;
-                state.coins = checked(state.coins + ClearReward);
-            }
-            Emit(RotationBattleEventKind.Complete, state.board, coinsGained: state.coins - coinsBefore); return true;
+            Emit(RotationBattleEventKind.Complete, state.board); return true;
         }
         private bool Deadlock()
         {
@@ -506,14 +496,12 @@ namespace Rotation.Battle
         private void UpdateIds() { state.levelId = CurrentLevel.id; state.phaseId = CurrentPhase.id; }
         private void Emit(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
             IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, IEnumerable<RotationCompactStep> steps = null,
-            RotationItemEffect? effect = null, int coinsGained = 0, RotationScoreBreakdown scoreBreakdown = default,
+            RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect)
         {
             var batch = cells?.ToArray();
-            if (kind == RotationBattleEventKind.Clear && catalog.ShopEnabled && batch != null)
-                coinsGained = batch.Length * batch.Count(c => c.coin);
             events.Add(new RotationBattleEvent(kind, before, state.board, batch, direction, points, CurrentPhase.cells, steps,
-                Math.Max(state.chain, state.clearStreak), state.levelScore, coinsGained, state.lives, effect, scoreBreakdown, clearSource,
+                Math.Max(state.chain, state.clearStreak), state.levelScore, state.lives, effect, scoreBreakdown, clearSource,
                 kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null));
         }
 
@@ -527,7 +515,7 @@ namespace Rotation.Battle
             var level = tutorial ? TutorialLevel : levels.levels[saved.levelIndex];
             if (saved.phaseIndex < 0 || saved.phaseIndex >= level.phases.Length || saved.levelId != level.id || saved.phaseId != level.phases[saved.phaseIndex].id
                 || saved.board == null || saved.bag == null || saved.bag.Count > 7 || saved.bag.Any(t => !RotationShapes.IsType(t))
-                || !RotationShapes.IsType(saved.next) || saved.lives < 0 || saved.lives > rules.InitialLives || saved.coins < 0
+                || !RotationShapes.IsType(saved.next) || saved.lives < 0 || saved.lives > rules.InitialLives
                 || saved.levelScore < 0 || saved.totalScore < saved.levelScore || saved.extraDrops < 0
                 || (long)level.Drops + saved.extraDrops > int.MaxValue || saved.dropsUsed < 0 || saved.dropsUsed > (long)level.Drops + saved.extraDrops
                 || saved.chain < 0 || saved.clearStreak < 0 || saved.pieceSerial < 1 || saved.nextCellId < 1
@@ -543,12 +531,12 @@ namespace Rotation.Battle
             {
                 var piece = saved.current;
                 if (piece == null || !RotationShapes.IsType(piece.type) || !RotationShapes.IsType(piece.color) || piece.shape == null || piece.shape.Length != 4
-                    || saved.lives == 0 || saved.dropsUsed >= (long)level.Drops + saved.extraDrops || saved.rewardPaid || saved.levelScore >= level.Goal)
+                    || saved.lives == 0 || saved.dropsUsed >= (long)level.Drops + saved.extraDrops || saved.levelScore >= level.Goal)
                     throw new FormatException("存档当前方块无效");
                 if (!ValidPieceShape(piece) || Cells(piece).Any(c => !rules.InBounds(c.x, c.y)
                     || c.x == 0 && c.y == 0 || positions.Contains(c.Position))) throw new FormatException("存档当前方块发生重叠");
             }
-            else if (saved.current != null || !tutorial && saved.status != RotationRunStatus.Lost && (!saved.rewardPaid || saved.levelScore < level.Goal)
+            else if (saved.current != null || !tutorial && saved.status != RotationRunStatus.Lost && saved.levelScore < level.Goal
                 || saved.status == RotationRunStatus.Won && saved.levelIndex != levels.levels.Length - 1
                 || !tutorial && saved.status == RotationRunStatus.LevelComplete && saved.levelIndex == levels.levels.Length - 1)
                 throw new FormatException("存档结算状态无效");

@@ -39,8 +39,9 @@ namespace MiniGameKit.Template.Editor
                     excluded.Add(new SerializedObject(slot).FindProperty("button").objectReferenceValue as Button);
             Add(root.GetComponent<MainView>(), "continueButton", "restartButton");
             Add(root.GetComponent<SupplyView>(), "confirmButton", "nextButton");
-            Add(root.GetComponent<StorePopupView>(), "buyButton");
             Add(root.GetComponent<SettleView>(), "nextLevelButton", "restartButton", "adButton");
+            foreach (var tutorial in root.GetComponentsInChildren<RotationTutorialView>(true))
+                Add(tutorial, "nextButton");
             return excluded;
 
             void Add(Component view, params string[] fields)

@@ -16,11 +16,11 @@
 
 根页面组件使用序列化绑定，编辑器及构建检查严格检查引用。运行时图片、图集和非必需表现绑定失败记录明确Error并跳过失败项，不创建替代图片、不调用Find或AddComponent修补，不因此重走认证或终止主界面准备。Loading绑定`SafeContent/Slider`的实际Fill，不改写已有健康游戏文案；状态文本字段允许为空。内置 Loading 的页面、Slider、本地错误面板及重试按钮是启动必需绑定，缺失时明确失败。
 
-12 个配置页面的根节点均绑定 `UISafeAreaAdapter`。内容区域按系统安全区内缩，并避开胶囊底部，胶囊额外间距为 12 个 Canvas 单位；原有控件边距继续保留。固定尺寸的背包弹窗仅移动到安全区中心，不拉伸美术。背景与输入遮罩保持全屏。Loading 的 `Panel` 继续负责全屏美术与比例适配，功能节点位于独立 `SafeContent`，错误遮罩内另有 `FailurePanel/SafeContent`，避免同一目标被两个布局组件驱动。
+8 个配置页面的根节点均绑定 `UISafeAreaAdapter`。内容区域按系统安全区内缩，并避开胶囊底部，胶囊额外间距为 12 个 Canvas 单位；原有控件边距继续保留。背景与输入遮罩保持全屏。Loading 的 `Panel` 继续负责全屏美术与比例适配，功能节点位于独立 `SafeContent`，错误遮罩内另有 `FailurePanel/SafeContent`，避免同一目标被两个布局组件驱动。
 
 微信和抖音分别提供平台安全区数据源，按同一组逻辑像素归一化。同帧读取合并，常规刷新间隔为 1 秒，页面开启或恢复前台时主动刷新；同尺寸下短暂读取失败保留有效缓存，首次失败或尺寸变化后无有效数据时回退 Unity 安全区并重试。`Audit Resources` 同时检查安全区目标、影响锚点、胶囊开关和布局驱动冲突。源码/静态检查不替代短屏与真机显示验收。
 Login 使用 `Panel/InputField` 和 `Panel/Btn`。Popup 绑定现有 Title、Text、Btn1、Btn2、CloseBtn。
-Main 绑定继续游戏和重新开始入口，展示当前关卡、分数与历史最高分；战斗、结算、补给、背包和商店页面由 RotationBattleFlow 持有并释放。
+Main 绑定继续游戏和重新开始入口，展示当前关卡、分数与历史最高分；战斗、结算页面由 RotationBattleFlow 持有并释放。
 
 启动顺序为 `Unity Logo → 本地 Loading → Main`，手动登录平台在 Main 前显示 Login。`Assets/Resources/Prefabs/LoadingView.prefab` 以保留 GUID 的方式迁入本地，并作为 AppRoot/Top 下默认激活的唯一实例。背景和输入遮挡全屏覆盖，不缩到安全区；原美术和健康游戏文案保留，失败面板默认隐藏。相机使用与遮挡底色一致的 Solid Color。
 
@@ -55,7 +55,7 @@ Loading 服务接管该实例，Show/Hide 只切换显隐，退出应用时随 A
 
 ## 图集和打包
 
-远程目录图集位于 `Assets/YooAssets/DefaultPackage/UI/Sprites`：MainUI、CommonUI、PauseUI、Setting、Block、BattleUI、SettleUI、Item、BattleBagUI、SupplyUI、StoreUI。Loading 图片位于 `Assets/Resources/UI/Loading`，图集为 `Assets/Resources/UI/Loading.spriteatlas`，开启 Include In Build，随 Player 内置，不再远程预载。`RotationAtlasSetup` 同时维护本地图集和远程图集；远程必需页面从 UIConfig 排除 `isBuiltIn` 项，必需远程图集地址从远程清单派生。
+远程目录图集位于 `Assets/YooAssets/DefaultPackage/UI/Sprites`：MainUI、CommonUI、PauseUI、Setting、Block、BattleUI、SettleUI、Item、SupplyUI、Float。Loading 图片位于 `Assets/Resources/UI/Loading`，图集为 `Assets/Resources/UI/Loading.spriteatlas`，开启 Include In Build，随 Player 内置，不再远程预载。`RotationAtlasSetup` 同时维护本地图集和远程图集；远程必需页面从 UIConfig 排除 `isBuiltIn` 项，必需远程图集地址从远程清单派生。
 使用 `DirectorySpriteAtlasService` 生成，地址为 `UI/Sprites/<名称>`；Login 使用 MainUI 内共享图片，不额外建图集。
 
 远程图集关闭 Include In Build；本地 Loading 图集开启。两类图集均关闭 Rotation、Tight Packing、MipMap 和 Read/Write，Padding 为 4、Bilinear、sRGB、WebGL 最大尺寸 2048。

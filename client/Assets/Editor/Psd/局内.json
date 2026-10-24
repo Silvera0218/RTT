@@ -39,7 +39,7 @@
     {
       "id": "组 16",
       "name": "组 16",
-      "exportName": "组 16",
+      "exportName": "下1",
       "sourceName": "组 16",
       "sourceLayerPath": "局内/操控按钮/组 16",
       "sourceHasChildren": false,
@@ -69,7 +69,7 @@
     {
       "id": "组 15",
       "name": "组 15",
-      "exportName": "组 15",
+      "exportName": "上",
       "sourceName": "组 15",
       "sourceLayerPath": "局内/操控按钮/组 15",
       "sourceHasChildren": false,
@@ -99,7 +99,7 @@
     {
       "id": "组 14",
       "name": "组 14",
-      "exportName": "组 14",
+      "exportName": "下",
       "sourceName": "组 14",
       "sourceLayerPath": "局内/操控按钮/组 14",
       "sourceHasChildren": false,
@@ -129,7 +129,7 @@
     {
       "id": "组 17",
       "name": "组 17",
-      "exportName": "组 17",
+      "exportName": "右",
       "sourceName": "组 17",
       "sourceLayerPath": "局内/操控按钮/组 17",
       "sourceHasChildren": false,
@@ -159,7 +159,7 @@
     {
       "id": "组 18",
       "name": "组 18",
-      "exportName": "组 18",
+      "exportName": "左",
       "sourceName": "组 18",
       "sourceLayerPath": "局内/操控按钮/组 18",
       "sourceHasChildren": false,
@@ -187,39 +187,9 @@
       "exportable": true
     },
     {
-      "id": "椭圆 1",
-      "name": "椭圆 1",
-      "exportName": "椭圆 1",
-      "sourceName": "椭圆 1",
-      "sourceLayerPath": "局内/道具/椭圆 1",
-      "sourceHasChildren": false,
-      "type": "image",
-      "parentId": null,
-      "order": 6,
-      "hierarchyKind": "source",
-      "sourceIndex": 8,
-      "sourceKey": "局内/道具/椭圆 1#8",
-      "layerId": 479,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 0.5019607843137255,
-      "bounds": {
-        "x": 916,
-        "y": 1463,
-        "width": 139,
-        "height": 138
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleUI",
-      "tags": [],
-      "isContainer": false,
-      "exportable": true
-    },
-    {
       "id": "椭圆 1 拷贝",
       "name": "椭圆 1 拷贝",
-      "exportName": "椭圆 1 拷贝",
+      "exportName": "椭圆 1 拷贝 2",
       "sourceName": "椭圆 1 拷贝",
       "sourceLayerPath": "局内/道具/椭圆 1 拷贝",
       "sourceHasChildren": false,
@@ -309,7 +279,7 @@
     {
       "id": "图层 5",
       "name": "图层 5",
-      "exportName": "图层 5",
+      "exportName": "prop_chanzi",
       "sourceName": "图层 5",
       "sourceLayerPath": "局内/道具/图层 5",
       "sourceHasChildren": false,
@@ -331,7 +301,7 @@
         "width": 104,
         "height": 118
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleBagUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -339,7 +309,7 @@
     {
       "id": "图层 6",
       "name": "图层 6",
-      "exportName": "图层 6",
+      "exportName": "prop_huankuai",
       "sourceName": "图层 6",
       "sourceLayerPath": "局内/道具/图层 6",
       "sourceHasChildren": false,
@@ -361,7 +331,7 @@
         "width": 98,
         "height": 120
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleBagUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -369,7 +339,7 @@
     {
       "id": "图层 9",
       "name": "图层 9",
-      "exportName": "图层 9",
+      "exportName": "prop_shengming",
       "sourceName": "图层 9",
       "sourceLayerPath": "局内/道具/图层 9",
       "sourceHasChildren": false,
@@ -391,7 +361,7 @@
         "width": 107,
         "height": 94
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleBagUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -399,7 +369,7 @@
     {
       "id": "圆角矩形 3 拷贝",
       "name": "圆角矩形 3 拷贝",
-      "exportName": "圆角矩形 3 拷贝",
+      "exportName": "item_name_bg",
       "sourceName": "圆角矩形 3 拷贝",
       "sourceLayerPath": "局内/道具/组 20 拷贝/圆角矩形 3 拷贝",
       "sourceHasChildren": false,
@@ -421,7 +391,7 @@
         "width": 122,
         "height": 61
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -519,7 +489,7 @@
     {
       "id": "圆角矩形 3 拷贝 3",
       "name": "圆角矩形 3 拷贝 3",
-      "exportName": "圆角矩形 3 拷贝 3",
+      "exportName": "item_name_bg",
       "sourceName": "圆角矩形 3 拷贝 3",
       "sourceLayerPath": "局内/道具/组 20 拷贝/圆角矩形 3 拷贝 3",
       "sourceHasChildren": false,
@@ -541,7 +511,7 @@
         "width": 122,
         "height": 61
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleUI",
+      "exportPath": "Assets/YooAssets/DefaultPackage/UI/CommonUI",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -639,7 +609,7 @@
     {
       "id": "圆角矩形 3 拷贝 4",
       "name": "圆角矩形 3 拷贝 4",
-      "exportName": "圆角矩形 3 拷贝 4",
+      "exportName": "圆角矩形 3 拷贝 2",
       "sourceName": "圆角矩形 3 拷贝 4",
       "sourceLayerPath": "局内/道具/组 20 拷贝/圆角矩形 3 拷贝 4",
       "sourceHasChildren": false,
@@ -755,36 +725,6 @@
           "height": 48
         }
       }
-    },
-    {
-      "id": "图层 10",
-      "name": "图层 10",
-      "exportName": "图层 10",
-      "sourceName": "图层 10",
-      "sourceLayerPath": "局内/道具/图层 10",
-      "sourceHasChildren": false,
-      "type": "image",
-      "parentId": null,
-      "order": 22,
-      "hierarchyKind": "source",
-      "sourceIndex": 25,
-      "sourceKey": "局内/道具/图层 10#25",
-      "layerId": 502,
-      "blendMode": "normal",
-      "hasLayerEffects": false,
-      "renderSource": "raw",
-      "anchor": "mm",
-      "opacity": 1,
-      "bounds": {
-        "x": 943,
-        "y": 1482,
-        "width": 86,
-        "height": 93
-      },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleUI",
-      "tags": [],
-      "isContainer": false,
-      "exportable": true
     },
     {
       "id": "圆角矩形 1",
@@ -1014,7 +954,7 @@
     {
       "id": "heart-powerup-purple-outline",
       "name": "heart-powerup-purple-outline",
-      "exportName": "heart-powerup-purple-outline",
+      "exportName": "heart-powerup-purple-outline 拷贝 2",
       "sourceName": "heart-powerup-purple-outline",
       "sourceLayerPath": "局内/上面/分数/heart-powerup-purple-outline",
       "sourceHasChildren": false,
@@ -1044,7 +984,7 @@
     {
       "id": "heart-powerup-purple-outline 拷贝",
       "name": "heart-powerup-purple-outline 拷贝",
-      "exportName": "heart-powerup-purple-outline 拷贝",
+      "exportName": "heart-powerup-purple-outline 拷贝 2",
       "sourceName": "heart-powerup-purple-outline 拷贝",
       "sourceLayerPath": "局内/上面/分数/heart-powerup-purple-outline 拷贝",
       "sourceHasChildren": false,
@@ -1284,7 +1224,7 @@
     {
       "id": "圆角矩形 3 拷贝_2",
       "name": "圆角矩形 3 拷贝",
-      "exportName": "圆角矩形 3 拷贝_2",
+      "exportName": "圆角矩形 3 拷贝 2",
       "sourceName": "圆角矩形 3 拷贝",
       "sourceLayerPath": "局内/左边/组 20/圆角矩形 3 拷贝",
       "sourceHasChildren": false,

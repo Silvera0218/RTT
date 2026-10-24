@@ -9,7 +9,7 @@ using UnityEngine.UI;
 
 namespace Rotation.Battle
 {
-    public enum RotationSupplyAction { Select, Confirm, Refresh, Next, Store }
+    public enum RotationSupplyAction { Select, Confirm, Refresh, Next }
     public readonly struct RotationSupplyChoice
     {
         public RotationSupplyAction Action { get; }
@@ -20,10 +20,8 @@ namespace Rotation.Battle
     public sealed class SupplyView : MonoBehaviour, IUIViewLifecycle
     {
         [SerializeField] private RotationItemSlot[] options;
-        [SerializeField] private Button confirmButton, refreshButton, nextButton, storeButton;
-        [SerializeField] private GameObject coinArea;
-        [SerializeField] private CanvasGroup interaction;
-        [SerializeField] private TMP_Text coinCount, refreshText;
+        [SerializeField] private Button confirmButton, refreshButton, nextButton;
+        [SerializeField] private TMP_Text refreshText;
         [SerializeField] private RewardedAdSettings adSettings;
         private readonly CancellationTokenSource closed = new CancellationTokenSource();
         private TaskCompletionSource<RotationSupplyChoice> pending;
@@ -33,16 +31,15 @@ namespace Rotation.Battle
         private void Awake() { focused = Application.isFocused; }
         public void ValidateBindings()
         {
-            if (options == null || options.Length != 3 || confirmButton == null || refreshButton == null || nextButton == null || coinCount == null || refreshText == null || adSettings == null || storeButton == null || coinArea == null || interaction == null)
+            if (options == null || options.Length != 3 || confirmButton == null || refreshButton == null || nextButton == null || refreshText == null || adSettings == null)
                 throw new InvalidOperationException("SupplyView requires serialized bindings.");
             foreach (var slot in options) { if (slot == null) throw new InvalidOperationException("Supply option missing."); slot.ValidateBindings(true, requireCount: false); }
             foreach (var button in new[] { confirmButton, refreshButton, nextButton })
                 if (button.targetGraphic == null || !button.targetGraphic.raycastTarget) throw new InvalidOperationException("Supply button graphic missing.");
         }
-        public void Render(RotationSupplyState state, int coins, RotationItemCatalog catalog, RotationAtlasSprites sprites, bool isBusy = false)
+        public void Render(RotationSupplyState state, RotationItemCatalog catalog, RotationAtlasSprites sprites, bool isBusy = false)
         {
-            ValidateBindings(); busy = isBusy; coinCount.text = coins.ToString();
-            coinArea.SetActive(catalog.ShopEnabled); storeButton.gameObject.SetActive(catalog.ShopEnabled); storeButton.interactable = !busy;
+            ValidateBindings(); busy = isBusy;
             for (int i = 0; i < 3; i++)
             {
                 var item = catalog.IsVisible(state.options[i]) ? catalog.Get(state.options[i]) : null;
@@ -58,12 +55,10 @@ namespace Rotation.Battle
         {
             token.ThrowIfCancellationRequested();
             var request = new TaskCompletionSource<RotationSupplyChoice>(); pending = request;
-            confirmButton.onClick.AddListener(Confirm); refreshButton.onClick.AddListener(Refresh); nextButton.onClick.AddListener(Next); storeButton.onClick.AddListener(Store);
+            confirmButton.onClick.AddListener(Confirm); refreshButton.onClick.AddListener(Refresh); nextButton.onClick.AddListener(Next);
             try { using (token.Register(() => request.TrySetCanceled())) return await request.Task; }
-            finally { confirmButton.onClick.RemoveListener(Confirm); refreshButton.onClick.RemoveListener(Refresh); nextButton.onClick.RemoveListener(Next); storeButton.onClick.RemoveListener(Store); pending = null; }
+            finally { confirmButton.onClick.RemoveListener(Confirm); refreshButton.onClick.RemoveListener(Refresh); nextButton.onClick.RemoveListener(Next); pending = null; }
         }
-        public void SetInteraction(bool enabled) { interaction.interactable = enabled; interaction.blocksRaycasts = enabled; }
-        private void Store() { if (!busy && storeButton.gameObject.activeSelf) pending?.TrySetResult(new RotationSupplyChoice(RotationSupplyAction.Store)); }
         private void Select(string id) { if (!busy) pending?.TrySetResult(new RotationSupplyChoice(RotationSupplyAction.Select, id)); }
         private void Confirm() { if (!busy) pending?.TrySetResult(new RotationSupplyChoice(RotationSupplyAction.Confirm)); }
         private void Refresh() { if (!busy) pending?.TrySetResult(new RotationSupplyChoice(RotationSupplyAction.Refresh)); }

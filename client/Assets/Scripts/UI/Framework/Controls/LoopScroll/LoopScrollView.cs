@@ -247,9 +247,12 @@ namespace MiniGameKit.UI.Controls
                 return;
             }
 
-            RectTransform resolvedTemplate = itemTemplate != null ? itemTemplate : FindTemplateFallback();
+            RectTransform resolvedTemplate = itemTemplate != null ? itemTemplate
+                : !UnityEngine.Application.isPlaying ? FindTemplateFallback() : null;
             if (resolvedTemplate == null)
             {
+                if (UnityEngine.Application.isPlaying)
+                    throw new InvalidOperationException("LoopScrollView requires a serialized itemTemplate: " + name);
                 if (autoMeasureItemSize)
                 {
                     LogAutoMeasureTemplateWarning("autoMeasureItemSize is enabled but itemTemplate is missing. LoopScrollView cannot derive an initial variable item size from layout.");
@@ -1352,7 +1355,7 @@ namespace MiniGameKit.UI.Controls
                 configuredContent = configuredScrollRect.content;
             }
 
-            if (itemTemplate == null)
+            if (itemTemplate == null && !UnityEngine.Application.isPlaying)
             {
                 itemTemplate = FindTemplateFallback();
             }
@@ -1362,7 +1365,7 @@ namespace MiniGameKit.UI.Controls
                 Image viewportImage = configuredScrollRect.viewport.GetComponent<Image>();
                 if (viewportImage == null && UnityEngine.Application.isPlaying)
                 {
-                    viewportImage = configuredScrollRect.viewport.gameObject.AddComponent<Image>();
+                    throw new InvalidOperationException("LoopScrollView viewport requires a serialized Image: " + name);
                 }
 
                 if (viewportImage != null)

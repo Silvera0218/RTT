@@ -16,9 +16,8 @@ namespace Rotation.Battle
         [SerializeField] private RotationSettlementEffects effects;
         public RotationSettlementEffects Effects => effects;
         [SerializeField] private Button nextLevelButton, returnButton, failReturnButton, restartButton, adButton;
-        [SerializeField] private TMP_Text coinCount, reasonText, currentScore, historyScore, currentLevel, extraCount;
+        [SerializeField] private TMP_Text reasonText, currentScore, historyScore, currentLevel, extraCount;
         [SerializeField] private Image background;
-        [SerializeField] private GameObject[] coinDisplays;
         [SerializeField] private UISafeAreaAdapter safeArea;
         [SerializeField] private RewardedAdSettings adSettings;
         private readonly CancellationTokenSource closed = new CancellationTokenSource();
@@ -35,7 +34,7 @@ namespace Rotation.Battle
             effects.ValidateBindings();
             if (successPanel == null || failPanel == null || background == null || safeArea == null
                 || nextLevelButton == null || returnButton == null || failReturnButton == null || restartButton == null || adButton == null
-                || coinCount == null || reasonText == null || currentScore == null || historyScore == null || currentLevel == null || extraCount == null)
+                || reasonText == null || currentScore == null || historyScore == null || currentLevel == null || extraCount == null)
                 throw new InvalidOperationException("SettleView has missing serialized bindings. Run Rotation/Settlement/Rebind Prefab.");
             foreach (var button in new[] { nextLevelButton, returnButton, failReturnButton, restartButton, adButton })
                 if (button.targetGraphic == null || !button.targetGraphic.raycastTarget)
@@ -45,9 +44,7 @@ namespace Rotation.Battle
         public void Render(RotationSettlementData data)
         {
             ValidateBindings(); successPanel.SetActive(false); failPanel.SetActive(false);
-            if (coinDisplays != null) foreach (var display in coinDisplays) if (display != null) display.SetActive(data.ShowCoins);
-            coinCount.gameObject.SetActive(data.ShowCoins);
-            coinCount.text = "+" + data.Coins; reasonText.text = data.Reason;
+            reasonText.text = data.Reason;
             currentScore.text = data.TotalScore.ToString(); historyScore.text = data.BestScore.ToString();
             currentLevel.text = data.Level.ToString(); extraCount.text = "+" + data.ExtraDrops;
             nextLevelButton.gameObject.SetActive(data.CanAdvance);

@@ -55,7 +55,7 @@ namespace Rotation.Battle
             pool.Reserve(count);
         }
         private static bool HasMark(RotationBoardCell cell)
-            => !string.IsNullOrEmpty(cell.effectId) || cell.coin || cell.mirror || cell.diamondMultiplier > 1;
+            => !string.IsNullOrEmpty(cell.effectId) || cell.mirror || cell.diamondMultiplier > 1;
         private void PrepareContour(RotationCell[] target)
         {
             if (!ReferenceEquals(target, contourCells) && !target.SequenceEqual(contourCells))
@@ -140,7 +140,7 @@ namespace Rotation.Battle
         }
         private void DrawEffect(Vector2 position, Vector2 size, RotationBoardCell cell, float angle = 0)
         {
-            string id = !string.IsNullOrEmpty(cell.effectId) ? cell.effectId : cell.coin ? "20002" : cell.mirror ? "20005" : cell.diamondMultiplier > 1 ? "20006" : null;
+            string id = !string.IsNullOrEmpty(cell.effectId) ? cell.effectId : cell.mirror ? "20005" : cell.diamondMultiplier > 1 ? "20006" : null;
             var item = items?.IsVisible(id) == true ? items.Get(id) : null; var sprite = item != null ? itemSprites?.Get(item.SpriteName) : null;
             if (sprite != null) pool.Draw(position, size * .72f, sprite, Color.white, angle);
         }

@@ -54,7 +54,6 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 53dfbd298454ff94abb40c4312edc089, type: 3}
     - {fileID: 21300000, guid: 75f2e4f910d2c6c44ab11fcc259f64f4, type: 3}
     - {fileID: 21300000, guid: b33b207d6b8ca53459849530a0c1ba7f, type: 3}
-    - {fileID: 21300000, guid: 0ab214857634c8147b87a0ff479a872d, type: 3}
     - {fileID: 21300000, guid: 50ddb374f6212924cad5c29bd398c14a, type: 3}
     - {fileID: 21300000, guid: 525ca4b70bad6584eb5fb9a1eff3837e, type: 3}
     - {fileID: 21300000, guid: 3be13e5d8d28fe84f84c3c126358f5e6, type: 3}
@@ -64,7 +63,6 @@ SpriteAtlas:
     packedSpriteRenderDataKeys:
     - 50ddb374f6212924cad5c29bd398c14a: 21300000
     - 72193075959bd664189f7da544197353: 21300000
-    - 0ab214857634c8147b87a0ff479a872d: 21300000
     - 525ca4b70bad6584eb5fb9a1eff3837e: 21300000
     - 53dfbd298454ff94abb40c4312edc089: 21300000
     - 6fff1159ee7b1534f942d77fdc890b3e: 21300000
@@ -79,7 +77,6 @@ SpriteAtlas:
   m_PackedSprites:
   - {fileID: 21300000, guid: 50ddb374f6212924cad5c29bd398c14a, type: 3}
   - {fileID: 21300000, guid: 72193075959bd664189f7da544197353, type: 3}
-  - {fileID: 21300000, guid: 0ab214857634c8147b87a0ff479a872d, type: 3}
   - {fileID: 21300000, guid: 525ca4b70bad6584eb5fb9a1eff3837e, type: 3}
   - {fileID: 21300000, guid: 53dfbd298454ff94abb40c4312edc089, type: 3}
   - {fileID: 21300000, guid: 6fff1159ee7b1534f942d77fdc890b3e, type: 3}
@@ -93,7 +90,6 @@ SpriteAtlas:
   m_PackedSpriteNamesToIndex:
   - square_mirror
   - prop_shengming
-  - square_jinbi
   - square_shousuo
   - square_baozha
   - prop_huankuai

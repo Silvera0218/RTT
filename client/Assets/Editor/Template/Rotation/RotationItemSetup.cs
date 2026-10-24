@@ -3,7 +3,6 @@ using System.IO;
 using System.Linq;
 using MiniGameKit.Ads;
 using MiniGameKit.Data;
-using MiniGameKit.UI.Controls;
 using Rotation.Battle;
 using TMPro;
 using UnityEditor;
@@ -15,7 +14,6 @@ namespace MiniGameKit.Template.Editor
     /// <summary>Repeatable asset authoring after PSD regeneration. Never runs as a runtime repair.</summary>
     public static class RotationItemSetup
     {
-        public const string BagPath = "Assets/YooAssets/DefaultPackage/UIPrefab/BattleBagView.prefab";
         public const string SupplyPath = "Assets/YooAssets/DefaultPackage/UIPrefab/SupplyView.prefab";
         [Serializable] private sealed class Rows<T> { public T[] rows; }
 
@@ -23,15 +21,15 @@ namespace MiniGameKit.Template.Editor
         public static void Rebind()
         {
             Edit(RotationBattleSetup.BattlePath, BindBattle);
-            Edit(BagPath, BindBag); Edit(SupplyPath, BindSupply);
+            Edit(SupplyPath, BindSupply);
             AssetDatabase.SaveAssets(); Validate();
         }
         public static void BindBattle(GameObject root)
         {
             RotationBattleSetup.BindLayoutCommands(root);
-            BindBattleItems(root, "Panel/RightArea/ItemGroupA", "Panel/RightArea/BagBtn");
+            BindBattleItems(root, "Panel/RightArea/ItemGroupA");
         }
-        private static void BindBattleItems(GameObject root, string group, string bag)
+        private static void BindBattleItems(GameObject root, string group)
         {
             var template = Node(root, group + "/Item");
             for (int i = 2; i <= 3; i++) if (root.transform.Find(group + "/Item" + i) == null)
@@ -41,66 +39,21 @@ namespace MiniGameKit.Template.Editor
             {
                 string path = group + "/Item" + (i == 0 ? "" : (i + 1).ToString());
                 foreach (var graphic in Node(root, path).GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
-                slots[i] = Slot(root, path, "Icon", "Text", "Count", graphic: "Bg");
+                slots[i] = Slot(root, path, "Icon", "Text", null, graphic: "Bg");
             }
             var fields = new SerializedObject(Get<BattleView>(root, ""));
-            Set(fields, "itemGroup", Node(root, group).gameObject); Set(fields, "bagButton", Button(root, bag));
+            Set(fields, "itemGroup", Node(root, group).gameObject);
             Array(fields, "itemSlots", slots); fields.ApplyModifiedPropertiesWithoutUndo();
             // Both fast drop layouts share the authored inventory.
-            Node(root, group).gameObject.SetActive(false); Node(root, bag).gameObject.SetActive(false);
-        }
-        private static void BindBag(GameObject root)
-        {
-            foreach (var graphic in root.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
-            var loopNode = Node(root, "Panel/ScrollView");
-            bool newLoop = loopNode.GetComponent<LoopScrollView>() == null;
-            var loop = Ensure<LoopScrollView>(loopNode);
-            Rect(root, "Panel", 0, 0, 1048, 1432); Stretch((RectTransform)Node(root, "Bg"));
-            var blocker = Get<Image>(root, "Panel"); blocker.color = Color.clear; blocker.raycastTarget = true;
-            var slots = Enumerable.Range(1, 3).Select(i => Slot(root, "Panel/Item" + i, "Bg/Icon", "NameBg/Text", "Count")).ToArray();
-            var scroll = Get<ScrollRect>(root, "Panel/ScrollView");
-            var content = (RectTransform)Node(root, "Panel/ScrollView/Viewport/Content");
-            var template = root.transform.Find("Panel/ScrollView/Item") ?? Node(root, "Panel/ScrollView/Viewport/Content/Item");
-            template.SetParent(scroll.transform, false); template.name = "Item";
-            string path = "Panel/ScrollView/Item";
-            var reserve = Slot(root, path, "ItemBg/Icon", "ItemBg/Name", "ItemBg/Count", "ItemBg/Des");
-            Node(root, path + "/NonText").gameObject.SetActive(false); template.gameObject.SetActive(false); Rect(root, path, 0, 0, 920, 151);
-            // LoopScrollView owns content size and cell positioning.
-            foreach (var layout in content.GetComponents<LayoutGroup>()) UnityEngine.Object.DestroyImmediate(layout);
-            var fitter = content.GetComponent<ContentSizeFitter>(); if (fitter != null) UnityEngine.Object.DestroyImmediate(fitter);
-            Ensure<TemplateRootCell>(template);
-            var loopFields = new SerializedObject(loop);
-            Set(loopFields, "configuredScrollRect", scroll); Set(loopFields, "configuredContent", content); Set(loopFields, "itemTemplate", template);
-            var emptyNode = root.transform.Find("Panel/ScrollView/EmptyText");
-            loopFields.FindProperty("emptyState").objectReferenceValue = emptyNode != null ? emptyNode.gameObject : null;
-            if (newLoop)
-            {
-                loopFields.FindProperty("itemSize").floatValue = 151; loopFields.FindProperty("estimatedItemSize").floatValue = 151;
-                loopFields.FindProperty("spacing").floatValue = 5; loopFields.FindProperty("paddingStart").floatValue = 5;
-                loopFields.FindProperty("paddingEnd").floatValue = 0; loopFields.FindProperty("layoutMode").enumValueIndex = 0;
-                loopFields.FindProperty("direction").enumValueIndex = 0; loopFields.FindProperty("bufferCount").intValue = 2;
-                loopFields.FindProperty("preloadCount").intValue = 4;
-            }
-            loopFields.ApplyModifiedPropertiesWithoutUndo();
-            content.anchorMin = new Vector2(0, 1); content.anchorMax = Vector2.one; content.pivot = new Vector2(.5f, 1); content.anchoredPosition = content.sizeDelta = Vector2.zero;
-            scroll.content = content; scroll.viewport = (RectTransform)Node(root, "Panel/ScrollView/Viewport"); scroll.horizontal = false; scroll.vertical = true; scroll.movementType = ScrollRect.MovementType.Clamped;
-            Get<Image>(root, "Panel/ScrollView").raycastTarget = Get<Image>(root, "Panel/ScrollView/Viewport").raycastTarget = true;
-            var emptyText = emptyNode != null ? emptyNode.GetComponent<TMP_Text>() : null;
-            if (emptyText != null) emptyText.text = "暂无暂存道具";
-            Get<TMP_Text>(root, "Panel/Des").text = "快捷栏最多3种，用尽后按暂存顺序补位";
-            var fields = new SerializedObject(Ensure<BattleBagView>(root.transform));
-            Set(fields, "background", Button(root, "Bg")); Set(fields, "closeButton", Button(root, "Panel/CloseBtn")); Array(fields, "quickSlots", slots);
-            Set(fields, "reserveTemplate", reserve); Set(fields, "scroll", scroll); Set(fields, "reserveList", loop); Set(fields, "quickCount", Get<TMP_Text>(root, "Panel/QuickBar/CountText"));
-            Set(fields, "reserveCount", Get<TMP_Text>(root, "Panel/StageBar/CountText")); fields.FindProperty("emptyText").objectReferenceValue = emptyText; fields.ApplyModifiedPropertiesWithoutUndo();
-            HideItemIcons(root);
+            Node(root, group).gameObject.SetActive(false);
         }
         private static void BindSupply(GameObject root)
         {
             foreach (var graphic in root.GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
             Stretch((RectTransform)Node(root, "Panel")); var blocker = Get<Image>(root, "Panel"); blocker.color = Color.clear; blocker.raycastTarget = true;
-            Rect(root, "Panel/Title", 0, 1000, 420, 90); Rect(root, "Panel/TitleBg", 0, 1050, 1080, 293); Rect(root, "Panel/CoinBg", 350, 1000, 344, 61);
+            Rect(root, "Panel/Title", 0, 1000, 420, 90); Rect(root, "Panel/TitleBg", 0, 1050, 1080, 293);
             // 顶栏跟随安全区顶部；在 1080x2480 设计尺寸下保留原有位置。
-            foreach (string path in new[] { "Panel/Title", "Panel/TitleBg", "Panel/CoinBg" })
+            foreach (string path in new[] { "Panel/Title", "Panel/TitleBg" })
             {
                 var rect = (RectTransform)Node(root, path);
                 rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
@@ -117,30 +70,17 @@ namespace MiniGameKit.Template.Editor
             Rect(root, "Panel/ConfirmBtn", 0, -720, 924, 128); Rect(root, "Panel/GotoBtn", 0, -720, 924, 128); Rect(root, "Panel/AdBtn", 0, -880, 924, 128);
             foreach (string path in new[] { "Panel/ConfirmBtn/Text", "Panel/GotoBtn/Text", "Panel/AdBtn/Text" }) Rect(root, path, 0, 0, 650, 70);
             Get<TMP_Text>(root, "Panel/ConfirmBtn/Text").text = "确认领取"; Get<TMP_Text>(root, "Panel/GotoBtn/Text").text = "前往下一关";
-            Rect(root, "Panel/CoinBg/CoinText", 18.5f, 0, 210, 50); Node(root, "Panel/StoreBtn").gameObject.SetActive(false); Node(root, "Panel/GotoBtn").gameObject.SetActive(false);
+            Node(root, "Panel/GotoBtn").gameObject.SetActive(false);
             var fields = new SerializedObject(Ensure<SupplyView>(root.transform)); Array(fields, "options", slots);
             Set(fields, "confirmButton", Button(root, "Panel/ConfirmBtn")); Set(fields, "refreshButton", Button(root, "Panel/AdBtn")); Set(fields, "nextButton", Button(root, "Panel/GotoBtn"));
-            Set(fields, "coinCount", Get<TMP_Text>(root, "Panel/CoinBg/CoinText")); Set(fields, "refreshText", Get<TMP_Text>(root, "Panel/AdBtn/Text"));
+            Set(fields, "refreshText", Get<TMP_Text>(root, "Panel/AdBtn/Text"));
             Set(fields, "adSettings", AssetDatabase.LoadAssetAtPath<RewardedAdSettings>("Assets/Resources/Config/RewardedAdSettings.asset")); fields.ApplyModifiedPropertiesWithoutUndo();
-            RotationStoreSetup.BindSupply(root);
+            HideItemIcons(root);
         }
         [MenuItem("MiniGameKit/Rotation/Items/Validate Bindings")]
         public static void Validate()
         {
-            Get<BattleBagView>(AssetDatabase.LoadAssetAtPath<GameObject>(BagPath), "").ValidateBindings();
             Get<SupplyView>(AssetDatabase.LoadAssetAtPath<GameObject>(SupplyPath), "").ValidateBindings();
-            var bag = AssetDatabase.LoadAssetAtPath<GameObject>(BagPath);
-            if (Get<ScrollRect>(bag, "Panel/ScrollView").content != Node(bag, "Panel/ScrollView/Viewport/Content") || Node(bag, "Panel/ScrollView").GetComponent<LoopScrollView>() == null
-                || Node(bag, "Panel/ScrollView/Viewport/Content").GetComponent<LayoutGroup>() != null
-                || Node(bag, "Panel/ScrollView/Viewport/Content").GetComponent<ContentSizeFitter>() != null)
-                throw new InvalidOperationException("Bag requires LoopScrollView as the sole content layout owner.");
-            var list = Get<LoopScrollView>(bag, "Panel/ScrollView"); var listFields = new SerializedObject(list);
-            if (listFields.FindProperty("configuredScrollRect").objectReferenceValue != Get<ScrollRect>(bag, "Panel/ScrollView")
-                || listFields.FindProperty("configuredContent").objectReferenceValue != Node(bag, "Panel/ScrollView/Viewport/Content")
-                || listFields.FindProperty("itemTemplate").objectReferenceValue != Node(bag, "Panel/ScrollView/Item")
-                || listFields.FindProperty("emptyState").objectReferenceValue != bag.transform.Find("Panel/ScrollView/EmptyText")?.gameObject
-                || new SerializedObject(Get<BattleBagView>(bag, "")).FindProperty("reserveList").objectReferenceValue != list)
-                throw new InvalidOperationException("Bag LoopScrollView serialized bindings do not match the prefab.");
             var ordinary = JsonUtility.FromJson<Rows<global::ItemConfigCfg>>("{\"rows\":" + File.ReadAllText("Assets/YooAssets/DefaultPackage/Config/Json/ItemCfgs.json") + "}").rows;
             var special = JsonUtility.FromJson<Rows<global::SpecialBlockConfigCfg>>("{\"rows\":" + File.ReadAllText("Assets/YooAssets/DefaultPackage/Config/Json/SpecialBlockCfgs.json") + "}").rows;
             var catalog = new RotationItemCatalog(ordinary, special); catalog.ValidateComplete();

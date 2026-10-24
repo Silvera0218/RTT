@@ -19,7 +19,7 @@ namespace MiniGameKit.Template.Editor
         private static readonly HashSet<string> Extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".prefab", ".unity", ".asset", ".mat", ".spriteatlas" };
         private static readonly string[] ViewNames =
-            { "loading", "login", "main", "popup", "battle", "settle", "battleBag", "supply", "store", "storePopup", "pause", "setting" };
+            { "loading", "login", "main", "popup", "battle", "settle", "pause", "setting" };
 
         public static IEnumerable<string> GetRequiredAddresses(bool excludesLogin)
         {
@@ -73,13 +73,9 @@ namespace MiniGameKit.Template.Editor
             CheckPage(errors, "SettingView", typeof(SettingView), new[] { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton", "soundSlider", "percentText", "soundOn", "soundOff", "planAImage", "planBImage", "mask" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
             CheckPage(errors, "PauseView", typeof(PauseView), new[] { "continueButton", "returnButton", "closeButton", "mask" });
-            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "dropCount", "progress", "hearts", "pauseButton", "sharedCommands", "fastDropA", "fastDropB", "itemGroup", "bagButton", "itemSlots", "tutorial" });
-            CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "coinCount", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea", "coinDisplays" });
-            CheckPage(errors, "BattleBagView", typeof(BattleBagView), new[] { "background", "closeButton", "quickSlots", "reserveTemplate", "scroll", "reserveList", "quickCount", "reserveCount" });
-            CheckPage(errors, "SupplyView", typeof(SupplyView), new[] { "options", "confirmButton", "refreshButton", "nextButton", "coinCount", "refreshText", "adSettings", "storeButton", "coinArea", "interaction" });
-            CheckPage(errors, "StoreView", typeof(StoreView), new[] { "list", "itemTemplate", "buyTab", "sellTab", "returnButton", "buyBackground", "sellBackground", "coins", "interaction" });
-            CheckPage(errors, "StorePopupView", typeof(StorePopupView), new[] { "icon", "mask", "itemName", "description", "ownedCount", "cost", "buyButton", "closeButton" });
-            Check(errors, "Store bindings/features", RotationStoreSetup.Validate);
+            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "dropCount", "progress", "hearts", "pauseButton", "sharedCommands", "fastDropA", "fastDropB", "itemGroup", "itemSlots", "tutorial" });
+            CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "reasonText", "currentScore", "historyScore", "currentLevel", "extraCount", "background", "safeArea" });
+            CheckPage(errors, "SupplyView", typeof(SupplyView), new[] { "options", "confirmButton", "refreshButton", "nextButton", "refreshText", "adSettings" });
             Check(errors, "Item config and bindings", RotationItemSetup.Validate);
             Check(errors, "Settlement bindings", RotationSettlementSetup.Validate);
             Check(errors, "Audio resources and score feedback", RotationAudioSetup.Validate);
@@ -95,8 +91,8 @@ namespace MiniGameKit.Template.Editor
             Check(errors, "Score style", () => AssetDatabase.LoadAssetAtPath<RotationScoreStyle>(RotationBattleSetup.ScoreStylePath).Validate());
             var config = AssetDatabase.LoadAssetAtPath<UIConfig>("Assets/Resources/Config/UIConfig.asset");
             var names = ViewNames;
-            var pages = new[] { "LoadingView", "LoginView", "MainView", "PopupView", "BattleView", "SettleView", "BattleBagView", "SupplyView", "StoreView", "StorePopupView", "PauseView", "SettingView" };
-            var layers = new[] { 5, 1, 1, 3, 1, 3, 3, 3, 3, 3, 3, 3 };
+            var pages = new[] { "LoadingView", "LoginView", "MainView", "PopupView", "BattleView", "SettleView", "PauseView", "SettingView" };
+            var layers = new[] { 5, 1, 1, 3, 1, 3, 3, 3 };
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;
@@ -179,8 +175,8 @@ namespace MiniGameKit.Template.Editor
                         throw new InvalidOperationException("Wrong safe-area content target: " + expectedTargets[i]);
                     if (!target.FindPropertyRelative("avoidMenuButton").boolValue)
                         throw new InvalidOperationException("Safe-area target must avoid the mini-game capsule: " + i);
-                    Vector2 min = page == "BattleBagView" ? new Vector2(0.5f, 0.5f) : Vector2.zero;
-                    Vector2 max = page == "BattleBagView" ? new Vector2(0.5f, 0.5f) : Vector2.one;
+                    Vector2 min = Vector2.zero;
+                    Vector2 max = Vector2.one;
                     if (target.FindPropertyRelative("safeAnchorMin").vector2Value != min
                         || target.FindPropertyRelative("safeAnchorMax").vector2Value != max)
                         throw new InvalidOperationException("Wrong safe-area influence anchors: " + i);

@@ -44,11 +44,6 @@ public class SpecialBlockConfigCfg {
   public int unlock_stage;
 
   /// <summary>
-  /// 基础价格
-  /// </summary>
-  public int base_price;
-
-  /// <summary>
   /// 投放消耗增加
   /// </summary>
   public int cost;

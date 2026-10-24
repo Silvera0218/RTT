@@ -31,7 +31,7 @@
         "width": 1080,
         "height": 2480
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -196,7 +196,7 @@
         "width": 731,
         "height": 63
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -226,7 +226,7 @@
         "width": 785,
         "height": 117
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -256,7 +256,7 @@
         "width": 493,
         "height": 43
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -286,7 +286,7 @@
         "width": 122,
         "height": 37
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -316,7 +316,7 @@
         "width": 336,
         "height": 391
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -346,7 +346,7 @@
         "width": 414,
         "height": 402
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -376,7 +376,7 @@
         "width": 388,
         "height": 406
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -406,7 +406,7 @@
         "width": 405,
         "height": 378
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -436,7 +436,7 @@
         "width": 131,
         "height": 89
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -466,7 +466,7 @@
         "width": 134,
         "height": 100
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -496,7 +496,7 @@
         "width": 81,
         "height": 101
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -526,7 +526,7 @@
         "width": 172,
         "height": 146
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -556,7 +556,7 @@
         "width": 132,
         "height": 126
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -586,7 +586,7 @@
         "width": 122,
         "height": 118
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true
@@ -616,7 +616,7 @@
         "width": 157,
         "height": 202
       },
-      "exportPath": "Assets/YooAssets/DefaultPackage/UI/Loading",
+      "exportPath": "Assets/Resources/UI/Loading",
       "tags": [],
       "isContainer": false,
       "exportable": true

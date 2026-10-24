@@ -6,11 +6,11 @@ namespace Rotation.Battle
     /// <summary>Immutable rules snapshot; values originate in C_常量表.xlsx / ConstCfgs.</summary>
     public sealed class RotationBattleRules
     {
-        public const string Revision = "v5-ordinary-1";
+        public const string Revision = "v5-ordinary-3";
         public readonly int MinX, MaxX, MinY, MaxY, InitialLives, PointsPerCell;
         public readonly int LineMinimum, ConnectedMinimum, FirstBonus, SecondBonus, BonusEnd;
         public readonly int ReviveExtraDrops;
-        public readonly double FallSeconds, TorqueThreshold, ComboStep, ClearCoins, CoinLogMultiplier, OverflowDivisor;
+        public readonly double FallSeconds, TorqueThreshold, ComboStep;
         public RotationBattleRules(Func<string, string> read)
         {
             int Integer(string key) => int.Parse(read("rotation_battle_" + key), CultureInfo.InvariantCulture);
@@ -21,13 +21,11 @@ namespace Rotation.Battle
             FirstBonus = Integer("firstBonus"); SecondBonus = Integer("secondBonus"); BonusEnd = Integer("bonusEnd");
             ReviveExtraDrops = Integer("revive_extraDrops");
             FallSeconds = Number("fallSeconds"); TorqueThreshold = Number("torqueThreshold");
-            ComboStep = Number("comboStep"); ClearCoins = Number("clearCoins");
-            CoinLogMultiplier = Number("coinLogMultiplier"); OverflowDivisor = Number("overflowDivisor");
+            ComboStep = Number("comboStep");
             if (ReviveExtraDrops <= 0 || MinX >= 0 || MaxX <= 0 || MinY >= 0 || MaxY < 16 || InitialLives != 3 || PointsPerCell <= 0
                 || LineMinimum < 2 || ConnectedMinimum < LineMinimum || BonusEnd < 5 || FirstBonus < 0 || SecondBonus < 0
-                || !Positive(FallSeconds) || !Positive(TorqueThreshold) || !Positive(OverflowDivisor)
-                || !Finite(ComboStep) || ComboStep < 0 || !Finite(ClearCoins) || ClearCoins < 0
-                || !Finite(CoinLogMultiplier) || CoinLogMultiplier < 0)
+                || !Positive(FallSeconds) || !Positive(TorqueThreshold)
+                || !Finite(ComboStep) || ComboStep < 0)
                 throw new FormatException("rotation_battle_ constants are invalid.");
         }
         public bool InBounds(int x, int y) => x >= MinX && x <= MaxX && y >= MinY && y <= MaxY;
