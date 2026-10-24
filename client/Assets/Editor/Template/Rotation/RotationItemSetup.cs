@@ -28,6 +28,7 @@ namespace MiniGameKit.Template.Editor
         {
             RotationBattleSetup.BindLayoutCommands(root);
             BindBattleItems(root, "Panel/RightArea/ItemGroupA");
+            BindRewardFeedback(root);
         }
         private static void BindBattleItems(GameObject root, string group)
         {
@@ -40,12 +41,88 @@ namespace MiniGameKit.Template.Editor
                 string path = group + "/Item" + (i == 0 ? "" : (i + 1).ToString());
                 foreach (var graphic in Node(root, path).GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
                 slots[i] = Slot(root, path, "Icon", "Text", null, graphic: "Bg");
+                BindBattleUsage(root, path, slots[i]);
             }
             var fields = new SerializedObject(Get<BattleView>(root, ""));
             Set(fields, "itemGroup", Node(root, group).gameObject);
             Array(fields, "itemSlots", slots); fields.ApplyModifiedPropertiesWithoutUndo();
             // Both fast drop layouts share the authored inventory.
             Node(root, group).gameObject.SetActive(false);
+        }
+        private static void BindBattleUsage(GameObject root, string path, RotationItemSlot slot)
+        {
+            Node(root, path + "/Bg").SetAsFirstSibling();
+            Node(root, path + "/Icon").SetSiblingIndex(1);
+            Node(root, path + "/TextBg").SetSiblingIndex(2);
+            Node(root, path + "/Text").SetSiblingIndex(3);
+            Rect(root, path + "/Icon", 0, 36, 126, 126);
+            var label = Get<TMP_Text>(root, path + "/Text");
+            label.enableAutoSizing = false; label.fontSize = 40; label.fontStyle = FontStyles.Bold;
+            var fields = new SerializedObject(slot);
+            var free = Badge(root, path, "FreeBadge", "item_free_badge", 21, -19.151f, 92);
+            Set(fields, "freeBadge", free);
+            Set(fields, "adBadge", Badge(root, path, "AdBadge", "item_ad_badge", 3, -20.151f, 118));
+            var countNode = free.transform.Find("Count");
+            if (countNode == null)
+            {
+                var created = new GameObject("Count", typeof(RectTransform), typeof(CanvasRenderer), typeof(TextMeshProUGUI));
+                created.layer = 5; created.transform.SetParent(free.transform, false); countNode = created.transform;
+            }
+            var count = Ensure<TextMeshProUGUI>(countNode);
+            count.font = label.font; count.fontSharedMaterial = label.fontSharedMaterial;
+            count.text = "1"; count.color = new Color32(43, 89, 0, 255); count.fontStyle = FontStyles.Bold;
+            count.enableAutoSizing = true; count.fontSize = 32; count.fontSizeMin = 12; count.fontSizeMax = 32;
+            count.alignment = TextAlignmentOptions.Center; count.enableWordWrapping = false; count.raycastTarget = false;
+            Rect(root, path + "/FreeBadge/Count", 0, 0, 72, 37);
+            Set(fields, "count", count);
+            fields.ApplyModifiedPropertiesWithoutUndo();
+        }
+        private static void BindRewardFeedback(GameObject root)
+        {
+            var overlay = RewardRect(Node(root, "Panel"), "ItemRewardOverlay", true);
+            overlay.SetAsLastSibling();
+            var particles = RewardRect(overlay, "Particles", true);
+            var graphic = Ensure<RotationScoreParticleGraphic>(particles);
+            graphic.raycastTarget = false; graphic.maskable = false;
+            var iconRect = RewardRect(overlay, "FlyingIcon", false);
+            var icon = Ensure<Image>(iconRect); icon.raycastTarget = false; icon.preserveAspect = true;
+            iconRect.sizeDelta = Vector2.one * 180; icon.gameObject.SetActive(false);
+            var reward = Ensure<RotationItemRewardFeedback>(root.transform);
+            var fields = new SerializedObject(reward);
+            Set(fields, "overlay", overlay); Set(fields, "particleGraphic", graphic); Set(fields, "icon", icon);
+            fields.ApplyModifiedPropertiesWithoutUndo();
+            var view = new SerializedObject(Get<BattleView>(root, ""));
+            Set(view, "itemReward", reward); view.ApplyModifiedPropertiesWithoutUndo();
+        }
+        private static RectTransform RewardRect(Transform parent, string name, bool stretch)
+        {
+            var rect = parent.Find(name) as RectTransform;
+            if (rect == null)
+            {
+                rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+                rect.gameObject.layer = 5; rect.SetParent(parent, false);
+            }
+            rect.anchorMin = stretch ? Vector2.zero : Vector2.one * .5f;
+            rect.anchorMax = stretch ? Vector2.one : Vector2.one * .5f;
+            rect.pivot = Vector2.one * .5f; rect.anchoredPosition = rect.sizeDelta = Vector2.zero;
+            return rect;
+        }
+        private static GameObject Badge(GameObject root, string path, string name, string sprite, float x, float y, float width)
+        {
+            var parent = Node(root, path);
+            var node = parent.Find(name);
+            if (node == null)
+            {
+                var created = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                created.transform.SetParent(parent, false); node = created.transform;
+            }
+            var image = Ensure<Image>(node);
+            image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/BattleUI/" + sprite + ".png")
+                ?? throw new InvalidOperationException("Missing battle item badge: " + sprite);
+            image.color = Color.white; image.raycastTarget = false; image.preserveAspect = true;
+            Rect(root, path + "/" + name, x, y, width, 41);
+            node.SetAsLastSibling(); node.gameObject.SetActive(false);
+            return node.gameObject;
         }
         private static void BindSupply(GameObject root)
         {

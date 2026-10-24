@@ -285,10 +285,12 @@ namespace Rotation.Battle
             else { state.clearStreak = 0; if (!CheckDropLimit() && !Deadlock()) Spawn(); }
         }
 
-        private void GrantStageItem()
+        private string GrantStageItem()
         {
             var pool = catalog.Unlocked(state.levelIndex + 1);
-            if (pool.Length > 0) GrantItem(pool[(int)(ItemRandom() * pool.Length)].Id);
+            if (pool.Length == 0) return null;
+            string id = pool[(int)(ItemRandom() * pool.Length)].Id;
+            return GrantItem(id) ? id : null;
         }
         private void ValidateItems(RotationRunState saved)
         {

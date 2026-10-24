@@ -44,7 +44,7 @@ namespace Rotation.Battle
         private readonly RotationTurnMotion turn;
         private readonly RotationBattleVisualFrame visual = new RotationBattleVisualFrame();
         private readonly Func<bool> moveDown;
-        private bool Busy => fall.Rapid || animation != null || animationQueue.Count > 0 || view.ScoreFeedback.IsBusy;
+        private bool Busy => fall.Rapid || animation != null || animationQueue.Count > 0 || view.ScoreFeedback.IsBusy || view.ItemReward.IsBusy;
         private bool disposed, notified;
         private readonly CancellationTokenSource itemLifetime = new CancellationTokenSource();
         private readonly RotationReviveAdAdapter itemAds;
@@ -154,10 +154,19 @@ namespace Rotation.Battle
                 ClearInput(); frame = input.Capture(false); boundary = inputBoundary;
                 if (playing && view.AdjustZoom(source.ZoomFactor)) layoutDirty = true;
             }
+            bool rewarding = view.ItemReward.IsBusy;
+            if (view.ItemReward.Tick(delta)) layoutDirty = true;
+            if (rewarding && !view.ItemReward.IsBusy) layoutDirty = true;
             view.ScoreFeedback.Tick(delta);
             view.Effects.RefreshScore();
             bool moving = view.TickProjection(delta) || landing.Active || fall.Soft;
             landing.Tick(delta); fall.TickSoft(delta);
+            if (rewarding)
+            {
+                fallTime = 0;
+                if (moving || layoutDirty) Render();
+                return;
+            }
             if (fall.Rapid)
             {
                 int distance = fall.GridDistance;
@@ -349,6 +358,7 @@ namespace Rotation.Battle
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
             pendingClearEffect = null;
             view.ScoreFeedback.Cancel();
+            view.ItemReward.Cancel();
             visual.ActiveOffsetY = visual.TurnDegrees = 0; visual.Compact = null; visual.Resolving = visual.FreezeProjection = false;
         }
         private void NotifySettlement()
@@ -398,7 +408,7 @@ namespace Rotation.Battle
         public void AdvanceLevel()
         {
             var previous = model.Snapshot;
-            if (!model.AdvanceLevel()) return;
+            if (!model.AdvanceLevel(out string rewardId)) return;
             if (!saves.Save(model.Snapshot))
             {
                 model.RestoreItemOperation(previous);
@@ -407,8 +417,9 @@ namespace Rotation.Battle
             }
             ResetMotion(); view.ScoreFeedback.ResetDisplay(model.PresentationState.levelScore, model.Goal);
             RotationAudioService.Play(RotationSound.Phase);
-            notified = false; Paused = false; fallTime = 0; ClearInput(); Render();
+            notified = false; Paused = false; fallTime = 0; ClearInput();
             view.Effects.Bind();
+            view.PlayItemReward(rewardId); Render();
         }
         public bool TryRevive()
         {

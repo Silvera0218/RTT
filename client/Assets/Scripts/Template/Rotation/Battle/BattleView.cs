@@ -12,8 +12,10 @@ namespace Rotation.Battle
         [SerializeField] private RotationBattlePresentation presentation;
         [SerializeField] private RotationBattleEffects effects;
         [SerializeField] private RotationScoreFeedback scoreFeedback;
+        [SerializeField] private RotationItemRewardFeedback itemReward;
         [SerializeField] private RotationTutorialView tutorial;
         public RotationScoreFeedback ScoreFeedback => scoreFeedback;
+        public RotationItemRewardFeedback ItemReward => itemReward;
         public RotationBattleEffects Effects => effects;
         private readonly Action<string>[] useItems = new Action<string>[3];
         [SerializeField] private RectTransform boardRoot;
@@ -50,6 +52,8 @@ namespace Rotation.Battle
             effects.ValidateBindings();
             if (scoreFeedback == null) throw new InvalidOperationException("Battle score feedback is missing.");
             scoreFeedback.ValidateBindings();
+            if (itemReward == null) throw new InvalidOperationException("Battle item reward feedback is missing.");
+            itemReward.ValidateBindings();
             if (presentation == null || boardRoot == null || cellTemplate == null || currentPreview == null || nextPreview == null
                 || totalScore == null || levelScore == null || goalScore == null || dropCount == null || progress == null
                 || pauseButton == null || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null)
@@ -77,7 +81,7 @@ namespace Rotation.Battle
             {
                 if (slot == null || !slots.Add(slot) || !slot.transform.IsChildOf(itemGroup.transform))
                     throw new InvalidOperationException("BattleView item slot bindings are invalid.");
-                slot.ValidateBindings(true, requireCount: false);
+                slot.ValidateBindings(true, requireUsage: true);
             }
         }
         public void Bind(RotationBattleController owner, BattleLayout layout = BattleLayout.A)
@@ -113,7 +117,7 @@ namespace Rotation.Battle
             }
         }
         internal void Prewarm(RotationBattleSimulation model)
-        { board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal, model.BoardCapacity); }
+        { board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal, model.BoardCapacity); itemReward.Prewarm(); }
         public void ValidateRuntimeBindings()
         {
             if (tutorial == null) throw new InvalidOperationException("BattleView.tutorial is missing. Rebind Rotation/Battle prefabs.");
@@ -121,6 +125,8 @@ namespace Rotation.Battle
             if (effects == null) throw new InvalidOperationException("BattleView.effects is missing. Run Rotation/Effects/Setup And Validate.");
             if (scoreFeedback == null) throw new InvalidOperationException("BattleView.scoreFeedback is missing. Run Rotation/Audio/Setup And Validate.");
             scoreFeedback.ValidateBindings();
+            if (itemReward == null) throw new InvalidOperationException("BattleView.itemReward is missing. Rebind Rotation/Items prefabs.");
+            itemReward.ValidateBindings();
             if (presentation == null)
                 throw new InvalidOperationException("BattleView.presentation is missing. Rebind the RotationBattlePresentation asset.");
             if (boardRoot == null)
@@ -146,6 +152,7 @@ namespace Rotation.Battle
             {
                 var item = model.Items.AtSlot(i);
                 int quantity = item == null ? 0 : model.ItemCount(item.Id);
+                if (item != null) quantity = itemReward.DisplayCount(item.Id, quantity);
                 itemSlots[i].Render(item, quantity, ItemSprites, useItems[i], controller.CanUseItem(i), showQuantity: false, showUsage: true);
             }
             if (totalScore != null && styledScore && (!hudReady || renderedTotal != state.totalScore))
@@ -166,6 +173,15 @@ namespace Rotation.Battle
         }
         public bool TickProjection(float delta) => board != null && board.TickProjection(delta);
         public bool AdjustZoom(float factor) => board != null && board.AdjustZoom(factor);
+        public void PlayItemReward(string id)
+        {
+            if (string.IsNullOrEmpty(id) || controller == null || controller.IsTutorial) return;
+            for (int i = 0; i < itemSlots.Length; i++)
+            {
+                var item = controller.Items.AtSlot(i);
+                if (item?.Id == id) { itemReward.Begin(id, ItemSprites?.Get(item.SpriteName), itemSlots[i].IconTransform); return; }
+            }
+        }
         public void ResetPresses() { if (commandButtons != null) foreach (var button in commandButtons) if (button != null) button.ResetPress(); }
         public void PlayClearEffects(RotationBattleEvent entry)
         { effects.Clear(entry, board); if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation); }
@@ -188,6 +204,7 @@ namespace Rotation.Battle
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
             { button.Pressed -= Press; button.Released -= Release; button.ResetPress(); }
             controller = null;
+            itemReward?.Cancel();
             tutorial?.Unbind();
             scoreFeedback?.Cancel();
             Array.Clear(useItems, 0, useItems.Length); effects?.Unbind();

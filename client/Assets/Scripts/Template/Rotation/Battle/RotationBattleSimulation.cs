@@ -114,11 +114,13 @@ namespace Rotation.Battle
             events.Clear();
             return state.status == RotationRunStatus.Playing && state.current != null && Move(0, -1);
         }
-        public bool AdvanceLevel()
+        public bool AdvanceLevel() => AdvanceLevel(out _);
+        internal bool AdvanceLevel(out string rewardId)
         {
+            rewardId = null;
             events.Clear();
             if (IsTutorial || state.status != RotationRunStatus.LevelComplete) return false;
-            GrantStageItem();
+            rewardId = GrantStageItem();
             state.levelIndex++; state.phaseIndex = 0;
             state.board.Clear(); state.current = state.failedPiece = null; state.extraDrops = 0;
             state.dropsUsed = state.levelScore = state.chain = state.clearStreak = 0;
