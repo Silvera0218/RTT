@@ -30,7 +30,7 @@ namespace Rotation.Battle
         [SerializeField] private RotationBattleCommandButton fastDropA, fastDropB;
         [SerializeField] private GameObject itemGroup;
         [SerializeField] private RotationItemSlot[] itemSlots;
-        private readonly RotationBattleCommandButton[] commandButtons = new RotationBattleCommandButton[5];
+        private readonly RotationBattleCommandButton[] commandButtons = new RotationBattleCommandButton[4];
         private BattleLayout activeLayout;
         public RotationAtlasSprites ItemSprites { get; set; }
         private RotationBattleController controller;
@@ -65,13 +65,14 @@ namespace Rotation.Battle
         }
         private void ValidateLayouts()
         {
-            if (sharedCommands == null || sharedCommands.Length != 4 || fastDropA == null || fastDropB == null
+            if (sharedCommands == null || sharedCommands.Length != 3 || fastDropA == null || fastDropB == null
                 || fastDropA == fastDropB || fastDropA.Command != RotationBattleCommand.HardDrop || fastDropB.Command != RotationBattleCommand.HardDrop
                 || itemGroup == null || itemSlots == null || itemSlots.Length != 3)
-                throw new InvalidOperationException("BattleView requires four shared commands, two fast drops and one inventory.");
+                throw new InvalidOperationException("BattleView requires left, right and rotate commands, two fast drops and one inventory.");
             var seen = new System.Collections.Generic.HashSet<RotationBattleCommand>();
             foreach (var button in sharedCommands)
-                if (button == null || !button.transform.IsChildOf(transform) || button.Command == RotationBattleCommand.HardDrop
+                if (button == null || !button.transform.IsChildOf(transform)
+                    || (button.Command != RotationBattleCommand.Left && button.Command != RotationBattleCommand.Right && button.Command != RotationBattleCommand.Rotate)
                     || !Enum.IsDefined(typeof(RotationBattleCommand), button.Command) || !seen.Add(button.Command))
                     throw new InvalidOperationException("BattleView shared command bindings are invalid.");
             if (!fastDropA.transform.IsChildOf(transform) || !fastDropB.transform.IsChildOf(transform))
@@ -90,7 +91,7 @@ namespace Rotation.Battle
             if (layout != BattleLayout.A && layout != BattleLayout.B) throw new ArgumentOutOfRangeException(nameof(layout));
             activeLayout = layout;
             Array.Copy(sharedCommands, commandButtons, sharedCommands.Length);
-            commandButtons[4] = layout == BattleLayout.A ? fastDropA : fastDropB;
+            commandButtons[3] = layout == BattleLayout.A ? fastDropA : fastDropB;
             fastDropA.gameObject.SetActive(layout == BattleLayout.A); fastDropB.gameObject.SetActive(layout == BattleLayout.B);
             controller = owner;
             if (pauseButton != null) pauseButton.gameObject.SetActive(!owner.IsTutorial);
@@ -112,7 +113,7 @@ namespace Rotation.Battle
             if (pauseButton != null) pauseButton.onClick.AddListener(Pause);
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
             {
-                button.gameObject.SetActive(!owner.IsTutorial || button.Command != RotationBattleCommand.Down && button.Command != RotationBattleCommand.Rotate);
+                button.gameObject.SetActive(!owner.IsTutorial || button.Command != RotationBattleCommand.Rotate);
                 button.Pressed += Press; button.Released += Release;
             }
         }
@@ -172,6 +173,9 @@ namespace Rotation.Battle
             tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, activeLayout);
         }
         public bool TickProjection(float delta) => board != null && board.TickProjection(delta);
+        internal void CaptureFall(RotationBattleSimulation model, float offset) => board?.CaptureFall(model, offset);
+        internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => board?.PlayLandingParticles(entry, distance);
+        public void ResetFallEffects() => board?.ResetFallEffects();
         public bool AdjustZoom(float factor) => board != null && board.AdjustZoom(factor);
         public void PlayItemReward(string id)
         {

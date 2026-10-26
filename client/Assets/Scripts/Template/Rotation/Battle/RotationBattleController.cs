@@ -170,7 +170,11 @@ namespace Rotation.Battle
             if (fall.Rapid)
             {
                 int distance = fall.GridDistance;
-                if (fall.TickRapid(delta, moveDown)) ExecuteCommand(RotationBattleCommand.HardDrop, false, distance);
+                if (fall.TickRapid(delta, moveDown))
+                {
+                    view.CaptureFall(model, fall.OffsetY);
+                    ExecuteCommand(RotationBattleCommand.HardDrop, false, distance);
+                }
                 Render(); return;
             }
             if (animation != null || animationQueue.Count > 0)
@@ -252,7 +256,7 @@ namespace Rotation.Battle
         }
         public void Release(RotationBattleCommandButton button) { if (held == button) { held = null; repeatTime = 0; } }
         private static bool Repeats(RotationBattleCommand command) => command == RotationBattleCommand.Left || command == RotationBattleCommand.Right || command == RotationBattleCommand.Down;
-        private void Command(RotationBattleCommand command, bool smoothDown = true)
+        private void Command(RotationBattleCommand command, bool playDownSound = true)
         {
             if (Paused || Busy || model.Status != RotationRunStatus.Playing) return;
             if (IsTutorial && (command == RotationBattleCommand.Down || command == RotationBattleCommand.Rotate)) return;
@@ -265,9 +269,9 @@ namespace Rotation.Battle
                 if (fall.BeginRapid(distance)) { Render(); return; }
                 ExecuteCommand(command, false, distance); return;
             }
-            ExecuteCommand(command, smoothDown, 0);
+            ExecuteCommand(command, playDownSound, 0);
         }
-        private void ExecuteCommand(RotationBattleCommand command, bool smoothDown, int distance)
+        private void ExecuteCommand(RotationBattleCommand command, bool playDownSound, int distance)
         {
             string next = model.PresentationState.next;
             int serial = model.PieceSerial;
@@ -275,16 +279,20 @@ namespace Rotation.Battle
             if (command == RotationBattleCommand.Left || command == RotationBattleCommand.Right)
                 RotationAudioService.Play(RotationSound.Move);
             else if (command == RotationBattleCommand.Rotate) RotationAudioService.Play(RotationSound.Rotate);
-            else if (command == RotationBattleCommand.Down && smoothDown && serial == model.PieceSerial && model.Events.Count == 0)
+            else if (command == RotationBattleCommand.Down && playDownSound && serial == model.PieceSerial && model.Events.Count == 0)
                 RotationAudioService.Play(RotationSound.Down);
             bool settled = serial != model.PieceSerial || model.Events.Count > 0;
             if (settled)
             {
                 fall.Reset(); ClearInput(); Save(); fallTime = 0;
-                foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Lock) landing.Begin(entry.Cells, distance);
+                foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Lock)
+                {
+                    landing.Begin(entry.Cells, distance);
+                    view.PlayLandingParticles(entry, distance);
+                }
                 QueueAnimations(next);
             }
-            else if (command == RotationBattleCommand.Down && smoothDown)
+            else if (command == RotationBattleCommand.Down)
             {
                 fall.BeginSoft(); fallTime = 0;
             }
@@ -356,6 +364,7 @@ namespace Rotation.Battle
         private void ResetMotion()
         {
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
+            view.ResetFallEffects();
             pendingClearEffect = null;
             view.ScoreFeedback.Cancel();
             view.ItemReward.Cancel();

@@ -15,9 +15,10 @@ namespace MiniGameKit.Template.Editor
             "Panel/TopArea/Slider", "Panel/TopArea/HeartGroup", "Panel/LeftArea/CurBlock", "Panel/LeftArea/CurBlockBg",
             "Panel/LeftArea/NextBlock", "Panel/LeftArea/NextBlockBg", "Panel/LeftArea/BlockCountBg" };
 
-        private static readonly (string field, string node)[] GuideBindings = {
-            ("rightGuide", "RightGuide"), ("leftGuide", "LeftGuide"), ("dropGuideA", "DropGuideA"),
-            ("dropGuideB", "DropGuideB"), ("blockGuide", "BlockGuide"), ("fingerGuide", "FingerGuide") };
+        private static readonly (string field, string node, string sprite)[] GuideBindings = {
+            ("rightGuide", "RightGuide", "tutorial_move_guide"), ("leftGuide", "LeftGuide", "tutorial_move_guide"),
+            ("dropGuideA", "DropGuideA", "tutorial_action_guide"), ("dropGuideB", "DropGuideB", "tutorial_action_guide"),
+            ("blockGuide", "BlockGuide", "黄色方块 拷贝 3"), ("fingerGuide", "FingerGuide", "图层 16") };
 
         public static void BindBattle(GameObject root)
         {
@@ -37,7 +38,10 @@ namespace MiniGameKit.Template.Editor
                 var node = Node(overlay, binding.node) as RectTransform;
                 if (node == null) throw new InvalidOperationException("Tutorial guide rectangle missing: " + binding.node);
                 var image = node.GetComponent<Image>();
-                if (image == null || image.sprite == null) throw new InvalidOperationException("Tutorial guide sprite missing: " + binding.node);
+                if (image == null) throw new InvalidOperationException("Tutorial guide image missing: " + binding.node);
+                image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/BattleUI/" + binding.sprite + ".png")
+                    ?? throw new InvalidOperationException("Tutorial PSD sprite missing: " + binding.sprite);
+                image.color = Color.white;
                 foreach (var selectable in node.GetComponents<Selectable>()) UnityEngine.Object.DestroyImmediate(selectable);
                 var sound = node.GetComponent<RotationButtonSound>();
                 if (sound != null) UnityEngine.Object.DestroyImmediate(sound);
@@ -76,7 +80,8 @@ namespace MiniGameKit.Template.Editor
                 throw new InvalidOperationException("Tutorial completion retry binding is invalid.");
             foreach (var binding in GuideBindings)
                 if (fields.FindProperty(binding.field).objectReferenceValue != Node(view.transform, binding.node)
-                    || Node(view.transform, binding.node).gameObject.activeSelf)
+                    || Node(view.transform, binding.node).gameObject.activeSelf
+                    || Required<Image>(battle, "Panel/Tutorial/" + binding.node).sprite?.name != binding.sprite)
                     throw new InvalidOperationException("Tutorial guide binding or default visibility is invalid: " + binding.field);
             foreach (string obsolete in new[] { "TargetMarker", "ControlMarker", "Skip", "DownGuide" })
                 if (view.transform.Find(obsolete) != null) throw new InvalidOperationException("Obsolete tutorial node: " + obsolete);

@@ -20,7 +20,7 @@ namespace Rotation.Battle
         public int FrameId => source.FrameId;
         public float ZoomFactor => zoom.Factor;
         public bool SuppressSinglePointer => zoom.SuppressPointer;
-        public RotationBattleInputSource(IInputSource source, IPointerBlocker blocker = null, float wheelStep = .12f)
+        public RotationBattleInputSource(IInputSource source, IPointerBlocker blocker = null, float wheelStep = .06f)
         { this.source = source; zoom = new RotationViewZoomGesture(blocker, wheelStep); }
         public void CancelZoomGesture() { zoom.Cancel(); ownsPointer = releaseNextFrame = false; }
         public bool CanPress(int id) { Capture(); return ownsPointer && primaryId == id; }
@@ -106,7 +106,7 @@ namespace Rotation.Battle
             {
                 float distance = Vector2.Distance(first.Position, second.Position);
                 if (firstId == first.PointerId && secondId == second.PointerId && previousDistance >= 10 && distance >= 10)
-                    Factor = distance / previousDistance;
+                    Factor = (float)Math.Sqrt(distance / previousDistance);
                 firstId = first.PointerId; secondId = second.PointerId; previousDistance = distance;
             }
             else { firstId = secondId = -1; previousDistance = 0; }

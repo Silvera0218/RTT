@@ -37,9 +37,10 @@ MonoBehaviour:
   downRepeat: 0.08
   doubleTapSeconds: 0.38
   doubleTapDistance: 72
-  minimumZoom: 0.5
-  maximumZoom: 1.8
-  wheelZoomStep: 0.12
+  minimumZoom: 0.8
+  maximumZoom: 1.25
+  wheelZoomStep: 0.06
+  boardZoom: 1.3
   previewPadding: 4
   cellGapRatio: 0.035
   outlineWidth: 8
@@ -60,5 +61,10 @@ MonoBehaviour:
     rotateDamping: 0.82
     rotateFrequency: 15.5
     compactStepSeconds: 0.22
-    projectionSeconds: 0.3
+    projectionSeconds: 0.4
     spreadSeconds: 1.2
+    trailDelaySeconds: 0.035
+    trailMaxAlpha: 0.48
+    trailFullSpeed: 36
+    fallParticleStep: 0.24
+    fallParticleLife: 0.46

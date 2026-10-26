@@ -233,7 +233,7 @@ namespace Rotation.Battle
                 default: return new Color32(102, 220, 255, 255);
             }
         }
-        private static Color32 CellColor(string id)
+        internal static Color32 CellColor(string id)
         {
             switch (id)
             {
