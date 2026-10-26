@@ -40,7 +40,7 @@ namespace Rotation.Battle
         {
             { "prop_bianse", "prop_bianse" }, { "prop_shengming", "prop_shengming" }, { "prop_buchong", "prop_buchong" },
             { "prop_huankuai", "prop_huankuai" }, { "prop_manyan", "prop_manyan" },
-            { "prop_tongse", "prop_tongse" }, { "prop_zhadan", "prop_zhadan" }, { "prop_tianchong", "prop_tianchong" },
+            { "prop_tongse", "prop_tongse" }, { "prop_zhadan", "prop_zhadan" }, { "prop_tianchong", "prop_buchong" },
             { "func_bianse", "square_bianse" }, { "func_shousuo", "square_shousuo" },
             { "func_chaozhong", "square_chaozhong" }, { "func_mirror", "square_mirror" },
             { "func_zhuanshi", "square_zuanshi" }, { "func_baozha", "square_baozha" }
