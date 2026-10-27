@@ -78,6 +78,7 @@ namespace MiniGameKit.Assets.YooAsset
             {
                 await operation.Completion;
                 cancellationToken.ThrowIfCancellationRequested();
+                ThrowIfDisposed();
                 EnsureSucceeded(operation.Succeeded, "load async", normalizedAddress, operation.Error);
                 T asset = RequireAsset<T>(operation, normalizedAddress);
                 YooAssetHandle<T> handle = null;
@@ -106,6 +107,7 @@ namespace MiniGameKit.Assets.YooAsset
             {
                 await operation.Completion;
                 cancellationToken.ThrowIfCancellationRequested();
+                ThrowIfDisposed();
                 EnsureSucceeded(operation.Succeeded, "load scene", normalizedAddress, operation.Error);
                 if (!operation.Scene.IsValid() || !operation.Scene.isLoaded)
                 {
@@ -149,6 +151,7 @@ namespace MiniGameKit.Assets.YooAsset
             settings.ValidateForStartup();
             await adapter.InitializeAsync(settings, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfDisposed();
             isInitialized = true;
         }
 
