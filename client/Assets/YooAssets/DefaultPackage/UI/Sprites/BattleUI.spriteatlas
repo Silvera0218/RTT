@@ -64,7 +64,6 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 77fb13f498fe65c419fbf28db5043c82, type: 3}
     - {fileID: 21300000, guid: 333f324095e80154c80d517353b87765, type: 3}
     - {fileID: 21300000, guid: 8e835a7fa82f97a47a7277ef85aec2e9, type: 3}
-    - {fileID: 21300000, guid: 1d70bd3636b2f2744a0574f6ba40741a, type: 3}
     - {fileID: 21300000, guid: cadaf736be141be41900f933b8d48a4d, type: 3}
     - {fileID: 21300000, guid: bdb10d8b7f7ca664188ff263b8ca0eef, type: 3}
     - {fileID: 21300000, guid: 5ec32afb653d4270bff3a615f04301df, type: 3}

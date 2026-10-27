@@ -20,7 +20,8 @@ namespace MiniGameKit.Template.Editor
         private static DirectorySpriteAtlasRequest[] Requests() => AtlasNames
             .Select(name => new DirectorySpriteAtlasRequest(Root + name, Root + "Sprites/" + name + ".spriteatlas",
                 false, false, 4, false, false, true, FilterMode.Bilinear,
-                "WebGL", true, 2048, false, path => !path.Contains("/_DuplicateImages/") && path != Root + "BattleUI/下2.png",
+                "WebGL", true, 2048, false, path => !path.Contains("/_DuplicateImages/")
+                    && path != Root + "BattleUI/下2.png" && path != Root + "BattleUI/背景图.png",
                 name == "Block" ? TextureImporterFormat.RGBA32 : TextureImporterFormat.ASTC_4x4,
                 name == "Block" ? TextureImporterCompression.Uncompressed : TextureImporterCompression.Compressed))
             .Concat(new[] { new DirectorySpriteAtlasRequest("Assets/Resources/UI/Loading", "Assets/Resources/UI/Loading.spriteatlas",
