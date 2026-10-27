@@ -27,6 +27,7 @@ namespace Rotation.Battle
         private readonly string tutorialCompletedKey;
         private readonly bool tutorial;
         private readonly string configHash;
+        private readonly string compatibleConfigHash;
         private readonly RotationBattleSimulation validator;
         public string LastError { get; private set; }
         public bool TutorialCompleted => store.GetString(tutorialCompletedKey) == "done";
@@ -42,7 +43,12 @@ namespace Rotation.Battle
             this.tutorial = tutorial;
             if (tutorial) key += "TutorialV1.";
             validator = RotationBattleSimulation.CreateSaveValidator(levels.Clone(), rules, catalog);
-            configHash = Hash(RotationLevelJson.Serialize(levels) + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
+            string levelValues = RotationLevelJson.Serialize(levels);
+            configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
+            // v4 only removes predictive defeat; all persisted state invariants remain v3-compatible.
+            // Match the same levels/constants, and disable this exception on any later rules revision.
+            compatibleConfigHash = string.Equals(RotationBattleRules.Revision, "v5-ordinary-4", StringComparison.Ordinal)
+                ? Hash(levelValues + "\n" + "v5-ordinary-3" + "\n" + ruleValues) : null;
         }
         public RotationSaveReadResult Read(out RotationRunState state)
         {
@@ -52,7 +58,7 @@ namespace Rotation.Battle
                 var a = ReadSlot(0, out bool hasA, out var stateA); var b = ReadSlot(1, out bool hasB, out var stateB);
                 var latest = a == null ? b : b == null || a.generation >= b.generation ? a : b;
                 if (latest == null) return hasA || hasB ? RotationSaveReadResult.Damaged : RotationSaveReadResult.Empty;
-                if (latest.version != 1 || latest.configHash != configHash) return RotationSaveReadResult.Incompatible;
+                if (latest.version != 1 || !IsSupportedConfigHash(latest.configHash)) return RotationSaveReadResult.Incompatible;
                 state = ReferenceEquals(latest, a) ? stateA : stateB;
                 if (!tutorial && UpdateBest(state.totalScore)) store.Save();
                 return RotationSaveReadResult.Valid;
@@ -92,6 +98,8 @@ namespace Rotation.Battle
             store.SetString(key + "BestTotalScore", score.ToString(CultureInfo.InvariantCulture));
             return true;
         }
+        private bool IsSupportedConfigHash(string value) => value == configHash
+            || compatibleConfigHash != null && value == compatibleConfigHash;
         private Envelope ReadSlot(int slot, out bool present, out RotationRunState decoded)
         {
             decoded = null;
@@ -103,7 +111,7 @@ namespace Rotation.Battle
                 var e = JsonUtility.FromJson<Envelope>(raw);
                 if (e == null || e.generation <= 0 || string.IsNullOrEmpty(e.payload) || e.checksum != Checksum(e)) return null;
                 // A valid checksum alone must not make a malformed state displace the other slot.
-                if (e.version == 1 && e.configHash == configHash) decoded = Decode(e);
+                if (e.version == 1 && IsSupportedConfigHash(e.configHash)) decoded = Decode(e);
                 return e;
             }
             catch (Exception) { return null; }

@@ -311,7 +311,6 @@ namespace Rotation.Battle
                 {
                     RotateBoard(direction); return;
                 }
-                if (Deadlock()) return;
             }
             else
             {
@@ -378,12 +377,12 @@ namespace Rotation.Battle
                     {
                         if (!Valid(state.board, true)) { Fail("偏心旋转后的结构超出场地"); return; }
                         if (TutorialStep == RotationTutorialStep.Rotate) state.tutorialStep = RotationTutorialStep.Fill;
-                        if (!CheckClear() && !Deadlock()) { state.clearStreak = 0; Spawn(); }
+                        if (!CheckClear()) { state.clearStreak = 0; Spawn(); }
                         continue;
                     }
                     Compact();
                     // Match v5: resolve the old outline first; the pending outline is applied after finishSettlement.
-                    if (!CheckClear() && !Complete() && !CheckDropLimit() && !Deadlock())
+                    if (!CheckClear() && !Complete() && !CheckDropLimit())
                     {
                         if (state.current == null) Spawn();
                         else if (!Valid(Cells(state.current)))
@@ -396,7 +395,7 @@ namespace Rotation.Battle
                     {
                         int phase = pendingPhase; pendingPhase = -1;
                         state.phaseIndex = phase; UpdateIds(); Emit(RotationBattleEventKind.Phase, state.board);
-                        if (state.status == RotationRunStatus.Playing && settlement == Settlement.None && !CheckClear() && !Complete()) Deadlock();
+                        if (state.status == RotationRunStatus.Playing && settlement == Settlement.None && !CheckClear()) Complete();
                     }
                 }
                 throw new InvalidOperationException("Rotation settlement exceeded safety limit.");
@@ -473,14 +472,9 @@ namespace Rotation.Battle
             state.status = state.levelIndex == levels.levels.Length - 1 ? RotationRunStatus.Won : RotationRunStatus.LevelComplete;
             Emit(RotationBattleEventKind.Complete, state.board); return true;
         }
-        private bool Deadlock()
-        {
-            if (state.status != RotationRunStatus.Playing) return false;
-            if (CanRescue()) return false;
-            if (!RotationBattleGeometry.Enclosed(state.board, CurrentPhase.cells)
-                && !RotationBattleGeometry.Unreachable(state.board, CurrentPhase.cells, SpawnHeight, rules)) return false;
-            Fail("内部空缺被堵住，当前可用操作无法解围或达标。"); return true;
-        }
+        // Geometry alone cannot prove defeat: later torque rotates the board against a fixed
+        // target, and tools or the drop-limit fallback can still rescue it. Fail only at the
+        // actual spawn, bounds, life and exhausted-budget checks in the settlement pipeline.
         private void Fail(string reason)
         { state.failedPiece = state.current?.Clone(); state.status = RotationRunStatus.Lost; state.current = null; state.reason = reason; Emit(RotationBattleEventKind.Lose, state.board); }
         private void RotateBoard(int direction)

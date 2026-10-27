@@ -184,25 +184,6 @@ namespace Rotation.Battle
             state.current.x = 0; state.current.y = SpawnHeight;
             if (!Valid(Cells(state.current))) Fail("道具效果后的结构堵住了进料口");
         }
-        private bool CanRescue()
-        {
-            if (DropsRemaining <= 0) return false;
-            bool Rescue(RotationItemDefinition item) => item != null && (item.Effect == RotationItemEffect.Pack
-                || item.Effect == RotationItemEffect.Heavy || item.Effect == RotationItemEffect.Blast || item.Effect == RotationItemEffect.Mirror);
-            var active = catalog.Get(state.current?.effectId);
-            if (Rescue(active) && DropsRemaining >= 1 + active.Cost) return true;
-            foreach (var entry in Inventory.Take(3))
-            {
-                var item = catalog.Get(entry.id);
-                if (item == null) continue;
-                if (item.Effect == RotationItemEffect.Bomb && DominantColor() != null) return true;
-                if (item.Effect == RotationItemEffect.Spread && SpreadRing().Count > 0
-                    && CurrentPhase.cells.Any(p => !state.board.Any(c => c.Position.Equals(p)))) return true;
-                if (Rescue(item) && DropsRemaining >= 1 + item.Cost) return true;
-                if (item.Effect == RotationItemEffect.Swap && catalog.Unlocked(state.levelIndex).Any(i => Rescue(i) && DropsRemaining >= 1 + i.Cost)) return true;
-            }
-            return false;
-        }
 
         // Returns whether the standard clear/compaction pipeline must run before spawning.
         private bool ApplyLandingEffect(RotationBoardCell[] cells, RotationItemDefinition item)
@@ -288,7 +269,7 @@ namespace Rotation.Battle
             {
                 RotateBoard(direction);
             }
-            else { state.clearStreak = 0; if (!CheckDropLimit() && !Deadlock()) Spawn(); }
+            else { state.clearStreak = 0; if (!CheckDropLimit()) Spawn(); }
         }
 
         private string GrantStageItem()
