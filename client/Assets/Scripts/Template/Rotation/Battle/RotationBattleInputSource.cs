@@ -5,6 +5,32 @@ using UnityEngine;
 
 namespace Rotation.Battle
 {
+    /// <summary>Shares the last hit test only during one synchronous input capture, before UI actions run.</summary>
+    internal sealed class RotationInputBlocker : IPointerBlocker
+    {
+        private readonly IPointerBlocker blocker;
+        private bool capturing, hasResult, blocked;
+        private int pointerId;
+        private Vector2 position;
+        public RotationInputBlocker(IPointerBlocker blocker)
+        { this.blocker = blocker ?? throw new ArgumentNullException(nameof(blocker)); }
+        public InputFrame Capture(InputService input, bool gesturesEnabled)
+        {
+            capturing = true; hasResult = false;
+            try { return input.Capture(gesturesEnabled); }
+            // Never retain results until the next frame: a popup may change UI later in this frame.
+            finally { capturing = false; hasResult = false; }
+        }
+        public bool IsBlocked(int id, Vector2 point)
+        {
+            if (!capturing) return blocker.IsBlocked(id, point);
+            if (hasResult && pointerId == id && position.Equals(point)) return blocked;
+            bool result = blocker.IsBlocked(id, point);
+            pointerId = id; position = point; blocked = result; hasResult = true;
+            return result;
+        }
+    }
+
     /// <summary>Routes pinch/wheel zoom separately from single-pointer commands and board gestures.</summary>
     public sealed class RotationBattleInputSource : IInputSource
     {

@@ -99,7 +99,7 @@ namespace Rotation.Battle
             for (int i = 0; i < itemSlots.Length; i++)
             {
                 int index = i;
-                useItems[i] = _ => UseItemFromSlot(itemSlots[index], index);
+                useItems[i] = _ => controller?.UseItem(index);
             }
             if (itemGroup != null) itemGroup.SetActive(false);
             cellTemplate.gameObject.SetActive(false);
@@ -187,10 +187,15 @@ namespace Rotation.Battle
         { effects.Clear(entry, board); if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation); }
         public void PlayHpLoss(int before, int after) => effects.HpLoss(before, after);
         public void ShowTutorialCompletionRetry() => tutorial.ShowCompletionRetry();
-        private void UseItemFromSlot(RotationItemSlot slot, int index)
+        public void PlayItemUsed(string id)
         {
-            var position = effects.CaptureItemPosition(slot.IconTransform);
-            if (controller != null && controller.TryUseItem(index)) effects.ItemUsed(position);
+            if (string.IsNullOrEmpty(id) || controller == null || controller.IsTutorial) return;
+            for (int i = 0; i < itemSlots.Length; i++)
+            {
+                if (controller.Items.AtSlot(i)?.Id != id || itemSlots[i] == null) continue;
+                effects.ItemUsed(effects.CaptureItemPosition(itemSlots[i].IconTransform));
+                return;
+            }
         }
         private void Update() => controller?.Tick(Time.unscaledDeltaTime);
         private void OnRectTransformDimensionsChange() => controller?.InvalidateLayout();

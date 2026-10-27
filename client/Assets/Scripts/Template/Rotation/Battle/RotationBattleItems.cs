@@ -10,7 +10,13 @@ namespace Rotation.Battle
         private readonly RotationItemCatalog catalog;
         public RotationItemCatalog Items => catalog;
         public RotationInventoryEntry[] Inventory => state.inventory.Where(i => catalog.IsVisible(i.id)).Select(i => i.Clone()).ToArray();
-        public int ItemCount(string id) => state.inventory.Where(i => i.id == id).Sum(i => i.count);
+        public int ItemCount(string id)
+        {
+            int count = 0;
+            foreach (var entry in state.inventory)
+                if (entry.id == id) count = checked(count + entry.count);
+            return count;
+        }
         internal void RestoreItemOperation(RotationRunState previous)
         {
             state = previous;

@@ -79,8 +79,8 @@ namespace Rotation.Battle
                 targetSize = Mathf.Max(1, Mathf.Min(root.rect.width / (2 * visual.Radius + 3), root.rect.height / (visual.MaxY - visual.MinY + 3)));
                 targetOrigin = (verticalOffsetCells - (visual.MaxY + visual.MinY) * .5f) * targetSize;
             }
-            else RotationProjectionMotion.Fit(target, root.rect.width, root.rect.height, frame.SpawnHeight,
-                verticalOffsetCells, out targetSize, out targetOrigin, settled: displayed, after: frame.After?.Values);
+            else RotationProjectionMotion.Fit(frame.HalfWidth, frame.HalfHeight, root.rect.width, root.rect.height, frame.SpawnHeight,
+                verticalOffsetCells, out targetSize, out targetOrigin);
             projection.SetTarget(targetSize, targetOrigin, settings.Motion.projectionSeconds, immediate: fixedDemo);
             float size = projection.Pitch * (fixedDemo ? 1 : projection.ManualZoom);
             Vector2 origin = new Vector2(0, projection.OriginY);

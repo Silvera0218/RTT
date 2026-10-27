@@ -26,7 +26,7 @@ namespace Rotation.Battle
         {
             Steps = steps.ToArray(); Initial = initial; Result = result;
             Radius = 3;
-            foreach (var step in Steps) Radius = Math.Max(Radius, step.Frame.Radius);
+            foreach (var step in Steps) Radius = Math.Max(Radius, step.Frame.CalculateDemoRadius());
             MinY = -Radius; MaxY = Radius;
             foreach (var step in Steps) foreach (var cell in step.Frame.Active)
                 MaxY = Math.Max(MaxY, cell.y + step.FallDistance);

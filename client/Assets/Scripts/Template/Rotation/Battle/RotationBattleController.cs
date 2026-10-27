@@ -28,6 +28,7 @@ namespace Rotation.Battle
         private readonly RotationBattleRules rules;
         private readonly RotationBattleSaveService saves;
         private readonly InputService input;
+        private readonly RotationInputBlocker inputBlocker;
         private readonly RotationBattleInputSource source;
         private readonly float gesturePixelScale;
         private readonly RotationDoubleTap doubleTap = new RotationDoubleTap();
@@ -96,6 +97,7 @@ namespace Rotation.Battle
             RotationAudioService.Play(RotationSound.Item);
             if (model.Items.Get(id)?.Effect == RotationItemEffect.Swap) RotationAudioService.Play(RotationSound.Collect);
             fall.Reset(); ClearInput(); fallTime = 0; QueueAnimations(next); Render();
+            view.PlayItemUsed(id);
             if (!Busy) NotifySettlement();
             return true;
         }
@@ -132,11 +134,11 @@ namespace Rotation.Battle
             fall = new RotationFallMotion(view.Presentation.Motion);
             landing = new RotationLandingMotion(view.Presentation.Motion);
             turn = new RotationTurnMotion(view.Presentation.Motion); visual.Landing = landing;
-            var blocker = new BoardPointerBlocker(eventSystem, view.BoardArea);
+            inputBlocker = new RotationInputBlocker(new BoardPointerBlocker(eventSystem, view.BoardArea));
             gesturePixelScale = Mathf.Max(.5f, Screen.width / 1080f);
             source = new RotationBattleInputSource(new UnityInputSource(new[] { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.DownArrow, KeyCode.UpArrow, KeyCode.Space },
-                gestures.EnableTouch, gestures.EnableMouse), blocker, view.Presentation.WheelZoomStep);
-            input = new InputService(source, blocker, gestures.CreateSettings(gesturePixelScale));
+                gestures.EnableTouch, gestures.EnableMouse), inputBlocker, view.Presentation.WheelZoomStep);
+            input = new InputService(source, inputBlocker, gestures.CreateSettings(gesturePixelScale));
             view.Bind(this, layout); view.Prewarm(model); Render(); ClearInput();
             if (IsTutorial) SetApplicationFocus(Application.isFocused);
         }
@@ -147,11 +149,11 @@ namespace Rotation.Battle
             clock += delta;
             int boundary = inputBoundary;
             bool playing = model.Status == RotationRunStatus.Playing;
-            var frame = input.Capture(!Paused && !Busy && playing && held == null);
+            var frame = inputBlocker.Capture(input, !Paused && !Busy && playing && held == null);
             if (Paused) return;
             if (source.SuppressSinglePointer || source.ZoomFactor != 1)
             {
-                ClearInput(); frame = input.Capture(false); boundary = inputBoundary;
+                ClearInput(); frame = inputBlocker.Capture(input, false); boundary = inputBoundary;
                 if (playing && view.AdjustZoom(source.ZoomFactor)) layoutDirty = true;
             }
             bool rewarding = view.ItemReward.IsBusy;

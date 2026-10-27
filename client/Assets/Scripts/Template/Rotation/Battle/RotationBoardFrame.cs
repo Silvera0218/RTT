@@ -15,7 +15,7 @@ namespace Rotation.Battle
         internal readonly HashSet<int> Before;
         internal readonly RotationBattleEvent Animation;
         internal readonly RotationSpreadTimeline Spread;
-        internal float Radius, MinY, MaxY;
+        internal float HalfWidth, HalfHeight;
         internal int SpawnHeight;
         private readonly RotationBoardCell[] activeBuffer, ghostBuffer;
         internal RotationBoardFrame()
@@ -36,7 +36,7 @@ namespace Rotation.Battle
             Active = model.FillPieceCells(activeBuffer) > 0 ? activeBuffer : Array.Empty<RotationBoardCell>();
             Ghost = model.FillPieceCells(ghostBuffer, true) > 0 ? ghostBuffer : Array.Empty<RotationBoardCell>();
             Displayed = model.PresentationState.board;
-            UpdateBounds(model);
+            UpdateBounds();
         }
         public RotationBoardFrame(RotationBattleSimulation model, RotationBattleEvent animation = null, bool showActive = true)
         {
@@ -51,24 +51,40 @@ namespace Rotation.Battle
             if (animation?.Kind == RotationBattleEventKind.Compact || animation?.Kind == RotationBattleEventKind.Effect
                 || animation?.Kind == RotationBattleEventKind.Spread)
                 Displayed = Displayed.Concat(animation.After.Where(c => !Before.Contains(c.id))).ToArray();
-            UpdateBounds(model);
+            UpdateBounds();
         }
-        private void UpdateBounds(RotationBattleSimulation model)
+        // Live framing uses only the outline and settled cells, including both animation endpoints.
+        private void UpdateBounds()
         {
-            Radius = 3;
-            foreach (var c in Target) Radius = Math.Max(Radius, Math.Max(Math.Abs(c.x), Math.Abs(c.y)));
+            HalfWidth = HalfHeight = 3;
+            void Include(int x, int y)
+            {
+                HalfWidth = Math.Max(HalfWidth, Math.Abs(x));
+                HalfHeight = Math.Max(HalfHeight, Math.Abs(y));
+            }
+            foreach (var c in Target) Include(c.x, c.y);
             for (int i = 0; i < Displayed.Count; i++)
             {
                 var c = Displayed[i];
-                Radius = Math.Max(Radius, (float)Math.Sqrt(c.x * c.x + c.y * c.y));
+                Include(c.x, c.y);
+            }
+            if (Animation != null) foreach (var c in Animation.After) Include(c.x, c.y);
+        }
+        // Called only while compiling a demo clip; its cached range must contain the whole rotation.
+        internal float CalculateDemoRadius()
+        {
+            float squared = Math.Max(HalfWidth * HalfWidth, HalfHeight * HalfHeight);
+            for (int i = 0; i < Displayed.Count; i++)
+            {
+                var c = Displayed[i];
+                squared = Math.Max(squared, c.x * c.x + c.y * c.y);
             }
             if (Animation != null) foreach (var c in Animation.After)
-                Radius = Math.Max(Radius, (float)Math.Sqrt(c.x * c.x + c.y * c.y));
-            MinY = -Radius; MaxY = Math.Max(Radius, model.SpawnHeight + 2);
-            foreach (var c in Active)
-            { Radius = Math.Max(Radius, Math.Abs(c.x)); MinY = Math.Min(MinY, c.y); MaxY = Math.Max(MaxY, c.y); }
-            foreach (var c in Ghost)
-            { Radius = Math.Max(Radius, Math.Abs(c.x)); MinY = Math.Min(MinY, c.y); MaxY = Math.Max(MaxY, c.y); }
+                squared = Math.Max(squared, c.x * c.x + c.y * c.y);
+            float radius = (float)Math.Sqrt(squared);
+            foreach (var c in Active) radius = Math.Max(radius, Math.Abs(c.x));
+            foreach (var c in Ghost) radius = Math.Max(radius, Math.Abs(c.x));
+            return radius;
         }
     }
 

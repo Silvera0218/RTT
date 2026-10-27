@@ -49,20 +49,13 @@ namespace Rotation.Battle
             ManualZoom = value; return true;
         }
 
-        public static void Fit(IEnumerable<RotationCell> target, float width, float height, float spawnHeight,
-            float verticalOffsetCells, out float pitch, out float originY,
-            IEnumerable<RotationBoardCell> settled = null, IEnumerable<RotationBoardCell> after = null)
+        /// <summary>Converts frame-owned half extents to layout coordinates without scanning board cells.</summary>
+        public static void Fit(float halfWidth, float halfHeight, float width, float height, float spawnHeight,
+            float verticalOffsetCells, out float pitch, out float originY)
         {
             const float minimumHalfExtent = 3, padding = 3, referenceTop = 15;
-            float halfWidth = minimumHalfExtent, halfHeight = minimumHalfExtent;
-            void Include(int x, int y)
-            {
-                halfWidth = Math.Max(halfWidth, Math.Abs(x));
-                halfHeight = Math.Max(halfHeight, Math.Abs(y));
-            }
-            foreach (var cell in target) Include(cell.x, cell.y);
-            if (settled != null) foreach (var cell in settled) Include(cell.x, cell.y);
-            if (after != null) foreach (var cell in after) Include(cell.x, cell.y);
+            halfWidth = Math.Max(minimumHalfExtent, halfWidth);
+            halfHeight = Math.Max(minimumHalfExtent, halfHeight);
             // Preserve the initial layout's axis position. Content growth and spawn-height changes only affect scale.
             float referencePitch = Math.Max(1, Math.Min(width / (2 * minimumHalfExtent + padding),
                 height / (referenceTop + minimumHalfExtent + padding)));
