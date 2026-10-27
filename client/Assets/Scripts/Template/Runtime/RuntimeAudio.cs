@@ -27,6 +27,9 @@ namespace MiniGameKit
         private static float soundEffectsVolume = 1f;
 
         public static float SoundEffectsVolume => soundEffectsVolume;
+        public static float SoundEffectsOutputVolume => source != null ? source.volume : 0f;
+        /// <summary>Raised after a clip is submitted for playback; gain excludes the live master volume.</summary>
+        public static event System.Action<AudioClip, float, float> OneShotPlayed;
 
         /// <summary>Applies the sound-effects master gain, including sounds already playing.</summary>
         public static void SetSoundEffectsVolume(float volume)
@@ -46,6 +49,7 @@ namespace MiniGameKit
             if (audioSource == null) return;
             audioSource.pitch = pitch;
             audioSource.PlayOneShot(clip, Mathf.Clamp01(volume));
+            OneShotPlayed?.Invoke(clip, Mathf.Clamp01(volume), pitch);
         }
 
         public static void Configure(Transform root)
@@ -89,6 +93,7 @@ namespace MiniGameKit
             nextWarningTime = 0f;
             serviceRoot = null;
             soundEffectsVolume = 1f;
+            OneShotPlayed = null;
         }
 
         public static void PlayCollect()

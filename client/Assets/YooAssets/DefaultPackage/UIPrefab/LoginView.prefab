@@ -754,6 +754,7 @@ GameObject:
   - component: {fileID: 4038827873801326805}
   - component: {fileID: 3725400272145641492}
   - component: {fileID: 3017287185245286194}
+  - component: {fileID: 910262000000000000}
   m_Layer: 5
   m_Name: Panel
   m_TagString: Untagged
@@ -818,7 +819,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_Material: {fileID: 2100000, guid: 784129c7669d4955be4543ccf6f40937, type: 2}
+  m_Material: {fileID: 2100000, guid: ee3009f0bfcc4e3e90ac7f2089a11e19, type: 2}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
@@ -983,3 +984,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   button: {fileID: 880000000000000035}
+--- !u!114 &910262000000000000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8624545045148303071}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 24cfcb14704743efb36cf1b15e52bb99, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  image: {fileID: 3017287185245286194}
+  backgroundMaterial: {fileID: 2100000, guid: 784129c7669d4955be4543ccf6f40937, type: 2}
+  displayMaterial: {fileID: 2100000, guid: ee3009f0bfcc4e3e90ac7f2089a11e19, type: 2}
+  renderStars: 0
+  maximumDimension: 512
+  framesPerSecond: 30
