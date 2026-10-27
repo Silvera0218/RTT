@@ -17,15 +17,21 @@ namespace Rotation.Battle
         public float rotateDamping = .82f;
         public float rotateFrequency = 15.5f;
         public float compactStepSeconds = .22f;
-        public float projectionSeconds = .3f;
+        public float projectionSeconds = .4f;
         public float spreadSeconds = 1.2f;
+        public float trailDelaySeconds = .035f;
+        public float trailMaxAlpha = .48f;
+        public float trailFullSpeed = 36f;
+        public float fallParticleStep = .24f;
+        public float fallParticleLife = .46f;
         public void Validate()
         {
             foreach (float value in new[] { softSeconds, rapidBaseSeconds, rapidPerCellSeconds, rapidMaxSeconds,
-                landingSeconds, landingPixels, landingCompression, rotateDamping, rotateFrequency, compactStepSeconds, projectionSeconds, spreadSeconds })
+                landingSeconds, landingPixels, landingCompression, rotateDamping, rotateFrequency, compactStepSeconds, projectionSeconds, spreadSeconds,
+                trailDelaySeconds, trailMaxAlpha, trailFullSpeed, fallParticleStep, fallParticleLife })
                 if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0)
                     throw new InvalidOperationException("Battle motion parameters must be finite and positive.");
-            if (rapidMaxSeconds < rapidBaseSeconds || landingCompression >= 1 || rotateDamping >= 1)
+            if (rapidMaxSeconds < rapidBaseSeconds || landingCompression >= 1 || rotateDamping >= 1 || trailMaxAlpha >= 1)
                 throw new InvalidOperationException("Battle motion limits are invalid.");
         }
         public static float FallProgress(float progress)
@@ -53,13 +59,13 @@ namespace Rotation.Battle
         public static void Fit(float halfWidth, float halfHeight, float width, float height, float spawnHeight,
             float verticalOffsetCells, out float pitch, out float originY)
         {
-            const float minimumHalfExtent = 3, padding = 3, referenceTop = 15;
+            const float minimumHalfExtent = 4, referenceHalfExtent = 3, padding = 3, referenceTop = 15;
             halfWidth = Math.Max(minimumHalfExtent, halfWidth);
             halfHeight = Math.Max(minimumHalfExtent, halfHeight);
             // Preserve the initial layout's axis position. Content growth and spawn-height changes only affect scale.
-            float referencePitch = Math.Max(1, Math.Min(width / (2 * minimumHalfExtent + padding),
-                height / (referenceTop + minimumHalfExtent + padding)));
-            originY = (verticalOffsetCells - (referenceTop - minimumHalfExtent) * .5f) * referencePitch;
+            float referencePitch = Math.Max(1, Math.Min(width / (2 * referenceHalfExtent + padding),
+                height / (referenceTop + referenceHalfExtent + padding)));
+            originY = (verticalOffsetCells - (referenceTop - referenceHalfExtent) * .5f) * referencePitch;
             float verticalRoom = Math.Max(0, height * .5f - Math.Abs(originY));
             // Respect the space on both sides of the fixed axis while retaining the feed-lane zoom limit.
             float top = Math.Max(halfHeight, spawnHeight + 2);
@@ -134,6 +140,95 @@ namespace Rotation.Battle
             Reset(); return true;
         }
         public void Reset() { Rapid = false; softOffset = startOffset = time = 0; }
+    }
+
+    /// <summary>Grid-space history of one falling piece. Projection changes cannot generate a trail.</summary>
+    public sealed class RotationFallTrail
+    {
+        public const int Copies = 4, MaxImages = Copies * 4;
+        private const int Capacity = 32;
+        private readonly struct Sample
+        {
+            public readonly double Time;
+            public readonly float Y;
+            public Sample(double time, float y) { Time = time; Y = y; }
+        }
+        private readonly RotationMotionSettings settings;
+        private readonly Sample[] history = new Sample[Capacity];
+        private readonly RotationCell[] shape = new RotationCell[4];
+        private readonly string[] colors = new string[4];
+        private int first, count, serial, anchorX, cellCount;
+        private float currentY;
+        private double clock, motionStart, lastMovement = double.NegativeInfinity;
+        private double Lifetime => Copies * settings.trailDelaySeconds;
+        public bool Active => count > 1 && clock - lastMovement < Lifetime;
+        public RotationFallTrail(RotationMotionSettings settings) { this.settings = settings; }
+        private Sample At(int index) => history[(first + index) % Capacity];
+        public bool Tick(float delta)
+        {
+            bool visible = Active;
+            if (delta > 0 && !float.IsNaN(delta) && !float.IsInfinity(delta)) clock += delta;
+            return visible || Active;
+        }
+        public void Record(int pieceSerial, IReadOnlyList<RotationBoardCell> cells, float offsetY)
+        {
+            if (cells.Count == 0 || cells.Count > 4) { Clear(); return; }
+            float y = cells[0].y + offsetY;
+            bool continuous = count > 0 && serial == pieceSerial && anchorX == cells[0].x && cellCount == cells.Count;
+            for (int i = 0; continuous && i < cells.Count; i++)
+                continuous = shape[i].x == cells[i].x - cells[0].x && shape[i].y == cells[i].y - cells[0].y && colors[i] == cells[i].color;
+            if (!continuous)
+            {
+                Seed(pieceSerial, cells, y); return;
+            }
+            var previous = At(count - 1);
+            if (previous.Time == clock && count > 1) previous = At(count - 2);
+            if (y > previous.Y + .001f) { Seed(pieceSerial, cells, y); return; }
+            if (y < previous.Y - .001f && clock > previous.Time)
+            {
+                if (lastMovement < previous.Time) motionStart = previous.Time;
+                lastMovement = clock;
+            }
+            currentY = y; Push(y);
+        }
+        private void Seed(int pieceSerial, IReadOnlyList<RotationBoardCell> cells, float y)
+        {
+            Clear(); serial = pieceSerial; anchorX = cells[0].x; cellCount = cells.Count; currentY = y;
+            for (int i = 0; i < cells.Count; i++)
+            {
+                shape[i] = new RotationCell(cells[i].x - anchorX, cells[i].y - cells[0].y);
+                colors[i] = cells[i].color;
+            }
+            Push(y);
+        }
+        private void Push(float y)
+        {
+            if (count > 0 && At(count - 1).Time == clock) { history[(first + count - 1) % Capacity] = new Sample(clock, y); return; }
+            if (count == Capacity) { first = (first + 1) % Capacity; count--; }
+            history[(first + count) % Capacity] = new Sample(clock, y); count++;
+        }
+        public bool Echo(int index, out float offsetY, out float alpha)
+        {
+            offsetY = alpha = 0;
+            if (index < 0 || index >= Copies || !Active) return false;
+            double delay = (index + 1) * settings.trailDelaySeconds, at = clock - delay;
+            if (at < motionStart || at < At(0).Time) return false;
+            for (int i = 1; i < count; i++)
+            {
+                var after = At(i);
+                if (after.Time < at) continue;
+                var before = At(i - 1);
+                float t = (float)((at - before.Time) / (after.Time - before.Time));
+                float y = before.Y + (after.Y - before.Y) * t;
+                offsetY = y - currentY;
+                if (offsetY <= .02f) return false;
+                float speed = offsetY / (float)delay;
+                alpha = settings.trailMaxAlpha * Math.Min(1, speed / settings.trailFullSpeed) * (Copies - index) / Copies;
+                return true;
+            }
+            return false;
+        }
+        public void Clear() { first = count = cellCount = 0; lastMovement = double.NegativeInfinity; motionStart = clock; }
     }
 
     public sealed class RotationLandingMotion

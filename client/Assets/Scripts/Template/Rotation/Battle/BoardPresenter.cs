@@ -20,12 +20,26 @@ namespace Rotation.Battle
         private Vector2 projectionOrigin;
         private float cellPitch;
         private readonly RotationProjectionMotion projection = new RotationProjectionMotion();
+        private readonly RotationFallTrail trail;
+        private readonly RotationFallParticles fallParticles;
+        private readonly RotationScoreParticleGraphic fallGraphic;
+        private readonly RotationScoreParticle[] particleBuffer = new RotationScoreParticle[RotationFallParticles.Capacity];
+        private bool particlesPrepared;
         private RotationBoardFrame animationFrame;
         private readonly RotationBoardFrame liveFrame = new RotationBoardFrame();
         public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
         public float CellWorldSize => cellPitch * root.lossyScale.x;
         public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null, float verticalOffsetCells = 0)
-        { this.items = items; this.itemSprites = itemSprites; this.verticalOffsetCells = verticalOffsetCells; this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>(); pool = new RotationCellPool(template, root); }
+        {
+            this.items = items; this.itemSprites = itemSprites; this.verticalOffsetCells = verticalOffsetCells;
+            this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>();
+            pool = new RotationCellPool(template, root); trail = new RotationFallTrail(settings.Motion);
+            fallParticles = new RotationFallParticles(settings.Motion);
+            var node = new GameObject("FallParticles", typeof(RectTransform), typeof(CanvasRenderer), typeof(RotationScoreParticleGraphic));
+            var rect = (RectTransform)node.transform; rect.SetParent(root, false);
+            rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
+            fallGraphic = node.GetComponent<RotationScoreParticleGraphic>(); fallGraphic.raycastTarget = false;
+        }
 
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
         {
@@ -39,12 +53,14 @@ namespace Rotation.Battle
 
         internal void Prewarm(RotationBattleSimulation model)
         {
+            PrepareParticles();
             // A block may also draw an overlay. Include effect-created cells, active piece, ghost, axis and outline.
-            pool.Reserve(checked(2 * (model.BoardCapacity + 32) + model.OutlineCapacity + 13));
+            pool.Reserve(checked(2 * (model.BoardCapacity + 32) + model.OutlineCapacity + 13 + RotationFallTrail.MaxImages));
         }
 
         public void Prewarm(RotationBoardFrame frame)
         {
+            PrepareParticles();
             PrepareContour(frame.Target);
             int count = contourRuns.Length + 1 + frame.Ghost.Length;
             for (int i = 0; i < frame.Displayed.Count; i++)
@@ -53,7 +69,7 @@ namespace Rotation.Battle
                 count += HasMark(cell) || frame.After != null && frame.After.TryGetValue(cell.id, out var after) && HasMark(after) ? 2 : 1;
             }
             foreach (var cell in frame.Active) count += HasMark(cell) ? 2 : 1;
-            pool.Reserve(count);
+            pool.Reserve(count + RotationFallTrail.MaxImages);
         }
         private static bool HasMark(RotationBoardCell cell)
             => !string.IsNullOrEmpty(cell.effectId) || cell.mirror || cell.diamondMultiplier > 1;
@@ -64,15 +80,43 @@ namespace Rotation.Battle
             contourCells = target;
         }
 
-        public bool TickProjection(float delta) => projection.Tick(delta);
+        public bool TickProjection(float delta)
+        {
+            bool moving = projection.Tick(delta);
+            moving = trail.Tick(delta) || moving;
+            return fallParticles.Tick(delta) || moving;
+        }
         public bool AdjustZoom(float factor) => projection.AdjustZoom(factor, settings.MinimumZoom, settings.MaximumZoom);
-        public void Clear() { pool.Begin(); pool.End(); projection.Reset(); }
+        public void ResetFallEffects() { trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); }
+        public void Clear() { pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects(); }
+        private void PrepareParticles()
+        {
+            if (particlesPrepared) return;
+            fallGraphic.Prepare(particleBuffer); particlesPrepared = true;
+        }
+        internal void CaptureFall(RotationBattleSimulation model, float offset)
+        {
+            liveFrame.Refresh(model);
+            fallParticles.Record(liveFrame.PieceSerial, liveFrame.Active, offset);
+        }
+        internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => fallParticles.Impact(entry, distance);
 
         public void Render(RotationBoardFrame frame, float progress = 1, RotationBattleVisualFrame visual = null)
         {
             var animation = frame.Animation; var target = frame.Target;
             var active = frame.Active; var ghost = frame.Ghost; var displayed = frame.Displayed;
             bool fixedDemo = visual != null && visual.FreezeProjection;
+            float activeOffset = visual?.ActiveOffsetY ?? 0;
+            if (animation == null && !fixedDemo)
+            {
+                trail.Record(frame.PieceSerial, active, activeOffset);
+                fallParticles.Record(frame.PieceSerial, active, activeOffset);
+            }
+            else
+            {
+                trail.Clear(); fallParticles.Break();
+                if (fixedDemo) fallParticles.Clear();
+            }
             float targetSize, targetOrigin;
             if (fixedDemo)
             {
@@ -82,12 +126,21 @@ namespace Rotation.Battle
             else RotationProjectionMotion.Fit(frame.HalfWidth, frame.HalfHeight, root.rect.width, root.rect.height, frame.SpawnHeight,
                 verticalOffsetCells, out targetSize, out targetOrigin);
             projection.SetTarget(targetSize, targetOrigin, settings.Motion.projectionSeconds, immediate: fixedDemo);
-            float size = projection.Pitch * (fixedDemo ? 1 : projection.ManualZoom);
+            float size = projection.Pitch * (fixedDemo ? 1 : settings.BoardZoom * projection.ManualZoom);
             Vector2 origin = new Vector2(0, projection.OriginY);
             if (visual?.Landing != null)
                 origin += new Vector2(visual.Landing.OffsetX, visual.Landing.OffsetY) / (canvas != null ? Mathf.Max(.001f, canvas.scaleFactor) : 1);
             Vector2 Position(float x, float y) => origin + new Vector2(x, y) * size;
             projectionOrigin = origin; cellPitch = size;
+            for (int i = 0; i < fallParticles.Count; i++)
+            {
+                var p = fallParticles.At(i);
+                Color tint = Color.Lerp(RotationScoreFeedback.CellColor(p.Color), Color.white, p.Whiten);
+                tint.a = p.Alpha;
+                particleBuffer[i].Position = Position(p.X, p.Y);
+                particleBuffer[i].Size = p.Size * size; particleBuffer[i].Color = tint;
+            }
+            fallGraphic.SetCount(fallParticles.Count);
             Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
             pool.Begin();
             var outlineSprite = settings.OutlineSprite;
@@ -113,6 +166,9 @@ namespace Rotation.Battle
                     pool.Draw(Position(c.x, c.y), cellSize, ghostSprite, new Color(1, 1, 1, settings.GhostAlpha));
             }
             var after = frame.After;
+            for (int echo = RotationFallTrail.Copies - 1; echo >= 0; echo--)
+                if (trail.Echo(echo, out float lag, out float alpha)) foreach (var cell in active)
+                    DrawBlock(Position(cell.x, cell.y + activeOffset + lag), cellSize, cell.color, new Color(1, 1, 1, alpha));
             for (int i = 0; i < displayed.Count; i++)
             {
                 var c = displayed[i];
@@ -145,6 +201,8 @@ namespace Rotation.Battle
             if (animation == null) foreach (var c in active)
             { var p = Position(c.x, c.y + (visual?.ActiveOffsetY ?? 0)); DrawBlock(p, cellSize, c.color, Color.white); DrawEffect(p, cellSize, c); }
             pool.End();
+            // Contact flecks must remain visible over the two touching blocks.
+            if (fallParticles.Count > 0) fallGraphic.rectTransform.SetAsLastSibling();
         }
         private void DrawBlock(Vector2 position, Vector2 size, string id, Color color, float angle = 0)
         {
@@ -157,6 +215,6 @@ namespace Rotation.Battle
             var item = items?.IsVisible(id) == true ? items.Get(id) : null; var sprite = item != null ? itemSprites?.Get(item.SpriteName) : null;
             if (sprite != null) pool.Draw(position, size * .72f, sprite, Color.white, angle);
         }
-        public void Dispose() => pool.Dispose();
+        public void Dispose() { pool.Dispose(); UnityEngine.Object.Destroy(fallGraphic.gameObject); }
     }
 }

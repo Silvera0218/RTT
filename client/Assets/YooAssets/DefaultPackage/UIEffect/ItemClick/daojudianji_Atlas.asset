@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a6b194f808b1af6499c93410e504af42, type: 3}
   m_Name: daojudianji_Atlas
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   atlasFile: {fileID: 4900000, guid: f67a613052996b34abd9bb93073e69d0, type: 3}
   materials:
   - {fileID: 2100000, guid: f95daa68800e646428571b950f92e975, type: 2}

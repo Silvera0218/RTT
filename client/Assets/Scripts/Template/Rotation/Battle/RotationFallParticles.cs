@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using Rotation.Levels;
+
+namespace Rotation.Battle
+{
+    /// <summary>Distance-spaced square flecks in board coordinates, independent of the simulation and camera.</summary>
+    public sealed class RotationFallParticles
+    {
+        public const int Capacity = 320;
+        public struct Particle
+        {
+            public float X, Y, VelocityX, VelocityY, Gravity, Age, Life, InitialSize, Opacity, Whiten;
+            public string Color;
+            public float Size => InitialSize * (1 - .65f * Age / Life);
+            public float Alpha => Opacity * (1 - Age / Life);
+        }
+        private readonly RotationMotionSettings settings;
+        private readonly Particle[] particles = new Particle[Capacity];
+        private readonly RotationCell[] shape = new RotationCell[4];
+        private readonly string[] colors = new string[4];
+        private int first, count, serial, anchorX, cellCount;
+        private float previousY, remainder;
+        private double clock, previousTime;
+        private bool tracking;
+        private uint random = 0x81734a21u;
+        public int Count => count;
+        public Particle At(int index) => particles[(first + index) % Capacity];
+        public RotationFallParticles(RotationMotionSettings settings) { this.settings = settings; }
+        private float Random01()
+        { random = unchecked(random * 1664525u + 1013904223u); return (random >> 8) / 16777216f; }
+
+        public bool Tick(float delta)
+        {
+            bool visible = count > 0;
+            if (delta <= 0 || float.IsNaN(delta) || float.IsInfinity(delta)) return visible;
+            clock += delta;
+            int alive = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var p = At(i); p.Age += delta;
+                if (p.Age >= p.Life) continue;
+                p.X += p.VelocityX * delta;
+                p.Y += p.VelocityY * delta - .5f * p.Gravity * delta * delta;
+                p.VelocityY -= p.Gravity * delta;
+                particles[(first + alive++) % Capacity] = p;
+            }
+            count = alive;
+            return visible;
+        }
+        public void Record(int pieceSerial, IReadOnlyList<RotationBoardCell> cells, float offsetY)
+        {
+            if (cells.Count == 0 || cells.Count > 4) { Break(); return; }
+            float y = cells[0].y + offsetY;
+            bool continuous = tracking && serial == pieceSerial && anchorX == cells[0].x && cellCount == cells.Count;
+            for (int i = 0; continuous && i < cells.Count; i++)
+                continuous = shape[i].x == cells[i].x - cells[0].x && shape[i].y == cells[i].y - cells[0].y && colors[i] == cells[i].color;
+            if (!continuous || y > previousY + .001f)
+            {
+                Break(); tracking = true; serial = pieceSerial; anchorX = cells[0].x; cellCount = cells.Count;
+                for (int i = 0; i < cells.Count; i++)
+                { shape[i] = new RotationCell(cells[i].x - anchorX, cells[i].y - cells[0].y); colors[i] = cells[i].color; }
+                previousY = y; previousTime = clock; return;
+            }
+            float travel = previousY - y;
+            if (travel > .001f && clock > previousTime)
+            {
+                float speed = travel / (float)(clock - previousTime);
+                float strength = .35f + .65f * Math.Min(1, speed / settings.trailFullSpeed);
+                // Sample the path between frames; only the top cell in each column emits.
+                for (float distance = settings.fallParticleStep - remainder; distance <= travel + .0001f; distance += settings.fallParticleStep)
+                    for (int i = 0; i < cells.Count; i++)
+                    {
+                        bool top = true;
+                        for (int j = 0; j < cells.Count; j++)
+                            if (cells[j].x == cells[i].x && cells[j].y > cells[i].y) { top = false; break; }
+                        if (top) Emit(cells[i].x, cells[i].y + offsetY + travel - distance + .48f, cells[i].color, strength);
+                    }
+                remainder = (remainder + travel) % settings.fallParticleStep;
+                if (settings.fallParticleStep - remainder < .0001f) remainder = 0;
+            }
+            previousY = y; previousTime = clock;
+        }
+        private void Emit(float x, float y, string color, float strength)
+        {
+            if (count == Capacity) { first = (first + 1) % Capacity; count--; }
+            particles[(first + count++) % Capacity] = new Particle
+            {
+                X = x + (Random01() - .5f) * .95f, Y = y,
+                VelocityX = (Random01() - .5f) * 1.5f, VelocityY = .35f + Random01() * .85f,
+                InitialSize = .09f + Random01() * .14f,
+                Life = settings.fallParticleLife * (.83f + Random01() * .3f),
+                Opacity = (.65f + Random01() * .3f) * strength, Whiten = .12f + Random01() * .3f, Color = color
+            };
+        }
+        public void Impact(RotationBattleEvent entry, int distance)
+        {
+            if (entry.Kind != RotationBattleEventKind.Lock) return;
+            float strength = .45f + .55f * Math.Min(1, Math.Max(0, distance) / 10f);
+            foreach (var cell in entry.Cells)
+                foreach (var direction in RotationBattleGeometry.Neighbours)
+                {
+                    int x = cell.x + direction.x, y = cell.y + direction.y;
+                    bool contact = x == 0 && y == 0;
+                    for (int i = 0; !contact && i < entry.Before.Length; i++)
+                        contact = entry.Before[i].x == x && entry.Before[i].y == y;
+                    if (!contact) continue;
+                    for (int i = 0; i < 10; i++)
+                    {
+                        float tangent = (Random01() - .5f) * .9f;
+                        float speed = (2.5f + Random01() * 4) * strength;
+                        float spread = (Random01() - .5f) * 5 * strength;
+                        if (count == Capacity) { first = (first + 1) % Capacity; count--; }
+                        particles[(first + count++) % Capacity] = new Particle
+                        {
+                            X = cell.x + direction.x * .42f - direction.y * tangent,
+                            Y = cell.y + direction.y * .42f + direction.x * tangent,
+                            VelocityX = -direction.x * speed - direction.y * spread,
+                            VelocityY = -direction.y * speed + direction.x * spread + 1.5f,
+                            Gravity = 10, InitialSize = .10f + Random01() * .12f,
+                            Life = settings.fallParticleLife * (1 + Random01() * .3f),
+                            Opacity = .85f + Random01() * .15f, Whiten = .2f + Random01() * .35f, Color = cell.color
+                        };
+                    }
+                }
+        }
+        public void Break() { tracking = false; remainder = 0; }
+        public void Clear() { first = count = 0; Break(); }
+    }
+}

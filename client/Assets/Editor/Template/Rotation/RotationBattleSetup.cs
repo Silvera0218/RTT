@@ -17,7 +17,9 @@ namespace MiniGameKit.Template.Editor
         public const string MainPath = "Assets/YooAssets/DefaultPackage/UIPrefab/MainView.prefab";
         public const string PresentationPath = "Assets/YooAssets/DefaultPackage/Input/RotationBattlePresentation.asset";
         public const string ScoreStylePath = "Assets/YooAssets/DefaultPackage/Input/RotationScoreStyle.asset";
-        private static readonly string[] ButtonPaths = { "LeftBtn", "RightBtn", "DownBtn", "RotateBtn" };
+        private static readonly string[] ButtonPaths = { "Panel/DownArea/LeftBtn", "Panel/DownArea/RightBtn", "Panel/RightArea/RotateBtn" };
+        private static readonly RotationBattleCommand[] ButtonCommands = {
+            RotationBattleCommand.Left, RotationBattleCommand.Right, RotationBattleCommand.Rotate };
         [Serializable] private sealed class ConstRows { public global::ConstCfg[] rows; }
 
         [MenuItem("MiniGameKit/Rotation/Battle/Rebind Prefabs")]
@@ -110,7 +112,8 @@ namespace MiniGameKit.Template.Editor
             if (battle == null || battle.GetComponent<BattleView>() == null) throw new InvalidOperationException("BattleView is not bound.");
             battle.GetComponent<BattleView>().ValidateBindings();
             ValidateScoreProgressPresentation(battle);
-            foreach (string path in ButtonPaths.Select(p => "Panel/DownArea/" + p)
+            ValidateControlPresentation(battle);
+            foreach (string path in ButtonPaths
                 .Concat(new[] { "Panel/RightArea/FastDropBtn", "Panel/LeftArea/FastDropBtn", "Panel/TopArea/PauseBtn" }))
             {
                 var button = Get<Button>(battle, path);
@@ -173,14 +176,75 @@ namespace MiniGameKit.Template.Editor
         public static void BindLayoutCommands(GameObject root)
         {
             var fields = new SerializedObject(Get<BattleView>(root, ""));
+            var rotate = root.transform.Find("Panel/RightArea/RotateBtn") ?? Node(root, "Panel/DownArea/RotateBtn");
+            rotate.SetParent(Node(root, "Panel/RightArea"), false);
             var commands = new RotationBattleCommandButton[ButtonPaths.Length];
-            for (int i = 0; i < commands.Length; i++) commands[i] = Command(root, "Panel/DownArea/" + ButtonPaths[i], i);
+            for (int i = 0; i < commands.Length; i++) commands[i] = Command(root, ButtonPaths[i], (int)ButtonCommands[i]);
             SetArray(fields, "sharedCommands", commands);
             Set(fields, "fastDropA", Command(root, "Panel/RightArea/FastDropBtn", 4));
             Set(fields, "fastDropB", Command(root, "Panel/LeftArea/FastDropBtn", 4));
             Node(root, "Panel/RightArea/FastDropBtn").gameObject.SetActive(true);
             Node(root, "Panel/LeftArea/FastDropBtn").gameObject.SetActive(false);
+            ConfigureControlPresentation(root);
             fields.ApplyModifiedPropertiesWithoutUndo();
+        }
+        private static void ConfigureControlPresentation(GameObject root)
+        {
+            var movement = (RectTransform)Node(root, "Panel/DownArea");
+            movement.anchorMin = movement.anchorMax = new Vector2(.5f, 0);
+            movement.pivot = new Vector2(.5f, .5f);
+            movement.anchoredPosition = Vector2.zero;
+            movement.sizeDelta = Vector2.zero;
+            foreach (string side in new[] { "LeftArea", "RightArea" })
+            {
+                var area = (RectTransform)Node(root, "Panel/" + side);
+                area.anchorMin = new Vector2(area.anchorMin.x, 0);
+                area.anchorMax = new Vector2(area.anchorMax.x, 1);
+                area.sizeDelta = new Vector2(area.sizeDelta.x, 0);
+            }
+            var down = root.transform.Find("Panel/DownArea/DownBtn");
+            if (down != null) down.gameObject.SetActive(false);
+            // Preserve PSD sizes and centered movement spacing; lower the controls for thumb reach.
+            SetControl(root, "Panel/DownArea/LeftBtn", "control_left", new Vector2(.5f, 0), new Vector2(-146.5f, 249.5f), new Vector2(252, 171));
+            SetControl(root, "Panel/DownArea/RightBtn", "control_right", new Vector2(.5f, 0), new Vector2(146.5f, 249.5f), new Vector2(252, 171));
+            SetControl(root, "Panel/RightArea/RotateBtn", "control_rotate", new Vector2(1, 0), new Vector2(-107, 700), new Vector2(168, 168));
+            SetControl(root, "Panel/RightArea/FastDropBtn", "control_hard_drop", new Vector2(1, 0), new Vector2(-107, 508), new Vector2(168, 168));
+            SetControl(root, "Panel/LeftArea/FastDropBtn", "control_hard_drop", new Vector2(0, 0), new Vector2(107, 508), new Vector2(168, 168));
+        }
+        private static void SetControl(GameObject root, string path, string spriteName, Vector2 anchor, Vector2 position, Vector2 size)
+        {
+            var image = Get<Image>(root, path);
+            image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/BattleUI/" + spriteName + ".png")
+                ?? throw new InvalidOperationException("Battle control sprite missing: " + spriteName);
+            image.color = Color.white; image.preserveAspect = true; image.type = Image.Type.Simple;
+            var rect = image.rectTransform;
+            rect.anchorMin = rect.anchorMax = anchor; rect.pivot = new Vector2(.5f, .5f);
+            rect.anchoredPosition = position; rect.sizeDelta = size; rect.localScale = Vector3.one;
+        }
+        private static void ValidateControlPresentation(GameObject root)
+        {
+            var left = Get<Image>(root, "Panel/DownArea/LeftBtn");
+            var right = Get<Image>(root, "Panel/DownArea/RightBtn");
+            var movement = (RectTransform)Node(root, "Panel/DownArea");
+            if (left.sprite == null || left.sprite.name != "control_left" || right.sprite == null || right.sprite.name != "control_right"
+                || movement.anchorMin != new Vector2(.5f, 0) || movement.anchorMax != new Vector2(.5f, 0)
+                || movement.anchoredPosition != Vector2.zero || movement.sizeDelta != Vector2.zero
+                || left.rectTransform.sizeDelta != right.rectTransform.sizeDelta
+                || left.rectTransform.anchoredPosition.x != -right.rectTransform.anchoredPosition.x
+                || left.rectTransform.anchoredPosition.y != right.rectTransform.anchoredPosition.y)
+                throw new InvalidOperationException("Battle movement controls must use matching PSD sprites and remain centered.");
+            foreach (string side in new[] { "LeftArea", "RightArea" })
+            {
+                var area = (RectTransform)Node(root, "Panel/" + side);
+                if (area.anchorMin.y != 0 || area.anchorMax.y != 1 || area.sizeDelta.y != 0)
+                    throw new InvalidOperationException("Battle side controls must anchor to the screen bottom.");
+            }
+            var down = root.transform.Find("Panel/DownArea/DownBtn");
+            if (down != null && down.gameObject.activeSelf)
+                throw new InvalidOperationException("The slow drop control must remain hidden.");
+            if (Get<Image>(root, "Panel/RightArea/RotateBtn").sprite?.name != "control_rotate"
+                || Get<Image>(root, "Panel/RightArea/FastDropBtn").sprite?.name != "control_hard_drop")
+                throw new InvalidOperationException("Battle action controls require the PSD sprites.");
         }
         private static RotationBattleCommandButton Command(GameObject root, string path, int command)
         {

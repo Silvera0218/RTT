@@ -38,10 +38,12 @@ namespace MiniGameKit.Template.Editor
             var effectLayer = new SerializedObject(battle.GetComponent<RotationBattleEffects>()).FindProperty("overlay").objectReferenceValue as RectTransform;
             var boardLayer = new SerializedObject(battle.GetComponent<BattleView>()).FindProperty("boardRoot").objectReferenceValue as RectTransform;
             var popup = fields.FindProperty("popup").objectReferenceValue as RotationScorePopup;
+            var hudLayer = battle.transform.Find("Panel/TopArea");
             if (layer == effectLayer || layer.parent != effectLayer.parent || layer.parent != boardLayer.parent
                 || layer.GetSiblingIndex() <= effectLayer.GetSiblingIndex() || layer.GetSiblingIndex() <= boardLayer.GetSiblingIndex()
+                || hudLayer == null || hudLayer.parent != layer.parent || layer.GetSiblingIndex() <= hudLayer.GetSiblingIndex()
                 || popup.transform.parent != layer || popup.transform.GetSiblingIndex() != layer.childCount - 1)
-                throw new InvalidOperationException("Score feedback must follow the board and effect branches, with its popup above particles and all battle effects.");
+                throw new InvalidOperationException("Score feedback must render above the board, battle effects and score HUD, with its popup above particles.");
             Debug.Log("[Rotation.ScoreFeedback] Art names, fixed glyph slots and serialized feedback bindings validated.");
         }
         public static void Bind(GameObject root)

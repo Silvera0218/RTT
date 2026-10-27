@@ -16,7 +16,7 @@ namespace Rotation.Battle
         internal readonly RotationBattleEvent Animation;
         internal readonly RotationSpreadTimeline Spread;
         internal float HalfWidth, HalfHeight;
-        internal int SpawnHeight;
+        internal int SpawnHeight, PieceSerial;
         private readonly RotationBoardCell[] activeBuffer, ghostBuffer;
         internal RotationBoardFrame()
         {
@@ -32,6 +32,7 @@ namespace Rotation.Battle
         internal void Refresh(RotationBattleSimulation model)
         {
             SpawnHeight = model.SpawnHeight;
+            PieceSerial = model.PieceSerial;
             Target = model.PresentationTarget;
             Active = model.FillPieceCells(activeBuffer) > 0 ? activeBuffer : Array.Empty<RotationBoardCell>();
             Ghost = model.FillPieceCells(ghostBuffer, true) > 0 ? ghostBuffer : Array.Empty<RotationBoardCell>();
@@ -41,6 +42,7 @@ namespace Rotation.Battle
         public RotationBoardFrame(RotationBattleSimulation model, RotationBattleEvent animation = null, bool showActive = true)
         {
             SpawnHeight = model.SpawnHeight;
+            PieceSerial = model.PieceSerial;
             Animation = animation; Target = animation?.Target ?? model.Target;
             Active = animation == null && showActive ? model.ActiveCells() : Array.Empty<RotationBoardCell>();
             Ghost = animation == null && showActive ? model.Ghost() : Array.Empty<RotationBoardCell>();
