@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -15,6 +16,7 @@ namespace MiniGameKit.Assets.YooAsset
         private static readonly ConditionalWeakTable<ResourcePackage, PackageStartup> StartupStates =
             new ConditionalWeakTable<ResourcePackage, PackageStartup>();
         private ResourcePackage package;
+        private PackageStartup packageState;
         private bool isDisposed;
 
         public async Task InitializeAsync(
@@ -40,6 +42,7 @@ namespace MiniGameKit.Assets.YooAsset
                     throw new InvalidOperationException("YooAsset package was initialized outside this asset service: " + settings.PackageName);
 
                 package = target;
+                packageState = startup;
                 YooAssets.SetDefaultPackage(target);
                 await PreparePackageAsync(target, startup, configuration, settings, cancellationToken);
             }
@@ -173,12 +176,13 @@ namespace MiniGameKit.Assets.YooAsset
             if (waitForCompletion)
                 throw new NotSupportedException("Synchronous YooAsset loading is unavailable on WebGL. Use IAssetService.LoadAsync.");
 #endif
+            packageState.PrepareLoad(package, address);
             AssetHandle handle = package.LoadAssetAsync(address, assetType);
 #if !UNITY_WEBGL || UNITY_EDITOR
             if (waitForCompletion)
                 handle.WaitForAsyncComplete();
 #endif
-            return new YooAssetPackageOperation(handle);
+            return new YooAssetPackageOperation(handle, package, packageState, address);
         }
 
         public IScenePackageOperation LoadScene(
@@ -189,8 +193,9 @@ namespace MiniGameKit.Assets.YooAsset
             RequirePackage();
             if (waitForCompletion)
                 throw new NotSupportedException("YooAsset scene loading is asynchronous only.");
+            packageState.PrepareLoad(package, address);
             SceneHandle handle = package.LoadSceneAsync(address, mode);
-            return new YooScenePackageOperation(handle);
+            return new YooScenePackageOperation(handle, package, packageState, address);
         }
 
         public void Dispose()
@@ -210,6 +215,73 @@ namespace MiniGameKit.Assets.YooAsset
         {
             public readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
             public string Configuration;
+            private Dictionary<string, AssetInfo> failedAssets;
+            private bool cleanupPending;
+
+            public void ReleaseHandle(ResourcePackage owner, HandleBase handle, string address)
+            {
+                // Capture status before Release invalidates the native handle. Cancellation
+                // or a type mismatch alone must not evict successfully loaded resources.
+                AssetInfo failedAsset = handle.IsValid && handle.Status == EOperationStatus.Failed
+                    ? handle.GetAssetInfo() : null;
+                handle.Release();
+                if (failedAsset == null || failedAsset.IsInvalid)
+                    return;
+
+                if (failedAssets == null)
+                    failedAssets = new Dictionary<string, AssetInfo>();
+                failedAssets[address] = failedAsset;
+                cleanupPending = true;
+                TryCleanup(owner, failedAsset);
+                // Keep the entry until the next load: a dependency may still be in flight,
+                // or another failed caller may still hold a reference at this point.
+            }
+
+            public void PrepareLoad(ResourcePackage owner, string address)
+            {
+                if (failedAssets == null || failedAssets.Count == 0)
+                    return;
+
+                // YooAsset calls stay on Unity's thread. Revisit only failed resources,
+                // including shared dependencies, before creating any new native handles.
+                if (cleanupPending)
+                {
+                    cleanupPending = false;
+                    foreach (KeyValuePair<string, AssetInfo> failed in failedAssets)
+                    {
+                        if (failed.Key != address && !TryCleanup(owner, failed.Value))
+                            cleanupPending = true;
+                    }
+                }
+
+                // An unrelated load must not consume this resource's retry marker while
+                // its dependency is still running. Remove it only as its own retry begins;
+                // a new failure will register it again when that handle is released.
+                if (failedAssets.TryGetValue(address, out AssetInfo retryAsset))
+                {
+                    if (TryCleanup(owner, retryAsset))
+                        failedAssets.Remove(address);
+                    else
+                        cleanupPending = true;
+                }
+            }
+
+            private static bool TryCleanup(ResourcePackage owner, AssetInfo asset)
+            {
+                try
+                {
+                    // The SDK protects referenced/in-flight providers and bundle loaders.
+                    // Do not force-unload bundles or change the package-wide cache policy.
+                    owner.TryUnloadUnusedAsset(asset);
+                    return true;
+                }
+                catch (Exception exception)
+                {
+                    // A cleanup error must not replace the original load/cancellation error.
+                    UnityEngine.Debug.LogException(exception);
+                    return false;
+                }
+            }
         }
 
         private void RequirePackage()
@@ -297,10 +369,16 @@ namespace MiniGameKit.Assets.YooAsset
         private sealed class YooAssetPackageOperation : IAssetPackageOperation
         {
             private AssetHandle handle;
+            private readonly ResourcePackage owner;
+            private readonly PackageStartup state;
+            private readonly string address;
 
-            public YooAssetPackageOperation(AssetHandle handle)
+            public YooAssetPackageOperation(AssetHandle handle, ResourcePackage owner, PackageStartup state, string address)
             {
                 this.handle = handle ?? throw new ArgumentNullException(nameof(handle));
+                this.owner = owner;
+                this.state = state;
+                this.address = address;
             }
 
             public Task Completion => handle.Task;
@@ -310,18 +388,27 @@ namespace MiniGameKit.Assets.YooAsset
 
             public void Dispose()
             {
-                handle?.Release();
+                if (handle == null)
+                    return;
+                AssetHandle released = handle;
                 handle = null;
+                state.ReleaseHandle(owner, released, address);
             }
         }
 
         private sealed class YooScenePackageOperation : IScenePackageOperation
         {
             private SceneHandle handle;
+            private readonly ResourcePackage owner;
+            private readonly PackageStartup state;
+            private readonly string address;
 
-            public YooScenePackageOperation(SceneHandle handle)
+            public YooScenePackageOperation(SceneHandle handle, ResourcePackage owner, PackageStartup state, string address)
             {
                 this.handle = handle ?? throw new ArgumentNullException(nameof(handle));
+                this.owner = owner;
+                this.state = state;
+                this.address = address;
             }
 
             public Task Completion => handle.Task;
@@ -334,11 +421,12 @@ namespace MiniGameKit.Assets.YooAsset
                 if (handle == null)
                     return;
 
-                if (handle.SceneObject.IsValid() && handle.SceneObject.isLoaded)
-                    handle.UnloadAsync();
-                else
-                    handle.Release();
+                SceneHandle released = handle;
                 handle = null;
+                if (released.SceneObject.IsValid() && released.SceneObject.isLoaded)
+                    released.UnloadAsync();
+                else
+                    state.ReleaseHandle(owner, released, address);
             }
         }
     }
