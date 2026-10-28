@@ -36,9 +36,9 @@ MonoBehaviour:
     scale: 1
   - id: 4
     prefab: {fileID: 1140, guid: 8d68675bf4145899adaad822233beada, type: 3}
-    playback: 2
+    playback: 3
     animation: animation
-    loopAnimation: animation2
+    loopAnimation:
     capacity: 1
     scale: 1
   - id: 5

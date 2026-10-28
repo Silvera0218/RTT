@@ -2960,9 +2960,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   successAnchor: {fileID: 880200000000000002}
   failAnchor: {fileID: 880200000000000004}
-  successArtwork:
-  - {fileID: 913004195061358930}
-  - {fileID: 503728033770914229}
+  successArtwork: []
   failArtwork:
   - {fileID: 1808410644129692606}
   - {fileID: 5798546808493213856}
