@@ -44,12 +44,7 @@ namespace MiniGameKit
         /// <summary>Plays a caller-owned clip through the global sound-effects gain.</summary>
         public static void PlayOneShot(AudioClip clip, float volume = 1f, float pitch = 1f)
         {
-            if (clip == null || soundEffectsVolume <= 0) return;
-            var audioSource = GetSource();
-            if (audioSource == null) return;
-            audioSource.pitch = pitch;
-            audioSource.PlayOneShot(clip, Mathf.Clamp01(volume));
-            OneShotPlayed?.Invoke(clip, Mathf.Clamp01(volume), pitch);
+            SubmitOneShot(clip, volume, pitch);
         }
 
         public static void Configure(Transform root)
@@ -176,19 +171,25 @@ namespace MiniGameKit
         private static void Play(ref AudioClip clip, System.Func<AudioClip> factory, float volume, float pitch)
         {
             if (soundEffectsVolume <= 0) return;
-            AudioSource audioSource = GetSource();
-            if (audioSource == null)
-            {
-                return;
-            }
 
             if (clip == null)
             {
                 clip = factory();
             }
 
+            SubmitOneShot(clip, volume, pitch);
+        }
+
+        private static void SubmitOneShot(AudioClip clip, float volume, float pitch)
+        {
+            if (clip == null || soundEffectsVolume <= 0) return;
+            AudioSource audioSource = GetSource();
+            if (audioSource == null) return;
+
+            float gain = Mathf.Clamp01(volume);
             audioSource.pitch = pitch;
-            audioSource.PlayOneShot(clip, volume);
+            audioSource.PlayOneShot(clip, gain);
+            OneShotPlayed?.Invoke(clip, gain, pitch);
         }
 
         private static AudioSource GetSource()
