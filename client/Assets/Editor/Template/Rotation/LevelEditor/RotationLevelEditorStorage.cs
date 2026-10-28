@@ -24,11 +24,35 @@ namespace Rotation.LevelEditor
         public const string TemplatePath = "Assets/Editor/Template/Rotation/LevelEditor/ContourTemplates.json";
         [Serializable] private sealed class Templates { public RotationContourTemplate[] templates = Array.Empty<RotationContourTemplate>(); }
         public static string AbsolutePath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", RotationLevelDocument.AssetPath));
+        public static string DraftPath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "UserSettings/RotationLevelEditor.draft.json"));
         public static RotationLevelDocument Load()
         {
             var document = RotationLevelJson.Parse(File.ReadAllText(AbsolutePath, Encoding.UTF8));
             RotationLevelValidator.Validate(document).ThrowIfInvalid();
             return document;
+        }
+        public static RotationLevelDocument LoadDraft()
+        {
+            var document = RotationLevelJson.Parse(File.ReadAllText(DraftPath, Encoding.UTF8));
+            if (document.levels.Length == 0 || document.levels.Any(l => l.phases.Length == 0))
+                throw new FormatException("草稿至少需要一关，每关至少需要一个阶段");
+            return document;
+        }
+        public static void SaveDraft(RotationLevelDocument document)
+        {
+            // Drafts may contain unfinished contours; full validation happens on application.
+            string json = JsonUtility.ToJson(document, true) + "\n";
+            Directory.CreateDirectory(Path.GetDirectoryName(DraftPath));
+            WriteJson(DraftPath, json);
+        }
+        public static RotationLevelDocument MergeLevel(RotationLevelDocument applied, RotationLevelConfig level)
+        {
+            var result = applied.Clone();
+            int index = Array.FindIndex(result.levels, l => l.id == level.id);
+            if (index >= 0) result.levels[index] = level.Clone();
+            else result.levels = result.levels.Concat(new[] { level.Clone() }).ToArray();
+            RotationLevelValidator.Validate(result).ThrowIfInvalid();
+            return result;
         }
         public static RotationContourTemplate[] LoadTemplates()
         {
@@ -45,16 +69,20 @@ namespace Rotation.LevelEditor
             string path = AbsolutePath;
             string current = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null;
             if (current != expectedDiskText) throw new IOException("关卡文件已被外部修改，请先重新载入后再保存。");
+            WriteJson(path, json);
+            AssetDatabase.ImportAsset(RotationLevelDocument.AssetPath);
+        }
+        private static void WriteJson(string path, string json)
+        {
             string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(temporary, json, new UTF8Encoding(false));
-                RotationLevelValidator.Validate(RotationLevelJson.Parse(File.ReadAllText(temporary, Encoding.UTF8))).ThrowIfInvalid();
+                RotationLevelJson.Parse(File.ReadAllText(temporary, Encoding.UTF8));
                 if (File.Exists(path)) File.Replace(temporary, path, null);
                 else File.Move(temporary, path);
             }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
-            AssetDatabase.ImportAsset(RotationLevelDocument.AssetPath);
         }
         [MenuItem("MiniGameKit/Rotation/Validate Level Data")]
         public static void ValidateSaved()

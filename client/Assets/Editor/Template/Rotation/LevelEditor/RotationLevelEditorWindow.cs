@@ -13,7 +13,8 @@ namespace Rotation.LevelEditor
     public sealed class RotationLevelEditorWindow : EditorWindow
     {
         [SerializeField] private RotationLevelWorkspace workspace;
-        [SerializeField] private string savedState, diskText;
+        [SerializeField] private string savedState, diskText, appliedState;
+        [SerializeField] private bool draftStorageInitialized;
         [SerializeField] private int levelIndex, phaseIndex, brushSize = 1, generatorSource, phaseCountChoice, previewColor;
         [SerializeField] private bool brushEnabled, erase;
         private ReorderableList levelList, phaseList;
@@ -26,16 +27,18 @@ namespace Rotation.LevelEditor
         private int paintUndoGroup;
         private RotationCell? lastPaint;
         private string status, error;
+        private bool hasPendingApplication;
         private RotationLevelValidation validation;
         private RotationLevelDocument previewDocument;
         private RotationPhaseConfig[] previewPhases;
         private int previewIndex;
         private string previewLevelId;
+        private static readonly int[] PhaseCounts = { 0, 2, 3, 4, 5, 7 };
 
         private RotationLevelDocument Document => workspace.document;
         private RotationLevelConfig Level => Document.levels[levelIndex];
         private RotationPhaseConfig Phase => Level.phases[phaseIndex];
-        private int DesiredPhaseCount => phaseCountChoice == 0 ? RotationContourGenerator.PhaseCountForLevel(levelIndex + 1) : new[] { 0, 3, 5, 7 }[phaseCountChoice];
+        private int DesiredPhaseCount => phaseCountChoice == 0 ? RotationContourGenerator.PhaseCountForLevel(levelIndex + 1) : PhaseCounts[Mathf.Clamp(phaseCountChoice, 0, PhaseCounts.Length - 1)];
         private static string NewId(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N");
 
         [MenuItem("MiniGameKit/Rotation/Level Editor")]
@@ -43,7 +46,7 @@ namespace Rotation.LevelEditor
         private void OnEnable()
         {
             minSize = new Vector2(1050, 690);
-            saveChangesMessage = "关卡有未保存的修改，是否保存到正式JSON？";
+            saveChangesMessage = "关卡草稿有未保存的修改，是否保存草稿？保存草稿不会应用到正式游戏。";
             Undo.undoRedoPerformed += OnUndo;
             try
             {
@@ -52,7 +55,15 @@ namespace Rotation.LevelEditor
                 sprites = new[] { "lightblue", "deepblue", "orange", "yellow", "green", "purple", "pink" }
                     .Select(c => AssetDatabase.LoadAssetAtPath<Sprite>(root + "sq_" + c + ".png")).ToArray();
                 axis = AssetDatabase.LoadAssetAtPath<Sprite>(root + "sq_center.png");
-                if (workspace == null) Reload(); else Changed();
+                if (!draftStorageInitialized)
+                    phaseCountChoice = Array.IndexOf(PhaseCounts, new[] { 0, 3, 5, 7 }[Mathf.Clamp(phaseCountChoice, 0, 3)]);
+                if (workspace == null || (!draftStorageInitialized && File.Exists(RotationLevelEditorStorage.DraftPath))) Reload();
+                else
+                {
+                    if (appliedState == null) appliedState = JsonUtility.ToJson(RotationLevelJson.Parse(diskText));
+                    Changed();
+                }
+                draftStorageInitialized = true;
             }
             catch (Exception e) { error = e.Message; }
         }
@@ -74,7 +85,9 @@ namespace Rotation.LevelEditor
             levelIndex = Mathf.Clamp(levelIndex, 0, Document.levels.Length - 1);
             phaseIndex = Mathf.Clamp(phaseIndex, 0, Level.phases.Length - 1);
             validation = RotationLevelValidator.Validate(Document);
-            hasUnsavedChanges = JsonUtility.ToJson(Document) != savedState;
+            string currentState = JsonUtility.ToJson(Document);
+            hasUnsavedChanges = currentState != savedState;
+            hasPendingApplication = currentState != appliedState;
             levelList = null; phaseList = null; Repaint();
         }
         private void Edit(string name, Action action)
@@ -84,23 +97,39 @@ namespace Rotation.LevelEditor
         }
         private void Reload()
         {
-            var loaded = RotationLevelEditorStorage.Load();
+            var applied = RotationLevelEditorStorage.Load();
+            bool hasDraft = File.Exists(RotationLevelEditorStorage.DraftPath);
+            var loaded = hasDraft ? RotationLevelEditorStorage.LoadDraft() : applied.Clone();
             if (workspace == null) { workspace = CreateInstance<RotationLevelWorkspace>(); workspace.hideFlags = HideFlags.HideAndDontSave; }
             Undo.ClearUndo(workspace); workspace.document = loaded;
             diskText = File.ReadAllText(RotationLevelEditorStorage.AbsolutePath, Encoding.UTF8);
-            savedState = JsonUtility.ToJson(loaded); error = null; status = "已载入正式关卡数据";
+            savedState = JsonUtility.ToJson(loaded); appliedState = JsonUtility.ToJson(applied);
+            error = null; status = hasDraft ? "已载入编辑草稿；应用此关 / 全部应用才会更新正式游戏。" : "已从正式配置建立工作副本；可保存草稿后继续编辑。";
             previewDocument = null; previewPhases = null; Changed();
         }
         private bool Save()
         {
             try
             {
-                RotationLevelEditorStorage.Save(Document, diskText);
-                diskText = File.ReadAllText(RotationLevelEditorStorage.AbsolutePath, Encoding.UTF8);
+                RotationLevelEditorStorage.SaveDraft(Document);
                 savedState = JsonUtility.ToJson(Document); hasUnsavedChanges = false; error = null;
-                status = "已保存。下次运行时加载使用此版本，当前对局快照不变。"; return true;
+                status = "草稿已保存，关闭或重开编辑器可继续编辑；正式游戏配置未改变。"; return true;
             }
             catch (Exception e) { error = e.Message; return false; }
+        }
+        private void Apply(bool all)
+        {
+            try
+            {
+                var applied = all ? Document.Clone() : RotationLevelEditorStorage.MergeLevel(RotationLevelJson.Parse(diskText), Level);
+                RotationLevelValidator.Validate(applied).ThrowIfInvalid();
+                if (!Save()) return;
+                RotationLevelEditorStorage.Save(applied, diskText);
+                diskText = File.ReadAllText(RotationLevelEditorStorage.AbsolutePath, Encoding.UTF8);
+                appliedState = JsonUtility.ToJson(applied); Changed(); error = null;
+                status = all ? "全部关卡已应用到正式配置，下次加载生效。" : Level.name + "已应用，其他关卡的正式配置保持原样；下次加载生效。";
+            }
+            catch (Exception e) { error = e.Message; }
         }
         public override void SaveChanges() { if (Save()) base.SaveChanges(); }
         public override void DiscardChanges() { Reload(); base.DiscardChanges(); }
@@ -109,11 +138,18 @@ namespace Rotation.LevelEditor
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                if (GUILayout.Button("保存 JSON", EditorStyles.toolbarButton)) { if (workspace != null) Save(); }
-                if (GUILayout.Button("重新载入", EditorStyles.toolbarButton) && (!hasUnsavedChanges || EditorUtility.DisplayDialog("重新载入", "放弃窗口中未保存的修改？", "重新载入", "取消"))) Try(Reload);
+                using (new EditorGUI.DisabledScope(workspace?.document == null))
+                {
+                    if (GUILayout.Button(new GUIContent("保存草稿", "保存编辑草稿；不会更新正式游戏配置"), EditorStyles.toolbarButton)) Save();
+                    if (GUILayout.Button(new GUIContent("应用此关", "按关卡ID更新正式配置中的此关；新关追加到末尾，其他关卡与顺序不变"), EditorStyles.toolbarButton)) Apply(false);
+                    if (GUILayout.Button(new GUIContent("全部应用", "将整份草稿应用到正式配置，包括关卡排序、增加和删除"), EditorStyles.toolbarButton)) Apply(true);
+                }
+                if (GUILayout.Button("重新载入", EditorStyles.toolbarButton) && (!hasUnsavedChanges || EditorUtility.DisplayDialog("重新载入草稿", "放弃窗口中未保存的修改并重新载入草稿？", "重新载入", "取消"))) Try(Reload);
                 if (GUILayout.Button("导入 JSON / JS", EditorStyles.toolbarButton)) Import();
+                using (new EditorGUI.DisabledScope(workspace?.document == null))
+                    if (GUILayout.Button("识图工具", EditorStyles.toolbarButton)) RotationImageWindow.Open(this);
                 if (GUILayout.Button("校验", EditorStyles.toolbarButton) && workspace != null) { Changed(); status = validation.Errors.Count == 0 ? "数据校验通过" : "数据存在错误"; }
-                GUILayout.FlexibleSpace(); GUILayout.Label(hasUnsavedChanges ? "● 未保存" : "已保存", EditorStyles.miniLabel);
+                GUILayout.FlexibleSpace(); GUILayout.Label((hasUnsavedChanges ? "● 草稿未保存" : "草稿已保存") + (hasPendingApplication ? " · 待应用" : " · 已应用"), EditorStyles.miniLabel);
             }
             if (workspace?.document == null) { EditorGUILayout.HelpBox(error ?? "关卡数据尚未加载", MessageType.Error); return; }
             if (templates == null) { EditorGUILayout.HelpBox(error ?? "母版未加载，请重新打开窗口", MessageType.Error); return; }
@@ -141,7 +177,7 @@ namespace Rotation.LevelEditor
                     diskText = File.Exists(RotationLevelEditorStorage.AbsolutePath) ? File.ReadAllText(RotationLevelEditorStorage.AbsolutePath, Encoding.UTF8) : null;
                 }
                 Edit("导入关卡", () => { workspace.document = imported; levelIndex = phaseIndex = 0; });
-                status = "已导入工作副本，保存后生效";
+                status = "已导入工作副本；保存草稿后可继续编辑，应用此关 / 全部应用后才更新正式游戏。";
             });
         }
         private void BuildLists()
@@ -237,7 +273,7 @@ namespace Rotation.LevelEditor
             GUILayout.Label(m.CellCount + "格  ·  平均曼哈顿半径 " + m.AverageManhattanRadius.ToString("F2") + "  ·  坐标 -6～6", EditorStyles.miniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("图片生成轮廓")) RotationImageWindow.Open(this);
+                if (GUILayout.Button(new GUIContent("识图工具", "导入或粘贴图片，生成13×13轮廓"))) RotationImageWindow.Open(this);
                 if (GUILayout.Button("特征外扩一步")) PreviewSingle(RotationContourGenerator.Expand(Phase.cells, Phase.cells.Length + 6));
                 if (GUILayout.Button("清空")) Edit("清空轮廓", () => Phase.cells = Array.Empty<RotationCell>());
                 if (GUILayout.Button("填充外框")) Edit("填充外框", () => Phase.cells = Enumerable.Range(-3, 7).SelectMany(y => Enumerable.Range(-3, 7).Select(x => new RotationCell(x, y))).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.y)) == 3).ToArray());
@@ -285,24 +321,26 @@ namespace Rotation.LevelEditor
         }
         private void DrawProperties()
         {
-            propertiesScroll = EditorGUILayout.BeginScrollView(propertiesScroll);
-            EditorGUI.BeginChangeCheck();
-            string ln = EditorGUILayout.TextField("关卡名称", Level.name);
-            string pn = EditorGUILayout.TextField("阶段名称", Phase.name);
-            string id = EditorGUILayout.TextField("阶段 ID", Phase.id);
-            int style = EditorGUILayout.Popup("风格", Phase.style == "object" ? 1 : 0, new[] { "经典几何", "实物轮廓" });
-            int goal = EditorGUILayout.IntField("整关目标分", Level.Goal), drops = EditorGUILayout.IntField("整关投放次数", Level.Drops);
-            if (EditorGUI.EndChangeCheck()) Edit("修改关卡属性", () => { Level.name = ln; Phase.name = pn; Phase.id = id; Phase.style = style == 1 ? "object" : "geometry"; Level.SetBudget(goal, drops); });
-            EditorGUILayout.LabelField("关卡 ID", Level.id, EditorStyles.miniLabel);
-            EditorGUILayout.Space(); GUILayout.Label("程序化阶段生成", EditorStyles.boldLabel);
-            var sources = new[] { "按当前关号自动", "本关最后阶段", "当前选中阶段" }.Concat(templates.Select(t => "[母版] " + t.name)).ToArray();
-            generatorSource = EditorGUILayout.Popup("终态来源", generatorSource, sources);
-            phaseCountChoice = EditorGUILayout.Popup("阶段数", phaseCountChoice, new[] { "自动（" + RotationContourGenerator.PhaseCountForLevel(levelIndex + 1) + "）", "3", "5", "7" });
-            if (GUILayout.Button("生成本关阶段预览")) Try(GenerateCurrent);
-            if (GUILayout.Button("生成1～20关预览")) Try(() => { previewDocument = RotationLevelEditorStorage.GenerateAll(Document, templates); previewPhases = null; previewIndex = 0; });
-            if (previewPhases != null || previewDocument != null) DrawGenerationPreview();
-            EditorGUILayout.HelpBox("当前只预览轮廓。手绘与排序不会自动重建阶段或改变ID。保存JSON后，下次加载生效。", MessageType.Info);
-            EditorGUILayout.EndScrollView();
+            using (var scroll = new EditorGUILayout.ScrollViewScope(propertiesScroll))
+            {
+                propertiesScroll = scroll.scrollPosition;
+                EditorGUI.BeginChangeCheck();
+                string ln = EditorGUILayout.TextField("关卡名称", Level.name);
+                string pn = EditorGUILayout.TextField("阶段名称", Phase.name);
+                string id = EditorGUILayout.TextField("阶段 ID", Phase.id);
+                int style = EditorGUILayout.Popup("风格", Phase.style == "object" ? 1 : 0, new[] { "经典几何", "实物轮廓" });
+                int goal = EditorGUILayout.IntField("整关目标分", Level.Goal), drops = EditorGUILayout.IntField("整关投放次数", Level.Drops);
+                if (EditorGUI.EndChangeCheck()) Edit("修改关卡属性", () => { Level.name = ln; Phase.name = pn; Phase.id = id; Phase.style = style == 1 ? "object" : "geometry"; Level.SetBudget(goal, drops); });
+                EditorGUILayout.LabelField("关卡 ID", Level.id, EditorStyles.miniLabel);
+                EditorGUILayout.Space(); GUILayout.Label("程序化阶段生成", EditorStyles.boldLabel);
+                var sources = new[] { "按当前关号自动", "本关最后阶段", "当前选中阶段" }.Concat(templates.Select(t => "[母版] " + t.name)).ToArray();
+                generatorSource = EditorGUILayout.Popup("终态来源", generatorSource, sources);
+                phaseCountChoice = EditorGUILayout.Popup("阶段数", phaseCountChoice, new[] { "自动（" + RotationContourGenerator.PhaseCountForLevel(levelIndex + 1) + "）", "2", "3", "4", "5", "7" });
+                if (GUILayout.Button("生成本关阶段预览")) Try(GenerateCurrent);
+                if (GUILayout.Button("生成1～20关预览")) Try(() => { previewDocument = RotationLevelEditorStorage.GenerateAll(Document, templates); previewPhases = null; previewIndex = 0; });
+                if (previewPhases != null || previewDocument != null) DrawGenerationPreview();
+                EditorGUILayout.HelpBox("生成结果先预览，采用后更新草稿。保存草稿不会修改游戏；应用此关 / 全部应用才写入正式配置，下次加载生效。", MessageType.Info);
+            }
         }
         private void GenerateCurrent()
         {
@@ -331,21 +369,33 @@ namespace Rotation.LevelEditor
         private bool previewSingle;
         private void DrawGenerationPreview()
         {
-            var phases = previewDocument != null ? previewDocument.levels[previewIndex / 100].phases : previewPhases;
+            RotationPhaseConfig[] phases;
+            int index;
             if (previewDocument != null)
             {
-                int li = EditorGUILayout.IntSlider("预览关卡", previewIndex / 100 + 1, 1, previewDocument.levels.Length) - 1;
-                int pi = EditorGUILayout.IntSlider("预览阶段", previewIndex % 100 + 1, 1, previewDocument.levels[li].phases.Length) - 1;
-                previewIndex = li * 100 + pi; phases = previewDocument.levels[li].phases;
+                var levels = previewDocument.levels;
+                if (levels == null || levels.Length == 0) { EditorGUILayout.HelpBox("没有可预览的关卡", MessageType.Info); return; }
+                int li = Mathf.Clamp(previewIndex / 100, 0, levels.Length - 1);
+                li = Mathf.Clamp(EditorGUILayout.IntSlider("预览关卡", li + 1, 1, levels.Length), 1, levels.Length) - 1;
+                phases = levels[li].phases;
+                if (phases == null || phases.Length == 0) { EditorGUILayout.HelpBox("当前关卡没有可预览的阶段", MessageType.Info); return; }
+                int pi = Mathf.Clamp(previewIndex % 100, 0, phases.Length - 1);
+                index = Mathf.Clamp(EditorGUILayout.IntSlider("预览阶段", pi + 1, 1, phases.Length), 1, phases.Length) - 1;
+                previewIndex = li * 100 + index;
             }
-            else previewIndex = EditorGUILayout.IntSlider("预览阶段", previewIndex + 1, 1, phases.Length) - 1;
-            int index = previewDocument != null ? previewIndex % 100 : previewIndex;
+            else
+            {
+                phases = previewPhases;
+                if (phases == null || phases.Length == 0) { EditorGUILayout.HelpBox("没有可预览的阶段", MessageType.Info); return; }
+                previewIndex = Mathf.Clamp(previewIndex, 0, phases.Length - 1);
+                index = previewIndex = Mathf.Clamp(EditorGUILayout.IntSlider("预览阶段", previewIndex + 1, 1, phases.Length), 1, phases.Length) - 1;
+            }
             var area = GUILayoutUtility.GetRect(245, 245); var rect = new Rect(area.x, area.y, 245, 245);
             RotationGridPreview.Draw(rect, phases[index].cells, sprites?[previewColor], axis);
             GUILayout.Label(string.Join(" → ", phases.Select(p => p.cells.Length + "格")), EditorStyles.wordWrappedMiniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("应用预览"))
+                if (GUILayout.Button(new GUIContent("采用预览", "只更新工作草稿；正式生效请点击应用此关或全部应用")))
                 {
                     if (previewDocument != null) { var doc = previewDocument; Edit("批量生成关卡", () => { workspace.document = doc; levelIndex = phaseIndex = 0; }); }
                     else if (previewLevelId == Level.id)
@@ -358,13 +408,19 @@ namespace Rotation.LevelEditor
                 if (GUILayout.Button("取消")) { previewPhases = null; previewDocument = null; previewSingle = false; }
             }
         }
-        public bool ApplyImage(RotationCell[] cells, int mode, string expectedLevelId, string expectedPhaseId)
+        internal bool MatchesImageTarget(string expectedLevelId, string expectedPhaseId) =>
+            workspace?.document != null && Level.id == expectedLevelId && Phase.id == expectedPhaseId;
+
+        internal string ImageTargetLabel => Level.name + " · " + Phase.name;
+
+        public bool ApplyImage(RotationCell[] cells, int mode, string expectedLevelId, string expectedPhaseId, out string applyError)
         {
+            applyError = null;
             try
             {
-                if (Level.id != expectedLevelId || Phase.id != expectedPhaseId) throw new InvalidOperationException("选中关卡或阶段已变化，请重新打开图片窗口");
+                if (!MatchesImageTarget(expectedLevelId, expectedPhaseId)) throw new InvalidOperationException("选中关卡或阶段已变化，请从当前阶段重新打开识图工具");
                 if (cells == null || cells.Length == 0) throw new InvalidOperationException("图片未生成有效轮廓");
-                if (mode == 2) { previewSingle = false; SetGeneratedPreview(RotationContourGenerator.GeneratePhases(cells, DesiredPhaseCount, Level.phases.Last().name), "object"); return true; }
+                if (mode == 2) { previewSingle = false; SetGeneratedPreview(RotationContourGenerator.GeneratePhases(cells, DesiredPhaseCount, Level.phases.Last().name), "object"); error = null; return true; }
                 Edit("应用图片轮廓", () =>
                 {
                     if (mode == 1) { var p = Phase.Clone(); p.id = NewId("phase"); p.name = "阶段" + (Level.phases.Length + 1); Level.phases = Level.phases.Concat(new[] { p }).ToArray(); phaseIndex = Level.phases.Length - 1; }
@@ -372,7 +428,7 @@ namespace Rotation.LevelEditor
                 });
                 error = null; return true;
             }
-            catch (Exception e) { error = e.Message; return false; }
+            catch (Exception e) { error = applyError = e.Message; return false; }
         }
         public string SelectedLevelId => Level.id;
         public string SelectedPhaseId => Phase.id;

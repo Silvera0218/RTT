@@ -39,7 +39,7 @@ namespace Rotation.LevelEditor
         private static RotationCell Add(RotationCell a, RotationCell b) => new RotationCell(a.x + b.x, a.y + b.y);
         private static bool Origin(RotationCell c) => c.x == 0 && c.y == 0;
         private static int Round(double n) => (int)Math.Floor(n + .5);
-        public static int PhaseCountForLevel(int level) => level <= 5 ? 3 : level <= 10 ? 5 : 7;
+        public static int PhaseCountForLevel(int level) => level <= 2 ? 2 : level <= 5 ? 3 : level <= 10 ? 4 : 5;
         public static RotationCell[] Sanitize(IEnumerable<RotationCell> cells, int bound = 6) => (cells ?? Enumerable.Empty<RotationCell>())
             .Where(c => !Origin(c) && Math.Abs((long)c.x) <= bound && Math.Abs((long)c.y) <= bound).Distinct().OrderByDescending(c => c.y).ThenBy(c => c.x).ToArray();
         public static Metrics ComputeMetrics(IEnumerable<RotationCell> cells)
