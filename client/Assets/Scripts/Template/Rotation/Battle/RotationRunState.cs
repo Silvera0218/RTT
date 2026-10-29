@@ -158,18 +158,6 @@ namespace Rotation.Battle
             Make(-1,0, 0,0, 1,0, -1,-1), Make(-1,0, 0,0, 0,1, 1,1),
             Make(-1,1, 0,1, 0,0, 1,0)
         };
-        private static readonly RotationCell[][][] Orientations = BuildOrientations();
-        private static RotationCell[][][] BuildOrientations()
-        {
-            var result = new RotationCell[Cells.Length][][];
-            for (int i = 0; i < Cells.Length; i++)
-            {
-                result[i] = new RotationCell[4][]; result[i][0] = Cells[i];
-                for (int turn = 1; turn < 4; turn++) result[i][turn] = Clockwise(result[i][turn - 1]);
-            }
-            return result;
-        }
-        internal static RotationCell[][] SharedOrientations(string type) => Orientations[Array.IndexOf(Types, type)];
         public static bool IsType(string type) => Array.IndexOf(Types, type) >= 0;
         public static RotationCell[] Get(string type)
             => (RotationCell[])SharedShape(type).Clone();
