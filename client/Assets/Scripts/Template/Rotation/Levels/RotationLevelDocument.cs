@@ -82,8 +82,6 @@ namespace Rotation.Levels
                 if (string.IsNullOrWhiteSpace(level.id) || !levels.Add(level.id)) result.Errors.Add(lp + " ID为空或重复");
                 if (string.IsNullOrWhiteSpace(level.name)) result.Errors.Add(lp + "名称为空");
                 if (level.phases == null || level.phases.Length == 0) { result.Errors.Add(lp + "至少需要一阶段"); continue; }
-                int standard = i < 2 ? 2 : i < 5 ? 3 : i < 10 ? 4 : 5;
-                if (level.phases.Length != standard) result.Warnings.Add(lp + "阶段数为" + level.phases.Length + "，生成默认值为" + standard);
                 for (int j = 0; j < level.phases.Length; j++)
                 {
                     var phase = level.phases[j]; string pp = lp + " / 阶段" + (j + 1);

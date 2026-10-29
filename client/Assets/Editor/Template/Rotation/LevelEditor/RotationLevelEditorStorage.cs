@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using Rotation.Levels;
 using UnityEditor;
 using UnityEditor.Build;
@@ -11,6 +10,8 @@ using UnityEngine;
 
 namespace Rotation.LevelEditor
 {
+    public enum RotationPhaseCountMode { KeepCurrent, Suggested, Custom }
+
     [Serializable]
     public sealed class RotationContourTemplate
     {
@@ -58,8 +59,9 @@ namespace Rotation.LevelEditor
         {
             string path = Path.GetFullPath(Path.Combine(Application.dataPath, "..", TemplatePath));
             var result = JsonUtility.FromJson<Templates>(File.ReadAllText(path, Encoding.UTF8))?.templates;
-            if (result == null || result.Length != 26 || result.Select(t => t.id).Distinct(StringComparer.Ordinal).Count() != result.Length)
-                throw new FormatException("v5的26个轮廓母版缺失或ID重复");
+            if (result == null || result.Length == 0 || result.Any(t => t == null || string.IsNullOrWhiteSpace(t.id))
+                || result.Select(t => t.id).Distinct(StringComparer.Ordinal).Count() != result.Length)
+                throw new FormatException("轮廓母版缺失或ID重复");
             return result;
         }
         public static void Save(RotationLevelDocument document, string expectedDiskText)
@@ -94,26 +96,70 @@ namespace Rotation.LevelEditor
 
         public static RotationPhaseConfig[] CreatePhases(RotationLevelConfig level, RotationContourGenerator.GeneratedPhase[] generated, string style, int goal, int drops)
         {
-            return generated.Select((p, i) => new RotationPhaseConfig { id = i == 0 ? level.id : level.id + "-phase-" + (i + 1),
-                name = p.Name, style = style, goal = goal, drops = drops, cells = p.Cells }).ToArray();
+            var phases = generated.Select((p, i) => new RotationPhaseConfig
+            {
+                id = i < level.phases.Length && !string.IsNullOrWhiteSpace(level.phases[i].id)
+                    ? level.phases[i].id : "phase-" + Guid.NewGuid().ToString("N"),
+                name = p.Name, style = style, goal = goal, drops = drops, cells = (RotationCell[])p.Cells.Clone()
+            }).ToArray();
+            RotationLevelValidator.Validate(new RotationLevelDocument { levels = new[] {
+                new RotationLevelConfig { id = level.id, name = level.name, phases = phases }
+            } }).ThrowIfInvalid();
+            return phases;
         }
 
-        /// <summary>Matches v5 generateProceduralLevels({levelCount:20,preserveExistingFinal:true}). It is never called on import.</summary>
-        public static RotationLevelDocument GenerateAll(RotationLevelDocument existing, RotationContourTemplate[] templates)
+        public static int ResolvePhaseCount(RotationPhaseCountMode mode, int levelNumber, int currentCount, int customCount)
         {
-            var result = new RotationLevelDocument { levels = new RotationLevelConfig[20] };
-            for (int i = 0; i < result.levels.Length; i++)
+            switch (mode)
             {
-                var template = templates[i % templates.Length];
-                var old = i < existing.levels.Length ? existing.levels[i] : null;
-                var final = old?.phases?.LastOrDefault(); bool preserve = final?.cells != null && final.cells.Length >= 20;
-                string style = preserve ? final.style : template.style;
-                string shape = preserve && !string.IsNullOrEmpty(final.name) && !Regex.IsMatch(final.name, @"^阶段\d+$") ? final.name : template.name;
-                var level = new RotationLevelConfig { id = old?.id ?? template.id, name = "第" + (i + 1) + "关" };
-                level.phases = CreatePhases(level, RotationContourGenerator.GeneratePhases(preserve ? final.cells : template.cells, RotationContourGenerator.PhaseCountForLevel(i + 1), shape),
-                    style, preserve ? final.goal : template.goal, preserve ? final.drops : template.drops);
-                result.levels[i] = level;
+                case RotationPhaseCountMode.KeepCurrent: return currentCount;
+                case RotationPhaseCountMode.Suggested: return RotationContourGenerator.PhaseCountForLevel(levelNumber);
+                case RotationPhaseCountMode.Custom: return customCount;
+                default: throw new ArgumentOutOfRangeException(nameof(mode));
             }
+        }
+
+        public static RotationLevelDocument GenerateRange(RotationLevelDocument existing, int first, int last,
+            RotationPhaseCountMode mode, int customCount, bool allowExpansion)
+        {
+            if (first < 0 || last < first || last >= existing.levels.Length) throw new ArgumentOutOfRangeException(nameof(first), "请选择有效的关卡范围。");
+            var result = existing.Clone();
+            for (int i = first; i <= last; i++)
+            {
+                var level = result.levels[i]; var final = level.phases.Last();
+                try
+                {
+                    level.phases = CreatePhases(level, RotationContourGenerator.GeneratePhases(final.cells,
+                        ResolvePhaseCount(mode, i + 1, level.phases.Length, customCount), final.name, allowExpansion),
+                        final.style, level.Goal, level.Drops);
+                }
+                catch (Exception e) { throw new InvalidOperationException("第" + (i + 1) + "关生成失败：" + e.Message, e); }
+            }
+            return result;
+        }
+
+        public static RotationLevelDocument AppendLevels(RotationLevelDocument existing, RotationContourTemplate[] templates,
+            int count, RotationPhaseCountMode mode, int customCount, bool allowExpansion)
+        {
+            if (count <= 0) throw new ArgumentOutOfRangeException(nameof(count), "新增关卡数必须为正整数。");
+            if (mode == RotationPhaseCountMode.KeepCurrent) throw new ArgumentException("新增关卡请选择建议数量或自定义数量。", nameof(mode));
+            if (templates == null || templates.Length == 0) throw new ArgumentException("没有可用母版。", nameof(templates));
+            var result = existing.Clone(); var levels = result.levels.ToList();
+            checked { _ = levels.Count + count; }
+            for (int n = 0; n < count; n++)
+            {
+                int i = levels.Count; var template = templates[i % templates.Length];
+                var level = new RotationLevelConfig { id = "level-" + Guid.NewGuid().ToString("N"), name = "第" + (i + 1) + "关" };
+                try
+                {
+                    level.phases = CreatePhases(level, RotationContourGenerator.GeneratePhases(template.cells,
+                        ResolvePhaseCount(mode, i + 1, 0, customCount), template.name, allowExpansion),
+                        template.style, template.goal, template.drops);
+                }
+                catch (Exception e) { throw new InvalidOperationException("新增第" + (i + 1) + "关失败：" + e.Message, e); }
+                levels.Add(level);
+            }
+            result.levels = levels.ToArray();
             return result;
         }
     }

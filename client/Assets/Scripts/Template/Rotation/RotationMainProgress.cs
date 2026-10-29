@@ -7,7 +7,7 @@ namespace Rotation
     {
         public bool HasProgress { get; }
         public int LevelNumber { get; }
-        public int DisplayLevelNumber => Math.Min(99, LevelNumber);
+        public int DisplayLevelNumber => LevelNumber;
         public int TotalScore { get; }
         public int BestScore { get; }
 

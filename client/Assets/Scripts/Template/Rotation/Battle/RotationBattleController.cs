@@ -200,6 +200,7 @@ namespace Rotation.Battle
                 if (IsTutorial && tutorialTransitionStarted && !Busy) tutorialTransitionTime += Math.Max(0, delta);
                 NotifySettlement(); return;
             }
+            if (source.CancelPendingTap) doubleTap.Reset();
             if (frame.HasGesture)
             {
                 var gesture = frame.Gesture;
@@ -210,17 +211,22 @@ namespace Rotation.Battle
                     {
                         case InputDirection.Left: Command(RotationBattleCommand.Left); break;
                         case InputDirection.Right: Command(RotationBattleCommand.Right); break;
-                        case InputDirection.Up: Command(RotationBattleCommand.Rotate); break;
                     }
                 }
-                else if (doubleTap.Tap(clock, gesture.StartPosition, view.Presentation.DoubleTapSeconds, view.Presentation.DoubleTapDistance * gesturePixelScale))
-                    Command(RotationBattleCommand.HardDrop);
+                else if (gesture.Kind == InputGestureKind.Tap)
+                {
+                    var tap = doubleTap.Tap(clock, gesture.StartPosition, view.Presentation.DoubleTapSeconds,
+                        view.Presentation.DoubleTapDistance * gesturePixelScale);
+                    if (tap == RotationTapResult.Double) Command(RotationBattleCommand.HardDrop);
+                    else if (tap == RotationTapResult.Single) Command(RotationBattleCommand.Rotate);
+                }
             }
             if (boundary != inputBoundary) return;
             bool freshKey = false;
             foreach (var pair in Keys)
                 if (frame.IsKeyPressed(pair.key))
                 {
+                    doubleTap.Reset();
                     freshKey = true;
                     heldKey = null;
                     if (Repeats(pair.command)) { heldKey = pair.key; held = null; repeatTime = view.Presentation.HoldDelay; }
@@ -235,6 +241,7 @@ namespace Rotation.Battle
                 repeatTime -= delta;
                 if (repeatTime <= 0)
                 {
+                    doubleTap.Reset();
                     var command = repeating.Value;
                     repeatTime += command == RotationBattleCommand.Down ? view.Presentation.DownRepeat : view.Presentation.MoveRepeat;
                     Command(command);
@@ -242,6 +249,9 @@ namespace Rotation.Battle
             }
             if (boundary != inputBoundary) return;
             if (Busy || model.Status != RotationRunStatus.Playing) return;
+            // Process this frame's tap first: a matching second release wins over timeout.
+            if (doubleTap.ConsumeSingle(clock, view.Presentation.DoubleTapSeconds)) Command(RotationBattleCommand.Rotate);
+            if (boundary != inputBoundary) return;
             if (!IsTutorial)
             {
                 fallTime += delta;
