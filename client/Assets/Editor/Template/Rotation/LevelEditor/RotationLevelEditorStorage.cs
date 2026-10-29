@@ -94,13 +94,21 @@ namespace Rotation.LevelEditor
             foreach (var warning in validation.Warnings) Debug.LogWarning("[Rotation关卡] " + warning);
         }
 
-        public static RotationPhaseConfig[] CreatePhases(RotationLevelConfig level, RotationContourGenerator.GeneratedPhase[] generated, string style, int goal, int drops)
+        public static RotationColorTarget[] FilterTargets(RotationColorTarget[] targets, RotationCell[] cells)
+        {
+            var footprint = new System.Collections.Generic.HashSet<RotationCell>(cells ?? Array.Empty<RotationCell>());
+            return (targets ?? Array.Empty<RotationColorTarget>()).Where(t => footprint.Contains(new RotationCell(t.x, t.y))).ToArray();
+        }
+
+        public static RotationPhaseConfig[] CreatePhases(RotationLevelConfig level, RotationContourGenerator.GeneratedPhase[] generated, string style, int goal, int drops,
+            RotationColorTarget[] colorTargets = null)
         {
             var phases = generated.Select((p, i) => new RotationPhaseConfig
             {
                 id = i < level.phases.Length && !string.IsNullOrWhiteSpace(level.phases[i].id)
                     ? level.phases[i].id : "phase-" + Guid.NewGuid().ToString("N"),
-                name = p.Name, style = style, goal = goal, drops = drops, cells = (RotationCell[])p.Cells.Clone()
+                name = p.Name, style = style, goal = goal, drops = drops, cells = (RotationCell[])p.Cells.Clone(),
+                colorTargets = FilterTargets(colorTargets, p.Cells)
             }).ToArray();
             RotationLevelValidator.Validate(new RotationLevelDocument { levels = new[] {
                 new RotationLevelConfig { id = level.id, name = level.name, phases = phases }
@@ -131,7 +139,7 @@ namespace Rotation.LevelEditor
                 {
                     level.phases = CreatePhases(level, RotationContourGenerator.GeneratePhases(final.cells,
                         ResolvePhaseCount(mode, i + 1, level.phases.Length, customCount), final.name, allowExpansion),
-                        final.style, level.Goal, level.Drops);
+                        final.style, level.Goal, level.Drops, final.colorTargets);
                 }
                 catch (Exception e) { throw new InvalidOperationException("第" + (i + 1) + "关生成失败：" + e.Message, e); }
             }

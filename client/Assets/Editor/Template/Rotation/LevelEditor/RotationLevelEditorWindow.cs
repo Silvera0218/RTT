@@ -20,6 +20,8 @@ namespace Rotation.LevelEditor
         [SerializeField] private int customPhaseCount = 7, rangeFirst = 1, rangeLast = 1, appendCount = 1;
         [SerializeField] private bool allowExpansion, appendCustom;
         [SerializeField] private bool brushEnabled, erase;
+        [SerializeField] private bool paintColors;
+        [SerializeField] private int requiredColor;
         private ReorderableList levelList, phaseList;
         private Vector2 levelScroll, phaseScroll, propertiesScroll, validationScroll;
         private RotationContourTemplate[] templates;
@@ -37,6 +39,8 @@ namespace Rotation.LevelEditor
         private int previewIndex, previewLevelIndex;
         private string previewLevelId, previewPhaseId, previewBaseState;
         private bool showValidation = true;
+        internal static readonly string[] TargetColorIds = { "I", "J", "L", "O", "S", "T", "Z" };
+        internal static readonly string[] TargetColorNames = { "青", "蓝", "橙", "黄", "绿", "紫", "粉" };
 
         private RotationLevelDocument Document => workspace.document;
         private RotationLevelConfig Level => Document.levels[levelIndex];
@@ -266,19 +270,29 @@ namespace Rotation.LevelEditor
                 brushSize = new[] { 1, 3, 5 }[EditorGUILayout.Popup(Array.IndexOf(new[] { 1, 3, 5 }, brushSize), new[] { "1×1", "3×3", "5×5" }, GUILayout.Width(65))];
                 previewColor = EditorGUILayout.Popup(previewColor, new[] { "青", "蓝", "橙", "黄", "绿", "紫", "粉" }, GUILayout.Width(55));
             }
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                paintColors = GUILayout.Toggle(paintColors, "颜色要求画笔", "Button");
+                requiredColor = EditorGUILayout.Popup(requiredColor, new[] { "任意颜色", "青", "蓝", "橙", "黄", "绿", "紫", "粉" });
+                if (GUILayout.Button("全部不限色")) Edit("清除颜色要求", () => Phase.colorTargets = Array.Empty<RotationColorTarget>());
+            }
             float side = Mathf.Max(260, Mathf.Min(position.width - 565, position.height - 255));
             Rect area = GUILayoutUtility.GetRect(side, side, GUILayout.ExpandWidth(true));
             Rect rect = new Rect(area.center.x - side / 2, area.y, side, side);
-            RotationGridPreview.Draw(rect, Phase.cells, sprites?[previewColor], axis);
+            RotationGridPreview.Draw(rect, Phase.cells, sprites?[previewColor], axis, Phase.colorTargets);
             Paint(rect);
             var m = RotationContourGenerator.ComputeMetrics(Phase.cells);
-            GUILayout.Label(m.CellCount + "格  ·  平均曼哈顿半径 " + m.AverageManhattanRadius.ToString("F2") + "  ·  坐标 -6～6", EditorStyles.miniLabel);
+            GUILayout.Label(m.CellCount + "格  ·  指定颜色 " + (Phase.colorTargets?.Length ?? 0) + "格  ·  坐标 -6～6", EditorStyles.miniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button(new GUIContent("识图工具", "导入或粘贴图片，生成13×13轮廓"))) RotationImageWindow.Open(this);
                 if (GUILayout.Button("特征外扩一步")) PreviewSingle(RotationContourGenerator.Expand(Phase.cells, Phase.cells.Length + 6));
-                if (GUILayout.Button("清空")) Edit("清空轮廓", () => Phase.cells = Array.Empty<RotationCell>());
-                if (GUILayout.Button("填充外框")) Edit("填充外框", () => Phase.cells = Enumerable.Range(-3, 7).SelectMany(y => Enumerable.Range(-3, 7).Select(x => new RotationCell(x, y))).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.y)) == 3).ToArray());
+                if (GUILayout.Button("清空")) Edit("清空轮廓", () => { Phase.cells = Array.Empty<RotationCell>(); Phase.colorTargets = Array.Empty<RotationColorTarget>(); });
+                if (GUILayout.Button("填充外框")) Edit("填充外框", () =>
+                {
+                    Phase.cells = Enumerable.Range(-3, 7).SelectMany(y => Enumerable.Range(-3, 7).Select(x => new RotationCell(x, y))).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.y)) == 3).ToArray();
+                    Phase.colorTargets = RotationLevelEditorStorage.FilterTargets(Phase.colorTargets, Phase.cells);
+                });
             }
             DrawValidation();
         }
@@ -314,7 +328,7 @@ namespace Rotation.LevelEditor
             {
                 GUIUtility.hotControl = paintControl; painting = true; lastPaint = null;
                 Undo.IncrementCurrentGroup(); paintUndoGroup = Undo.GetCurrentGroup();
-                Undo.RegisterCompleteObjectUndo(workspace, "绘制轮廓");
+                Undo.RegisterCompleteObjectUndo(workspace, paintColors ? "绘制颜色要求" : "绘制轮廓");
             }
             if (painting && (e.type == EventType.MouseDown || e.type == EventType.MouseDrag) && rect.Contains(e.mousePosition))
             {
@@ -324,14 +338,23 @@ namespace Rotation.LevelEditor
                 if (!lastPaint.HasValue || !lastPaint.Value.Equals(c))
                 {
                     var set = new HashSet<RotationCell>(Phase.cells); int half = brushEnabled ? brushSize / 2 : 0;
+                    var targets = (Phase.colorTargets ?? Array.Empty<RotationColorTarget>()).ToDictionary(t => new RotationCell(t.x, t.y));
                     bool remove = brushEnabled ? erase : set.Contains(c);
                     for (int dy = -half; dy <= half; dy++) for (int dx = -half; dx <= half; dx++)
                     {
                         var p = new RotationCell(x + dx, y + dy);
                         if (p.x == 0 && p.y == 0 || Math.Abs(p.x) > 6 || Math.Abs(p.y) > 6) continue;
-                        if (remove) set.Remove(p); else set.Add(p);
+                        if (paintColors)
+                        {
+                            if (!set.Contains(p)) continue;
+                            if (requiredColor == 0 || erase) targets.Remove(p);
+                            else targets[p] = new RotationColorTarget { x = p.x, y = p.y, color = TargetColorIds[requiredColor - 1] };
+                        }
+                        else if (remove) { set.Remove(p); targets.Remove(p); }
+                        else set.Add(p);
                     }
-                    Phase.cells = RotationContourGenerator.Sanitize(set); lastPaint = c;
+                    Phase.cells = RotationContourGenerator.Sanitize(set);
+                    Phase.colorTargets = RotationLevelEditorStorage.FilterTargets(targets.Values.ToArray(), Phase.cells); lastPaint = c;
                     previewPhases = null; previewDocument = null; EditorUtility.SetDirty(workspace); Changed();
                 }
                 e.Use();
@@ -398,14 +421,14 @@ namespace Rotation.LevelEditor
         {
             ClearPreview();
             var final = Level.phases.Last(); var template = templates[levelIndex % templates.Length];
-            RotationCell[] cells; string style, shape;
+            RotationCell[] cells; string style, shape; RotationColorTarget[] colors = null;
             if (generatorSource == 1 || generatorSource == 2)
-            { var p = generatorSource == 1 ? final : Phase; cells = p.cells; style = p.style; shape = p.name; }
+            { var p = generatorSource == 1 ? final : Phase; cells = p.cells; style = p.style; shape = p.name; colors = p.colorTargets; }
             else if (generatorSource >= 3)
             { var t = templates[generatorSource - 3]; cells = t.cells; style = t.style; shape = t.name; }
             else
-            { bool preserve = final.cells.Length > 0; cells = preserve ? final.cells : template.cells; style = preserve ? final.style : template.style; shape = preserve ? final.name : template.name; }
-            SetGeneratedPreview(RotationContourGenerator.GeneratePhases(cells, DesiredPhaseCount, shape, allowExpansion), style);
+            { bool preserve = final.cells.Length > 0; cells = preserve ? final.cells : template.cells; style = preserve ? final.style : template.style; shape = preserve ? final.name : template.name; colors = preserve ? final.colorTargets : null; }
+            SetGeneratedPreview(RotationContourGenerator.GeneratePhases(cells, DesiredPhaseCount, shape, allowExpansion), style, colors);
         }
         private void ClearPreview()
         { previewDocument = null; previewPhases = null; previewSingle = false; previewBaseState = null; }
@@ -414,16 +437,16 @@ namespace Rotation.LevelEditor
             previewDocument = document; previewPhases = null; previewSingle = false;
             previewLevelIndex = first; previewIndex = 0; previewBaseState = JsonUtility.ToJson(Document); Repaint();
         }
-        private void SetGeneratedPreview(RotationContourGenerator.GeneratedPhase[] generated, string style)
+        private void SetGeneratedPreview(RotationContourGenerator.GeneratedPhase[] generated, string style, RotationColorTarget[] colors = null)
         {
-            var phases = RotationLevelEditorStorage.CreatePhases(Level, generated, style, Level.Goal, Level.Drops);
+            var phases = RotationLevelEditorStorage.CreatePhases(Level, generated, style, Level.Goal, Level.Drops, colors);
             previewDocument = null; previewLevelId = Level.id; previewIndex = 0; previewSingle = false;
             previewPhases = phases; previewBaseState = JsonUtility.ToJson(Document); Repaint();
         }
         private void PreviewSingle(RotationCell[] cells)
         {
             previewDocument = null; previewLevelId = Level.id; previewPhaseId = Phase.id; previewIndex = 0;
-            var phase = Phase.Clone(); phase.cells = cells; previewPhases = new[] { phase };
+            var phase = Phase.Clone(); phase.cells = cells; phase.colorTargets = RotationLevelEditorStorage.FilterTargets(phase.colorTargets, cells); previewPhases = new[] { phase };
             // Single-result preview updates only this existing stage, retaining its ID.
             previewSingle = true; previewBaseState = JsonUtility.ToJson(Document);
         }
@@ -454,7 +477,7 @@ namespace Rotation.LevelEditor
                 index = previewIndex = Mathf.Clamp(EditorGUILayout.IntSlider("预览阶段", previewIndex + 1, 1, phases.Length), 1, phases.Length) - 1;
             }
             var area = GUILayoutUtility.GetRect(245, 245); var rect = new Rect(area.x, area.y, 245, 245);
-            RotationGridPreview.Draw(rect, phases[index].cells, sprites?[previewColor], axis);
+            RotationGridPreview.Draw(rect, phases[index].cells, sprites?[previewColor], axis, phases[index].colorTargets);
             var original = previewDocument != null ? Document.levels.FirstOrDefault(l => l.id == previewDocument.levels[previewLevelIndex].id) : Level;
             GUILayout.Label(previewSingle ? "替换当前阶段轮廓" : "原" + (original?.phases.Length ?? 0) + "阶段 → 新" + phases.Length + "阶段");
             var oldCells = previewSingle ? Phase.cells : original?.phases.LastOrDefault()?.cells;
@@ -478,7 +501,7 @@ namespace Rotation.LevelEditor
                     else if (previewLevelId == Level.id)
                     {
                         var ps = previewPhases; bool single = previewSingle;
-                        Edit("应用生成阶段", () => { if (single) Phase.cells = ps[0].cells; else { Level.phases = ps; phaseIndex = 0; } });
+                        Edit("应用生成阶段", () => { if (single) { Phase.cells = ps[0].cells; Phase.colorTargets = ps[0].colorTargets; } else { Level.phases = ps; phaseIndex = 0; } });
                     }
                     previewSingle = false;
                 }
@@ -490,18 +513,20 @@ namespace Rotation.LevelEditor
 
         internal string ImageTargetLabel => Level.name + " · " + Phase.name;
 
-        public bool ApplyImage(RotationCell[] cells, int mode, string expectedLevelId, string expectedPhaseId, out string applyError)
+        public bool ApplyImage(RotationCell[] cells, int mode, string expectedLevelId, string expectedPhaseId, out string applyError,
+            RotationColorTarget[] colors = null)
         {
             applyError = null;
             try
             {
                 if (!MatchesImageTarget(expectedLevelId, expectedPhaseId)) throw new InvalidOperationException("选中关卡或阶段已变化，请从当前阶段重新打开识图工具");
                 if (cells == null || cells.Length == 0) throw new InvalidOperationException("图片未生成有效轮廓");
-                if (mode == 2) { ClearPreview(); SetGeneratedPreview(RotationContourGenerator.GeneratePhases(cells, DesiredPhaseCount, Level.phases.Last().name, allowExpansion), "object"); error = null; return true; }
+                if (mode == 2) { ClearPreview(); SetGeneratedPreview(RotationContourGenerator.GeneratePhases(cells, DesiredPhaseCount, Level.phases.Last().name, allowExpansion), "object", colors); error = null; return true; }
                 Edit("应用图片轮廓", () =>
                 {
                     if (mode == 1) { var p = Phase.Clone(); p.id = NewId("phase"); p.name = "阶段" + (Level.phases.Length + 1); Level.phases = Level.phases.Concat(new[] { p }).ToArray(); phaseIndex = Level.phases.Length - 1; }
                     Phase.cells = (RotationCell[])cells.Clone(); Phase.style = "object";
+                    Phase.colorTargets = RotationLevelEditorStorage.FilterTargets(colors, Phase.cells);
                 });
                 error = null; return true;
             }
@@ -520,12 +545,14 @@ namespace Rotation.LevelEditor
 
     internal static class RotationGridPreview
     {
-        public static void Draw(Rect rect, RotationCell[] cells, Sprite fill, Sprite axis)
+        public static void Draw(Rect rect, RotationCell[] cells, Sprite fill, Sprite axis, RotationColorTarget[] colorTargets = null)
         {
             float side = Mathf.Min(rect.width, rect.height);
             rect = new Rect(rect.x + (rect.width - side) / 2, rect.y, side, side);
             EditorGUI.DrawRect(rect, new Color(.08f, .12f, .17f)); float size = rect.width / 13;
             var set = new HashSet<RotationCell>(cells ?? Array.Empty<RotationCell>());
+            var targets = new Dictionary<RotationCell, string>();
+            foreach (var t in colorTargets ?? Array.Empty<RotationColorTarget>()) targets[new RotationCell(t.x, t.y)] = t.color;
             for (int row = 0; row < 13; row++) for (int col = 0; col < 13; col++)
             {
                 var c = new RotationCell(col - 6, 6 - row); var tile = new Rect(rect.x + col * size, rect.y + row * size, size, size);
@@ -544,6 +571,12 @@ namespace Rotation.LevelEditor
                     else EditorGUI.DrawRect(new Rect(tile.x + 2, tile.y + 2, size - 4, size - 4), center ? new Color(1, .6f, .15f) : new Color(.2f, .8f, 1));
                     if (!center)
                     {
+                        if (targets.TryGetValue(c, out string targetColor))
+                        {
+                            var color = TargetColor(targetColor);
+                            EditorGUI.DrawRect(new Rect(tile.x + 2, tile.y + 2, size - 4, size - 4), color);
+                            GUI.Label(new Rect(tile.x, tile.y, size, size), targetColor, EditorStyles.centeredGreyMiniLabel);
+                        }
                         Color line = new Color(.7f, .95f, 1);
                         if (!set.Contains(new RotationCell(c.x, c.y + 1))) EditorGUI.DrawRect(new Rect(tile.x, tile.y, size, 2), line);
                         if (!set.Contains(new RotationCell(c.x, c.y - 1))) EditorGUI.DrawRect(new Rect(tile.x, tile.yMax - 2, size, 2), line);
@@ -551,6 +584,20 @@ namespace Rotation.LevelEditor
                         if (!set.Contains(new RotationCell(c.x + 1, c.y))) EditorGUI.DrawRect(new Rect(tile.xMax - 2, tile.y, 2, size), line);
                     }
                 }
+            }
+        }
+        internal static Color TargetColor(string color)
+        {
+            switch (color)
+            {
+                case "I": return new Color32(56, 229, 255, 255);
+                case "J": return new Color32(65, 110, 255, 255);
+                case "L": return new Color32(255, 174, 50, 255);
+                case "O": return new Color32(255, 220, 54, 255);
+                case "S": return new Color32(139, 255, 57, 255);
+                case "T": return new Color32(172, 74, 255, 255);
+                case "Z": return new Color32(255, 70, 159, 255);
+                default: return Color.white;
             }
         }
     }

@@ -87,7 +87,7 @@ namespace Rotation.Battle
         {
             var item = catalog.Get(id);
             if (IsTutorial || state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
-            if (!catalog.IsVisible(id) || item.UnlockStage > state.levelIndex) return false;
+            if (!catalog.IsVisible(id) || !catalog.IsUnlocked(item, state.levelIndex)) return false;
             if (item.Special) return item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {

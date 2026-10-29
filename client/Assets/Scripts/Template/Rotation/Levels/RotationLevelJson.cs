@@ -41,6 +41,16 @@ namespace Rotation.Levels
                             phase.cells[k] = new RotationCell(IntegerValue(pair[0], "x"), IntegerValue(pair[1], "y"));
                         else { var c = Object(cells[k], "cell"); phase.cells[k] = new RotationCell(Integer(c, "x"), Integer(c, "y")); }
                     }
+                    if (p.ContainsKey("colorTargets"))
+                    {
+                        var targets = Array(p, "colorTargets");
+                        phase.colorTargets = new RotationColorTarget[targets.Count];
+                        for (int k = 0; k < targets.Count; k++)
+                        {
+                            var target = Object(targets[k], "colorTarget");
+                            phase.colorTargets[k] = new RotationColorTarget(Integer(target, "x"), Integer(target, "y"), String(target, "color"));
+                        }
+                    }
                 }
             }
             return result;

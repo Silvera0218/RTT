@@ -9,6 +9,8 @@ namespace Rotation.Battle
     public sealed class RotationBoardFrame
     {
         internal RotationCell[] Target;
+        internal string LevelId;
+        internal RotationColorTarget[] ColorTargets;
         internal RotationBoardCell[] Active, Ghost;
         internal IReadOnlyList<RotationBoardCell> Displayed;
         internal readonly Dictionary<int, RotationBoardCell> After;
@@ -31,9 +33,11 @@ namespace Rotation.Battle
         // Borrowed only until the next synchronous render. Replays use the public snapshot constructor.
         internal void Refresh(RotationBattleSimulation model)
         {
+            LevelId = model.IsTutorial ? null : model.PresentationState.levelId;
             SpawnHeight = model.SpawnHeight;
             PieceSerial = model.PieceSerial;
             Target = model.PresentationTarget;
+            ColorTargets = model.PresentationColorTargets;
             Active = model.FillPieceCells(activeBuffer) > 0 ? activeBuffer : Array.Empty<RotationBoardCell>();
             Ghost = model.FillPieceCells(ghostBuffer, true) > 0 ? ghostBuffer : Array.Empty<RotationBoardCell>();
             Displayed = model.PresentationState.board;
@@ -41,9 +45,11 @@ namespace Rotation.Battle
         }
         public RotationBoardFrame(RotationBattleSimulation model, RotationBattleEvent animation = null, bool showActive = true)
         {
+            LevelId = model.IsTutorial ? null : model.PresentationState.levelId;
             SpawnHeight = model.SpawnHeight;
             PieceSerial = model.PieceSerial;
             Animation = animation; Target = animation?.Target ?? model.Target;
+            ColorTargets = animation?.ColorTargets ?? model.ColorTargets;
             Active = animation == null && showActive ? model.ActiveCells() : Array.Empty<RotationBoardCell>();
             Ghost = animation == null && showActive ? model.Ghost() : Array.Empty<RotationBoardCell>();
             Displayed = animation?.Before ?? model.Snapshot.board.ToArray();

@@ -16,6 +16,18 @@ namespace Rotation.Levels
     }
 
     [Serializable]
+    public struct RotationColorTarget
+    {
+        public int x;
+        public int y;
+        public string color;
+        public RotationColorTarget(int x, int y, string color) { this.x = x; this.y = y; this.color = color; }
+        public RotationCell Position => new RotationCell(x, y);
+        public static bool IsValidColor(string value) => value == "I" || value == "J" || value == "L"
+            || value == "O" || value == "S" || value == "T" || value == "Z";
+    }
+
+    [Serializable]
     public sealed class RotationPhaseConfig
     {
         public string id;
@@ -24,8 +36,11 @@ namespace Rotation.Levels
         public int goal;
         public int drops;
         public RotationCell[] cells = Array.Empty<RotationCell>();
+        // Missing entries are unrestricted. Targets stay at their outline coordinates when the board rotates.
+        public RotationColorTarget[] colorTargets = Array.Empty<RotationColorTarget>();
         public RotationPhaseConfig Clone() => new RotationPhaseConfig
-        { id = id, name = name, style = style, goal = goal, drops = drops, cells = cells == null ? null : (RotationCell[])cells.Clone() };
+        { id = id, name = name, style = style, goal = goal, drops = drops, cells = cells == null ? null : (RotationCell[])cells.Clone(),
+            colorTargets = colorTargets == null ? Array.Empty<RotationColorTarget>() : (RotationColorTarget[])colorTargets.Clone() };
     }
 
     [Serializable]
@@ -98,6 +113,13 @@ namespace Rotation.Levels
                         if (Math.Abs((long)c.x) > 6 || Math.Abs((long)c.y) > 6) result.Errors.Add(pp + "坐标超出-6～6");
                         if (c.x == 0 && c.y == 0) result.Errors.Add(pp + "占用了轴心");
                         if (!occupied.Add(c)) result.Errors.Add(pp + "有重复格子");
+                    }
+                    var colored = new HashSet<RotationCell>();
+                    foreach (var target in phase.colorTargets ?? Array.Empty<RotationColorTarget>())
+                    {
+                        if (!occupied.Contains(target.Position)) result.Errors.Add(pp + "颜色要求不在轮廓内");
+                        if (!colored.Add(target.Position)) result.Errors.Add(pp + "有重复颜色要求");
+                        if (!RotationColorTarget.IsValidColor(target.color)) result.Errors.Add(pp + "颜色要求无效：" + target.color);
                     }
                     var previous = j > 0 ? level.phases[j - 1]?.cells : null;
                     if (previous != null && previous.Length > 0)

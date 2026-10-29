@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Rotation.Levels;
 using UnityEditor;
 using UnityEngine;
@@ -16,6 +17,14 @@ namespace Rotation.LevelEditor
         private Vector2 scroll;
         private RotationContourGenerator.ImageOptions options = new RotationContourGenerator.ImageOptions();
         private RotationContourGenerator.ImageResult result;
+        private bool[] enabledColors = { true, true, true, true, true, true, true };
+        private RotationColorTarget[] SelectedColorTargets => !options.ExtractColors || result == null
+            ? Array.Empty<RotationColorTarget>()
+            : result.ColorTargets.Where(t =>
+            {
+                int index = Array.IndexOf(RotationLevelEditorWindow.TargetColorIds, t.color);
+                return index >= 0 && enabledColors[index];
+            }).ToArray();
 
         internal static void Open(RotationLevelEditorWindow owner, string file = null, bool paste = false)
         {
@@ -37,6 +46,8 @@ namespace Rotation.LevelEditor
                     ChooseFile();
                 if (GUILayout.Button("粘贴截图", EditorStyles.toolbarButton)) Paste();
                 if (GUILayout.Button("重置参数", EditorStyles.toolbarButton)) { options = new RotationContourGenerator.ImageOptions(); Recompute(); }
+                if (GUILayout.Button("拼豆配色", EditorStyles.toolbarButton))
+                { options.ExtractColors = true; options.FillEnclosedBackground = true; options.Outline = false; Recompute(); }
                 GUILayout.FlexibleSpace();
             }
             var e = Event.current;
@@ -76,7 +87,7 @@ namespace Rotation.LevelEditor
                     using (new EditorGUILayout.VerticalScope(GUILayout.Width(280)))
                     {
                         GUILayout.Label("13×13 轮廓预览 · 中心格为轴心", EditorStyles.miniLabel);
-                        Rect rect = GUILayoutUtility.GetRect(260, 260); RotationGridPreview.Draw(rect, result?.Cells, null, null);
+                        Rect rect = GUILayoutUtility.GetRect(260, 260); RotationGridPreview.Draw(rect, result?.Cells, null, null, SelectedColorTargets);
                     }
                 }
                 var metrics = RotationContourGenerator.ComputeMetrics(result?.Cells);
@@ -99,6 +110,16 @@ namespace Rotation.LevelEditor
                 options.Tolerance = EditorGUILayout.Slider("背景容差", (float)options.Tolerance, 0, 100);
                 options.FillThreshold = EditorGUILayout.Slider("填充阈值", (float)options.FillThreshold, .1f, .8f);
                 options.Outline = EditorGUILayout.Popup("生成模式", options.Outline ? 1 : 0, new[] { "实心填充", "边缘轮廓" }) == 1;
+                options.FillEnclosedBackground = EditorGUILayout.Toggle(new GUIContent("补全内部白色区域", "填补网格内封闭的白色孔洞。真实空洞也可能被填充，请在预览中检查并用轮廓画笔修正。"), options.FillEnclosedBackground);
+                options.ExtractColors = EditorGUILayout.Toggle("提取拼豆颜色要求", options.ExtractColors);
+                if (options.ExtractColors)
+                {
+                    EditorGUILayout.HelpBox("图片颜色归并到游戏七色；红色归为粉色，黑白灰不限色。取消下方颜色只移除对应颜色要求，保留轮廓格。导入后可用颜色要求画笔逐格调整。", MessageType.Info);
+                    using (new EditorGUILayout.HorizontalScope())
+                        for (int i = 0; i < enabledColors.Length; i++)
+                            enabledColors[i] = GUILayout.Toggle(enabledColors[i], RotationLevelEditorWindow.TargetColorNames[i], "Button");
+                    EditorGUILayout.LabelField("启用颜色要求", SelectedColorTargets.Length + "格");
+                }
                 options.Span = EditorGUILayout.IntSlider("适配跨度", (int)options.Span, 3, 13);
                 using (new EditorGUILayout.HorizontalScope()) foreach (int span in new[] { 9, 11, 13 })
                     if (GUILayout.Button(span + "×" + span)) { options.Span = span; GUI.changed = true; }
@@ -146,7 +167,7 @@ namespace Rotation.LevelEditor
         }
         private void Apply(int mode)
         {
-            if (!owner.ApplyImage(result.Cells, mode, levelId, phaseId, out error)) return;
+            if (!owner.ApplyImage(result.Cells, mode, levelId, phaseId, out error, SelectedColorTargets)) return;
             if (mode == 1) { Close(); return; }
             status = mode == 2 ? "已生成整关阶段预览，请在关卡编辑器中查看并采用。" : "已更新当前阶段草稿，可撤销；应用此关 / 全部应用后写入正式配置。";
             if (mode == 2) owner.Focus();

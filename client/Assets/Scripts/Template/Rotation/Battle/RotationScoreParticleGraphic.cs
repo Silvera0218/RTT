@@ -7,7 +7,7 @@ namespace Rotation.Battle
     {
         internal Vector2 Start, Velocity, Position;
         internal Color32 Color;
-        internal float Age, Life, InitialSize, Size;
+        internal float Age, Life, InitialSize, Size, Angle;
         internal int Wave;
     }
 
@@ -48,8 +48,16 @@ namespace Rotation.Battle
             {
                 var p = !prewarming && particles != null ? particles[i] : default;
                 float r = p.Size * .5f;
-                Quad(mesh, p.Position + new Vector2(-r, -r), p.Position + new Vector2(-r, r),
-                    p.Position + new Vector2(r, r), p.Position + new Vector2(r, -r), p.Color);
+                if (p.Angle == 0)
+                    Quad(mesh, p.Position + new Vector2(-r, -r), p.Position + new Vector2(-r, r),
+                        p.Position + new Vector2(r, r), p.Position + new Vector2(r, -r), p.Color);
+                else
+                {
+                    float a = p.Angle * Mathf.Deg2Rad;
+                    var u = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                    var v = new Vector2(-u.y, u.x);
+                    Quad(mesh, p.Position-u-v, p.Position-u+v, p.Position+u+v, p.Position+u-v, p.Color);
+                }
             }
             for (int i = 0; i < 6; i++)
             {

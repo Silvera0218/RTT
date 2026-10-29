@@ -31,6 +31,8 @@ namespace Rotation.Battle
             var image = images[used++];
             if (!image.gameObject.activeSelf) image.gameObject.SetActive(true);
             image.sprite = sprite; image.color = color;
+            // A pooled edge-effect image can become a normal block on the next frame.
+            image.material = template.material;
             image.type = tiled ? Image.Type.Tiled : Image.Type.Simple;
             if (!tiled) image.pixelsPerUnitMultiplier = 1;
             image.preserveAspect = !tiled && sprite != null;
@@ -41,7 +43,7 @@ namespace Rotation.Battle
             return image;
         }
         public void DrawTiledLine(Vector2 position, float length, float thickness, Sprite sprite, Color color, float rotation,
-            float pitch, float phase, int startTurn, int endTurn)
+            float pitch, float phase, int startTurn, int endTurn, float revealStart = 0, float revealEnd = 1)
         {
             var image = Draw(position, new Vector2(length, thickness), sprite, color, rotation, true);
             image.fillCenter = true;
@@ -49,6 +51,7 @@ namespace Rotation.Battle
             // pixelsPerUnit accounts for both the sprite import PPU and the owning Canvas.
             image.pixelsPerUnitMultiplier = sprite.rect.height / (thickness * image.pixelsPerUnit);
             ((RotationCellImage)image).SetStroke(length, thickness, pitch, phase, startTurn, endTurn);
+            ((RotationCellImage)image).SetReveal(revealStart, revealEnd);
         }
         public void End()
         {
