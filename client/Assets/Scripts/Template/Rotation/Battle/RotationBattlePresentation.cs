@@ -24,8 +24,8 @@ namespace Rotation.Battle
         [SerializeField] private float holdDelay = .25f;
         [SerializeField] private float moveRepeat = .10f;
         [SerializeField] private float downRepeat = .08f;
-        [Tooltip("Double-tap window after release; single-tap rotation waits until this window expires.")]
-        [SerializeField] private float doubleTapSeconds = .38f;
+        [Tooltip("Time from the first tap release to the second press. A matching press reserves the double until a qualified release; otherwise the single rotates after this window.")]
+        [SerializeField] private float doubleTapSeconds = .18f;
         [SerializeField] private float doubleTapDistance = 72f;
         [SerializeField] private float minimumZoom = .8f;
         [SerializeField] private float maximumZoom = 1.25f;
