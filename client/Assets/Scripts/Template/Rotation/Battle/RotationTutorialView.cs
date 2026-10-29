@@ -19,6 +19,7 @@ namespace Rotation.Battle
         private RotationBattleController controller;
         private int renderedStep = -1, renderedRetries = -1;
         private bool completionRetry;
+        public TMP_FontAsset UIFont => titleText != null ? titleText.font : null;
 
         public void ValidateBindings()
         {

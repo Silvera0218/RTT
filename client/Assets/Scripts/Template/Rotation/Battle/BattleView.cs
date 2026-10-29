@@ -44,6 +44,7 @@ namespace Rotation.Battle
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("UIPrefab/BattleView");
         public RotationBattlePresentation Presentation => presentation;
         public RectTransform BoardArea => boardRoot;
+        public TMP_FontAsset UIFont => tutorial != null ? tutorial.UIFont : null;
         public void ValidateBindings()
         {
             if (tutorial == null) throw new InvalidOperationException("Battle tutorial overlay is missing.");

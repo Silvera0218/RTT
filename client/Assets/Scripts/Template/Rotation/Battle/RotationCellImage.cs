@@ -11,6 +11,12 @@ namespace Rotation.Battle
         private RotationOutlineSlice[] stroke;
         private float strokeLength, strokeWidth, strokePitch, strokePhase;
         private int strokeStartTurn, strokeEndTurn;
+        private float revealStart, revealEnd = 1;
+        public void SetReveal(float start, float end)
+        {
+            if (revealStart == start && revealEnd == end) return;
+            revealStart = start; revealEnd = end; SetVerticesDirty();
+        }
         public void SetStroke(float length, float width, float pitch, float phase, int startTurn, int endTurn)
         {
             if (stroke != null && strokeLength == length && strokeWidth == width && strokePitch == pitch
@@ -23,16 +29,24 @@ namespace Rotation.Battle
         {
             if (type != Type.Tiled || stroke == null || sprite == null) { base.OnPopulateMesh(mesh); return; }
             mesh.Clear(); var uv = DataUtility.GetOuterUV(sprite); var rect = rectTransform.rect;
+            if (revealStart >= revealEnd) return;
+            float lower = revealStart <= 0 ? float.NegativeInfinity : revealStart * strokeLength;
+            float upper = revealEnd >= 1 ? float.PositiveInfinity : revealEnd * strokeLength;
             foreach (var slice in stroke)
             {
+                float x0 = Mathf.Max(slice.X0, lower), x1 = Mathf.Min(slice.X1, upper);
+                if (x0 >= x1) continue;
+                float t0 = (x0 - slice.X0) / (slice.X1 - slice.X0), t1 = (x1 - slice.X0) / (slice.X1 - slice.X0);
                 int first = mesh.currentVertCount;
                 void Vertex(float x, float y, float u)
                 {
                     mesh.AddVert(new Vector3(rect.xMin + x, rect.center.y + y), color,
                         new Vector2(Mathf.Lerp(uv.x, uv.z, u), Mathf.Lerp(uv.y, uv.w, y / rect.height + .5f)));
                 }
-                Vertex(slice.X0, slice.Bottom0, slice.U0); Vertex(slice.X0, slice.Top0, slice.U0);
-                Vertex(slice.X1, slice.Top1, slice.U1); Vertex(slice.X1, slice.Bottom1, slice.U1);
+                Vertex(x0, Mathf.Lerp(slice.Bottom0, slice.Bottom1, t0), Mathf.Lerp(slice.U0, slice.U1, t0));
+                Vertex(x0, Mathf.Lerp(slice.Top0, slice.Top1, t0), Mathf.Lerp(slice.U0, slice.U1, t0));
+                Vertex(x1, Mathf.Lerp(slice.Top0, slice.Top1, t1), Mathf.Lerp(slice.U0, slice.U1, t1));
+                Vertex(x1, Mathf.Lerp(slice.Bottom0, slice.Bottom1, t1), Mathf.Lerp(slice.U0, slice.U1, t1));
                 mesh.AddTriangle(first, first + 1, first + 2); mesh.AddTriangle(first + 2, first + 3, first);
             }
         }

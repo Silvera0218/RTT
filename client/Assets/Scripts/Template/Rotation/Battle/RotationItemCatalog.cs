@@ -34,7 +34,13 @@ namespace Rotation.Battle
         public IEnumerable<RotationItemDefinition> All => items.Values.OrderBy(i => i.Id, StringComparer.Ordinal);
         public const string SameColorId = "10006", BombId = "10007", RefillId = "10008";
         public RotationItemDefinition AtSlot(int index) => Get(index == 0 ? SameColorId : index == 1 ? BombId : index == 2 ? RefillId : null);
-        public bool IsVisible(string id) => (id == SameColorId || id == BombId || id == RefillId) && Get(id) != null;
+        public bool IsVisible(string id) => (DeveloperItemsEnabled || id == SameColorId || id == BombId || id == RefillId) && Get(id) != null;
+#if UNITY_EDITOR
+        public bool DeveloperItemsEnabled { get; internal set; }
+#else
+        private const bool DeveloperItemsEnabled = false;
+#endif
+        internal bool IsUnlocked(RotationItemDefinition item, int stage) => DeveloperItemsEnabled || item.UnlockStage <= stage;
         public int SupplyUnlockLevel { get; }
         private static readonly Dictionary<string, string> Sprites = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -93,9 +99,9 @@ namespace Rotation.Battle
         internal bool HasUnlockedSpecial(int stage)
         {
             foreach (var item in items.Values)
-                if (item.Special && item.UnlockStage <= stage && IsVisible(item.Id)) return true;
+                if (item.Special && IsUnlocked(item, stage) && IsVisible(item.Id)) return true;
             return false;
         }
-        public RotationItemDefinition[] Unlocked(int stage) => All.Where(i => i.UnlockStage <= stage && IsVisible(i.Id)).ToArray();
+        public RotationItemDefinition[] Unlocked(int stage) => All.Where(i => IsUnlocked(i, stage) && IsVisible(i.Id)).ToArray();
     }
 }

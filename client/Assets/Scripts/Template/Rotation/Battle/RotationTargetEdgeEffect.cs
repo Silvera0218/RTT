@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Rotation.Levels;
+using UnityEngine;
+
+namespace Rotation.Battle
+{
+    // Cached distance fields join cells into regions; only the tiny coverage texture changes during play.
+    internal sealed class RotationTargetEdgeEffect : IDisposable
+    {
+        private const int Grid = 15, Resolution = 180;
+        private sealed class Region
+        {
+            internal string Color;
+            internal RotationCell[] Cells;
+            internal Texture2D Field, Coverage;
+            internal Sprite Sprite;
+            internal Material Material;
+            internal Vector2 Center, Size;
+            internal readonly Color32[] Matches = new Color32[Grid * Grid];
+        }
+        private readonly List<Region> regions = new List<Region>();
+        private RotationColorTarget[] targets = Array.Empty<RotationColorTarget>();
+        private Shader shader;
+
+        internal void Draw(RotationCellPool pool, RotationColorTarget[] current,
+            IReadOnlyDictionary<RotationCell, string> occupants, Vector2 origin, float pitch)
+        {
+            if (!targets.SequenceEqual(current)) Rebuild(current);
+            foreach (var region in regions)
+            {
+                bool changed = false;
+                foreach (var cell in region.Cells)
+                {
+                    int index = (cell.y + 7) * Grid + cell.x + 7;
+                    byte value = occupants.TryGetValue(cell, out var color) && color == region.Color ? (byte)255 : (byte)0;
+                    if (region.Matches[index].r == value) continue;
+                    region.Matches[index] = new Color32(value, 0, 0, 255); changed = true;
+                }
+                if (changed) { region.Coverage.SetPixels32(region.Matches); region.Coverage.Apply(false, false); }
+                var image = pool.Draw(origin + region.Center * pitch, region.Size * pitch, region.Sprite, RotationScoreFeedback.CellColor(region.Color));
+                image.material = region.Material;
+            }
+        }
+        private void Rebuild(RotationColorTarget[] current)
+        {
+            Dispose(); targets = (RotationColorTarget[])current.Clone();
+            if (current.Length == 0) return;
+            if (shader == null) shader = Resources.Load<Shader>("UI/RotationTargetEdge");
+            if (shader == null) throw new InvalidOperationException("Missing UI/RotationTargetEdge shader.");
+            foreach (var group in current.GroupBy(t => t.color))
+            {
+                var region = new Region { Color = group.Key, Cells = group.Select(t => t.Position).ToArray() };
+                regions.Add(region);
+                var cells = new HashSet<RotationCell>(region.Cells);
+                var runs = RotationOutlineGeometry.BuildRuns(region.Cells);
+                int minX = region.Cells.Min(c => c.x), maxX = region.Cells.Max(c => c.x);
+                int minY = region.Cells.Min(c => c.y), maxY = region.Cells.Max(c => c.y);
+                // One cell of padding beyond the silhouette retains the complete halo. UVs remain in the shared grid.
+                int texelsPerCell = Resolution / Grid;
+                int left = (minX + 6) * texelsPerCell, bottom = (minY + 6) * texelsPerCell;
+                int width = (maxX - minX + 3) * texelsPerCell, height = (maxY - minY + 3) * texelsPerCell;
+                region.Center = new Vector2((minX + maxX) * .5f, (minY + maxY) * .5f);
+                region.Size = new Vector2(maxX - minX + 3, maxY - minY + 3);
+                var pixels = new Color32[Resolution * Resolution];
+                // Bilinear filtering can sample just outside the cropped sprite. Zero encodes deep INSIDE;
+                // blending it with the positive padding creates a false zero-distance (glowing) frame.
+                // Mark all unbaked texels as far OUTSIDE instead.
+                for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, 0, 0, 255);
+                for (int y = bottom; y < bottom + height; y++)
+                    for (int x = left; x < left + width; x++)
+                    {
+                        var point = new Vector2((x + .5f) * Grid / Resolution - Grid * .5f,
+                            (y + .5f) * Grid / Resolution - Grid * .5f);
+                        float distance = 1;
+                        foreach (var run in runs)
+                        {
+                            var start = new Vector2(run.Start.x, run.Start.y) * .5f;
+                            var end = new Vector2(run.End.x, run.End.y) * .5f;
+                            var v = end - start;
+                            var nearest = start + v * Mathf.Clamp01(Vector2.Dot(point - start, v) / v.sqrMagnitude);
+                            distance = Mathf.Min(distance, Vector2.Distance(point, nearest));
+                        }
+                        if (cells.Contains(new RotationCell(Mathf.FloorToInt(point.x + .5f), Mathf.FloorToInt(point.y + .5f)))) distance = -distance;
+                        pixels[y * Resolution + x] = new Color(distance * .5f + .5f, 0, 0, 1);
+                    }
+                region.Field = Texture(Resolution, FilterMode.Bilinear, "TargetDistance");
+                region.Field.SetPixels32(pixels); region.Field.Apply(false, true);
+                region.Coverage = Texture(Grid, FilterMode.Bilinear, "TargetCoverage");
+                region.Coverage.SetPixels32(region.Matches); region.Coverage.Apply(false, false);
+                region.Sprite = Sprite.Create(region.Field, new Rect(left, bottom, width, height), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect);
+                region.Sprite.hideFlags = HideFlags.HideAndDontSave;
+                region.Material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+                region.Material.SetTexture("_MatchTex", region.Coverage);
+                region.Material.SetFloat("_RevealStart", Time.time);
+            }
+        }
+        private static Texture2D Texture(int size, FilterMode filter, string name)
+            => new Texture2D(size, size, TextureFormat.RGBA32, false, true)
+            { name = name, filterMode = filter, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+        public void Dispose()
+        {
+            foreach (var region in regions)
+            {
+                UnityEngine.Object.Destroy(region.Material); UnityEngine.Object.Destroy(region.Sprite);
+                UnityEngine.Object.Destroy(region.Field); UnityEngine.Object.Destroy(region.Coverage);
+            }
+            regions.Clear(); targets = Array.Empty<RotationColorTarget>();
+        }
+    }
+}

@@ -121,12 +121,14 @@ namespace Rotation.Battle
         public int Lives { get; }
         public RotationItemEffect? Effect { get; }
         public RotationCell[] Target { get; }
+        public RotationColorTarget[] ColorTargets { get; }
         public RotationCompactStep[] Steps { get; }
         public RotationBattleEvent(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
             IEnumerable<RotationBoardCell> after, IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null,
             IEnumerable<RotationCompactStep> steps = null, int combo = 0, int scoreAfter = 0,
             int lives = 0, RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
-            RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null)
+            RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null,
+            RotationColorTarget[] colorTargets = null)
         {
             Kind = kind; Before = before.Select(c => c.Clone()).ToArray();
             After = after.Select(c => c.Clone()).ToArray();
@@ -140,6 +142,7 @@ namespace Rotation.Battle
             Combo = combo; ScoreAfter = scoreAfter; ScoreBefore = scoreAfter - points;
             Lives = lives; Effect = effect;
             Target = target == null ? Array.Empty<RotationCell>() : (RotationCell[])target.Clone();
+            ColorTargets = colorTargets == null ? Array.Empty<RotationColorTarget>() : (RotationColorTarget[])colorTargets.Clone();
             Steps = steps?.ToArray() ?? Array.Empty<RotationCompactStep>();
         }
     }

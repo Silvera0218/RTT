@@ -25,6 +25,7 @@ namespace Rotation.Battle
         // Borrowed only by synchronous presenters in this assembly. Never mutate or retain for replay/save.
         internal RotationRunState PresentationState => state;
         internal RotationCell[] PresentationTarget => CurrentPhase.cells;
+        internal RotationColorTarget[] PresentationColorTargets => CurrentPhase.colorTargets ?? Array.Empty<RotationColorTarget>();
         internal int BoardCapacity => checked((rules.MaxX - rules.MinX + 1) * (rules.MaxY - rules.MinY + 1) - 1);
         internal int OutlineCapacity
         {
@@ -42,6 +43,7 @@ namespace Rotation.Battle
         public IReadOnlyList<RotationBattleEvent> Events => events;
         public RotationLevelConfig Level => CurrentLevel.Clone();
         public RotationCell[] Target => (RotationCell[])CurrentPhase.cells.Clone();
+        public RotationColorTarget[] ColorTargets => (RotationColorTarget[])PresentationColorTargets.Clone();
         public int Goal => CurrentLevel.Goal;
         public int DropsRemaining => Math.Max(0, checked(CurrentLevel.Drops + state.extraDrops) - state.dropsUsed);
         public int SpawnHeight
@@ -327,12 +329,18 @@ namespace Rotation.Battle
             var inside = new HashSet<RotationCell>(CurrentPhase.cells);
             var occupied = new HashSet<RotationCell>(state.board.Select(c => c.Position));
             if (!inside.IsSubsetOf(occupied)) return false;
-            var removed = new HashSet<RotationCell>(inside);
+            var required = (CurrentPhase.colorTargets ?? Array.Empty<RotationColorTarget>()).ToDictionary(t => t.Position, t => t.color);
+            var eligible = new HashSet<RotationCell>(state.board.Where(c => inside.Contains(c.Position)
+                && (!required.TryGetValue(c.Position, out string color) || color == c.color)).Select(c => c.Position));
+            // A full but completely mismatched outline is not a clear and must not schedule another settlement.
+            if (eligible.Count == 0) return false;
+            var removed = new HashSet<RotationCell>(eligible);
             foreach (var line in RotationBattleGeometry.Lines(state.board, rules.LineMinimum))
-                if (line.Any(c => inside.Contains(c.Position))) foreach (var c in line) removed.Add(c.Position);
+                if (line.Any(c => eligible.Contains(c.Position)))
+                    foreach (var c in line) if (!inside.Contains(c.Position) || eligible.Contains(c.Position)) removed.Add(c.Position);
             foreach (var group in RotationBattleGeometry.ColorGroups(state.board))
-                if (group.Count >= rules.ConnectedMinimum && group.Any(c => inside.Contains(c.Position)) && group.Any(c => !inside.Contains(c.Position)))
-                    foreach (var c in group) removed.Add(c.Position);
+                if (group.Count >= rules.ConnectedMinimum && group.Any(c => eligible.Contains(c.Position)) && group.Any(c => !inside.Contains(c.Position)))
+                    foreach (var c in group) if (!inside.Contains(c.Position) || eligible.Contains(c.Position)) removed.Add(c.Position);
             var cells = state.board.Where(c => removed.Contains(c.Position)).ToArray();
             var before = state.board.Select(c => c.Clone()).ToArray();
             state.board.RemoveAll(c => removed.Contains(c.Position));
@@ -504,7 +512,7 @@ namespace Rotation.Battle
             var batch = cells?.ToArray();
             events.Add(new RotationBattleEvent(kind, before, state.board, batch, direction, points, CurrentPhase.cells, steps,
                 Math.Max(state.chain, state.clearStreak), state.levelScore, state.lives, effect, scoreBreakdown, clearSource,
-                kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null));
+                kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null, CurrentPhase.colorTargets));
         }
 
         public void ValidateState(RotationRunState saved)

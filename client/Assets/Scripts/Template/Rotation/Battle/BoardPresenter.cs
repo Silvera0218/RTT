@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Rotation.Levels;
 using UnityEngine;
@@ -8,6 +9,9 @@ namespace Rotation.Battle
 {
     public sealed class BoardPresenter : IDisposable
     {
+        private const int ColorTargetImages = 4;
+        private readonly Dictionary<RotationCell, string> targetOccupants = new Dictionary<RotationCell, string>();
+        private readonly RotationTargetEdgeEffect targetEdges = new RotationTargetEdgeEffect();
         private readonly RectTransform root;
         private readonly RotationBattlePresentation settings;
         private readonly RotationCellPool pool;
@@ -17,13 +21,17 @@ namespace Rotation.Battle
         private readonly float verticalOffsetCells;
         private RotationCell[] contourCells = Array.Empty<RotationCell>();
         private RotationOutlineRun[] contourRuns = Array.Empty<RotationOutlineRun>();
+        private readonly RotationOutlineReveal outlineReveal = new RotationOutlineReveal();
+        private readonly System.Random introRandom = new System.Random();
+        private string introLevel;
         private Vector2 projectionOrigin;
         private float cellPitch;
         private readonly RotationProjectionMotion projection = new RotationProjectionMotion();
         private readonly RotationFallTrail trail;
         private readonly RotationFallParticles fallParticles;
+        private readonly RotationTargetParticles targetParticles = new RotationTargetParticles();
         private readonly RotationScoreParticleGraphic fallGraphic;
-        private readonly RotationScoreParticle[] particleBuffer = new RotationScoreParticle[RotationFallParticles.Capacity];
+        private readonly RotationScoreParticle[] particleBuffer = new RotationScoreParticle[RotationFallParticles.Capacity + RotationTargetParticles.Capacity];
         private bool particlesPrepared;
         private RotationBoardFrame animationFrame;
         private readonly RotationBoardFrame liveFrame = new RotationBoardFrame();
@@ -54,15 +62,18 @@ namespace Rotation.Battle
         internal void Prewarm(RotationBattleSimulation model)
         {
             PrepareParticles();
-            // A block may also draw an overlay. Include effect-created cells, active piece, ghost, axis and outline.
-            pool.Reserve(checked(2 * (model.BoardCapacity + 32) + model.OutlineCapacity + 13 + RotationFallTrail.MaxImages));
+            // One edge-effect image per target colour and up to three mismatch badge layers per target.
+            pool.Reserve(checked(2 * (model.BoardCapacity + 32) + 2 * model.OutlineCapacity
+                + ColorTargetImages * (model.OutlineCapacity / 4) + 13 + RotationFallTrail.MaxImages));
         }
 
         public void Prewarm(RotationBoardFrame frame)
         {
             PrepareParticles();
             PrepareContour(frame.Target);
-            int count = contourRuns.Length + 1 + frame.Ghost.Length;
+            bool colored = frame.ColorTargets.Length > 0;
+            int count = contourRuns.Length * (colored ? 2 : 1)
+                + 1 + frame.Ghost.Length + ColorTargetImages * frame.ColorTargets.Length;
             for (int i = 0; i < frame.Displayed.Count; i++)
             {
                 var cell = frame.Displayed[i];
@@ -76,19 +87,24 @@ namespace Rotation.Battle
         private void PrepareContour(RotationCell[] target)
         {
             if (!ReferenceEquals(target, contourCells) && !target.SequenceEqual(contourCells))
+            {
                 contourRuns = RotationOutlineGeometry.BuildRuns(target);
+                outlineReveal.Finish();
+            }
             contourCells = target;
         }
 
         public bool TickProjection(float delta)
         {
             bool moving = projection.Tick(delta);
+            moving = outlineReveal.Tick(delta) || moving;
             moving = trail.Tick(delta) || moving;
+            moving = targetParticles.Tick(delta) || moving;
             return fallParticles.Tick(delta) || moving;
         }
         public bool AdjustZoom(float factor) => projection.AdjustZoom(factor, settings.MinimumZoom, settings.MaximumZoom);
         public void ResetFallEffects() { trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); }
-        public void Clear() { pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects(); }
+        public void Clear() { pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects(); targetParticles.Clear(); outlineReveal.Finish(); introLevel = null; }
         private void PrepareParticles()
         {
             if (particlesPrepared) return;
@@ -106,6 +122,13 @@ namespace Rotation.Battle
             var animation = frame.Animation; var target = frame.Target;
             var active = frame.Active; var ghost = frame.Ghost; var displayed = frame.Displayed;
             bool fixedDemo = visual != null && visual.FreezeProjection;
+            PrepareContour(target);
+            if (!fixedDemo && animation == null && frame.LevelId != null && frame.LevelId != introLevel)
+            {
+                introLevel = frame.LevelId;
+                outlineReveal.Begin(contourRuns, introRandom.Next(2) == 0);
+                targetParticles.Clear();
+            }
             float activeOffset = visual?.ActiveOffsetY ?? 0;
             if (animation == null && !fixedDemo)
             {
@@ -139,9 +162,29 @@ namespace Rotation.Battle
                 tint.a = p.Alpha;
                 particleBuffer[i].Position = Position(p.X, p.Y);
                 particleBuffer[i].Size = p.Size * size; particleBuffer[i].Color = tint;
+                particleBuffer[i].Angle = 0;
             }
-            fallGraphic.SetCount(fallParticles.Count);
             Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
+            // Evaluate settled coverage only. Moving replay cells and the falling/ghost piece are not committed coverage.
+            targetOccupants.Clear();
+            if (animation == null)
+                foreach (var cell in displayed) targetOccupants[cell.Position] = cell.color;
+            else if (progress >= 1)
+                foreach (var cell in frame.After.Values) targetOccupants[cell.Position] = cell.color;
+            if (fixedDemo) targetParticles.Clear();
+            else if (!outlineReveal.Active) targetParticles.Observe(frame.ColorTargets, targetOccupants, animation == null || progress >= 1);
+            for (int i = 0; i < targetParticles.Count; i++)
+            {
+                var p = targetParticles.At(i);
+                float t = p.Age / p.Life;
+                Color tint = Color.Lerp(RotationScoreFeedback.CellColor(p.Color), Color.white, .15f);
+                tint.a = (1 - t) * Mathf.Clamp01(p.Age / .06f);
+                int index = fallParticles.Count + i;
+                particleBuffer[index].Position = Position(p.Position.x, p.Position.y);
+                particleBuffer[index].Size = p.Size * size * (1 - .65f * t);
+                particleBuffer[index].Color = tint; particleBuffer[index].Angle = p.Angle;
+            }
+            fallGraphic.SetCount(fallParticles.Count + targetParticles.Count);
             pool.Begin();
             var outlineSprite = settings.OutlineSprite;
             if (outlineSprite != null)
@@ -149,12 +192,15 @@ namespace Rotation.Battle
                 PrepareContour(target);
                 float pitch = RotationOutlineGeometry.Pitch(size, outlineSprite.rect.width * settings.OutlineWidth / outlineSprite.rect.height);
                 float phase = settings.OutlineDashPixels / (2 * outlineSprite.rect.width);
-                foreach (var run in contourRuns)
+                for (int index = 0; index < contourRuns.Length; index++)
                 {
+                    var run = contourRuns[index];
+                    float revealStart = 0, revealEnd = 1;
+                    if (!fixedDemo) outlineReveal.Range(index, run.Length, out revealStart, out revealEnd);
                     float angle = Mathf.Atan2(run.End.y - run.Start.y, run.End.x - run.Start.x) * Mathf.Rad2Deg;
                     pool.DrawTiledLine(Position((run.Start.x + run.End.x) * .25f, (run.Start.y + run.End.y) * .25f),
                         run.Length * size, settings.OutlineWidth, outlineSprite, settings.OutlineColor, angle,
-                        pitch, phase, run.StartTurn, run.EndTurn);
+                        pitch, phase, run.StartTurn, run.EndTurn, revealStart, revealEnd);
                 }
             }
             var axisSprite = settings.AxisSprite;
@@ -200,9 +246,23 @@ namespace Rotation.Battle
             }
             if (animation == null) foreach (var c in active)
             { var p = Position(c.x, c.y + (visual?.ActiveOffsetY ?? 0)); DrawBlock(p, cellSize, c.color, Color.white); DrawEffect(p, cellSize, c); }
+            if (!outlineReveal.Active || fixedDemo) targetEdges.Draw(pool, frame.ColorTargets, targetOccupants, origin, size);
+            foreach (var requirement in frame.ColorTargets)
+            {
+                if (!targetOccupants.TryGetValue(requirement.Position, out var color)) continue;
+                var position = Position(requirement.x, requirement.y);
+                var tint = RotationScoreFeedback.CellColor(requirement.color);
+                if (color != requirement.color)
+                {
+                    position += cellSize * .30f;
+                    pool.Draw(position, cellSize * .36f, null, new Color(.06f, .08f, .12f, .98f));
+                    pool.Draw(position, cellSize * .29f, null, new Color(.96f, .98f, 1, 1));
+                    pool.Draw(position, cellSize * .22f, null, tint);
+                }
+            }
             pool.End();
             // Contact flecks must remain visible over the two touching blocks.
-            if (fallParticles.Count > 0) fallGraphic.rectTransform.SetAsLastSibling();
+            if (fallParticles.Count + targetParticles.Count > 0) fallGraphic.rectTransform.SetAsLastSibling();
         }
         private void DrawBlock(Vector2 position, Vector2 size, string id, Color color, float angle = 0)
         {
@@ -215,6 +275,9 @@ namespace Rotation.Battle
             var item = items?.IsVisible(id) == true ? items.Get(id) : null; var sprite = item != null ? itemSprites?.Get(item.SpriteName) : null;
             if (sprite != null) pool.Draw(position, size * .72f, sprite, Color.white, angle);
         }
-        public void Dispose() { pool.Dispose(); UnityEngine.Object.Destroy(fallGraphic.gameObject); }
+        public void Dispose()
+        {
+            pool.Dispose(); targetEdges.Dispose(); UnityEngine.Object.Destroy(fallGraphic.gameObject);
+        }
     }
 }

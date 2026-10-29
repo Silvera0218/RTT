@@ -26,6 +26,8 @@ namespace Rotation.Battle
         public CancellationToken ClosedToken => closed.Token;
         public RewardedAdSettings AdSettings => adSettings;
         public bool IsForeground => focused && !paused && isActiveAndEnabled;
+        public RectTransform NextLevelButtonRect => nextLevelButton != null ? nextLevelButton.transform as RectTransform : null;
+        public TMP_FontAsset UIFont => reasonText != null ? reasonText.font : null;
 
         private void Awake() { focused = Application.isFocused; }
         public void ValidateBindings()

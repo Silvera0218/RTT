@@ -10,7 +10,7 @@ using UnityEngine.EventSystems;
 
 namespace Rotation.Battle
 {
-    public sealed class RotationBattleController : IDisposable
+    public sealed partial class RotationBattleController : IDisposable
     {
         private const float TutorialTransitionSeconds = 2f;
         private static readonly (KeyCode key, RotationBattleCommand command)[] Keys =
@@ -416,7 +416,7 @@ namespace Rotation.Battle
             source.CancelZoomGesture();
             applicationSuspended = false; Paused = false; view.Effects.SetPaused(false); fallTime = 0; ClearInput(); Render();
         }
-        public void AdvanceLevel()
+        public void AdvanceLevel(bool pauseAfterAdvance = false)
         {
             var previous = model.Snapshot;
             if (!model.AdvanceLevel(out string rewardId)) return;
@@ -428,8 +428,8 @@ namespace Rotation.Battle
             }
             ResetMotion(); view.ScoreFeedback.ResetDisplay(model.PresentationState.levelScore, model.Goal);
             RotationAudioService.Play(RotationSound.Phase);
-            notified = false; Paused = false; fallTime = 0; ClearInput();
-            view.Effects.Bind();
+            notified = false; Paused = pauseAfterAdvance; fallTime = 0; ClearInput();
+            view.Effects.Bind(); view.Effects.SetPaused(pauseAfterAdvance);
             view.PlayItemReward(rewardId); Render();
         }
         public bool TryRevive()

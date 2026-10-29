@@ -9,6 +9,7 @@ using MiniGameKit.Data;
 using MiniGameKit.UI;
 using MiniGameKit.Ads;
 using Rotation.Levels;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.U2D;
@@ -16,7 +17,7 @@ using UnityEngine.U2D;
 namespace Rotation.Battle
 {
     /// <summary>Owns the battle page, resource leases and dialogs; the main page remains alive until entry succeeds.</summary>
-    public sealed class RotationBattleFlow : IDisposable
+    public sealed partial class RotationBattleFlow : IDisposable
     {
         private readonly IUIViewLoader loader;
         private readonly IUISpriteAtlasService atlases;
@@ -29,6 +30,7 @@ namespace Rotation.Battle
         private ILoadedUIViewHandle<PopupView> popup;
         private ILoadedUIViewHandle<PauseView> pause;
         private ILoadedUIViewHandle<SettleView> settle;
+        private RotationFluidTransition fluidTransition;
         private readonly RotationSettingsService settings;
         private RotationItemCatalog items;
         private RotationAtlasSprites itemSprites;
@@ -61,6 +63,9 @@ namespace Rotation.Battle
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
             RefreshMain();
+#if UNITY_EDITOR
+            DevelopmentActive = this;
+#endif
         }
         private void RefreshMain()
         {
@@ -193,6 +198,38 @@ namespace Rotation.Battle
             controller.SetApplicationPaused(applicationPaused);
             controller.Save();
         }
+        private RotationFluidTransition EnsureFluidTransition()
+        {
+            if (disposed || battle?.View == null) return null;
+            if (fluidTransition != null) return fluidTransition;
+            var uiRoot = battle.View.GetComponentInParent<UIRoot>();
+            Transform mount = uiRoot != null ? uiRoot.GetLayer(UILayer.Toast) : battle.View.transform.parent;
+            if (mount == null) mount = battle.View.transform;
+            fluidTransition = RotationFluidTransition.Create(mount);
+            return fluidTransition;
+        }
+        private async Task AdvanceLevelWithTransitionAsync(
+            RotationBattleController owner,
+            RectTransform originTarget,
+            TMP_FontAsset font,
+            Action closeSettlement,
+            CancellationToken token)
+        {
+            var transition = EnsureFluidTransition();
+            if (transition == null)
+            {
+                closeSettlement?.Invoke();
+                if (!disposed && controller == owner) owner.AdvanceLevel();
+                return;
+            }
+            int nextStageIndex = owner.Snapshot.levelIndex + 1;
+            await transition.PlayAsync(nextStageIndex, originTarget, font, () =>
+            {
+                closeSettlement?.Invoke();
+                if (!disposed && controller == owner) owner.AdvanceLevel(pauseAfterAdvance: true);
+            }, token);
+            if (!disposed && controller == owner) owner.Resume();
+        }
         private async void OnTutorialCompleted()
         {
             if (disposed || entering || dialog || controller == null || !controller.CanCompleteTutorial) return;
@@ -204,8 +241,24 @@ namespace Rotation.Battle
                 // Persist the destination before recording completion; tutorial runs never overwrite ordinary progress before clearing.
                 if (!saves.Save(first) || !saves.MarkTutorialCompleted())
                     throw new InvalidOperationException("引导进度未能保存，请重试。" + saves.LastError);
-                Start(first);
-                RotationAudioService.Play(RotationSound.Phase);
+                var transition = EnsureFluidTransition();
+                if (transition != null)
+                {
+                    await transition.PlayAsync(first.levelIndex, null, battle?.View?.UIFont, () =>
+                    {
+                        if (disposed || controller != owner) return;
+                        Start(first);
+                        RotationAudioService.Play(RotationSound.Phase);
+                        controller?.Pause(false);
+                    }, lifetime.Token);
+                    if (!disposed && controller != null && controller != owner)
+                        controller.Resume();
+                }
+                else
+                {
+                    Start(first);
+                    RotationAudioService.Play(RotationSound.Phase);
+                }
             }
             catch (Exception error)
             {
@@ -241,8 +294,7 @@ namespace Rotation.Battle
                 if (disposed || owner != controller) return;
                 switch (action)
                 {
-                    case SettleAction.NextLevel:
-                        if (!disposed && controller == owner) owner.AdvanceLevel(); break;
+                    case SettleAction.NextLevel: break;
                     case SettleAction.Restart: Start(null); break;
                     case SettleAction.ReturnHall: Leave(); break;
                     case SettleAction.Revive: controller.Resume(); break;
@@ -297,20 +349,24 @@ namespace Rotation.Battle
                 {
                     lease?.Dispose(); lease = null; atlas?.Dispose(); atlas = null;
                     Debug.LogError("[Rotation.Settlement.Load] " + error);
-                    return await FallbackSettlement(owner, token);
+                    var fallbackAction = await FallbackSettlement(owner, token);
+                    if (fallbackAction == SettleAction.NextLevel)
+                        await AdvanceLevelWithTransitionAsync(owner, null, battle?.View?.UIFont, null, token);
+                    return fallbackAction;
                 }
                 settle = lease;
-                using (var request = CancellationTokenSource.CreateLinkedTokenSource(token, lease.View.ClosedToken))
+                var view = lease.View; var display = owner.SettlementData;
+                SettleAction action;
+                using (var request = CancellationTokenSource.CreateLinkedTokenSource(token, view.ClosedToken))
                 {
                     settlementRequest = request;
-                    var view = lease.View; var display = owner.SettlementData;
                     view.Effects.Bind(battle.View.Effects.Service); view.Render(display);
                     var ads = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(view.AdSettings, false),
                         RotationPlatform.Current == RotationPlatformKind.Wechat);
                     while (true)
                     {
-                        var action = await view.WaitForActionAsync(request.Token);
-                        if (action != SettleAction.Revive) return action;
+                        action = await view.WaitForActionAsync(request.Token);
+                        if (action != SettleAction.Revive) break;
                         try
                         {
                             var result = await ads.ShowAsync(request.Token);
@@ -325,6 +381,21 @@ namespace Rotation.Battle
                         view.SetBusy(false);
                     }
                 }
+                settlementRequest = null;
+                if (action == SettleAction.NextLevel)
+                {
+                    var origin = view.NextLevelButtonRect;
+                    var font = view.UIFont != null ? view.UIFont : battle?.View?.UIFont;
+                    await AdvanceLevelWithTransitionAsync(owner, origin, font, () =>
+                    {
+                        if (settle == lease) settle = null;
+                        var closingLease = lease; lease = null;
+                        var closingAtlas = atlas; atlas = null;
+                        closingLease?.Dispose();
+                        closingAtlas?.Dispose();
+                    }, token);
+                }
+                return action;
             }
             finally
             {
@@ -365,6 +436,12 @@ namespace Rotation.Battle
             var pausePage = pause; pause = null;
             var owner = controller; controller = null;
             request?.Cancel(); pausePage?.Dispose(); page?.Dispose(); owner?.Dispose();
+            if (fluidTransition != null)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(fluidTransition.gameObject);
+                else UnityEngine.Object.DestroyImmediate(fluidTransition.gameObject);
+                fluidTransition = null;
+            }
             if (battle != null) battle.View.Effects.StopSession();
             battle?.Dispose(); battle = null;
             itemSprites?.Dispose(); itemSprites = null;
@@ -375,6 +452,9 @@ namespace Rotation.Battle
         public void Dispose()
         {
             if (disposed) return;
+#if UNITY_EDITOR
+            if (DevelopmentActive == this) DevelopmentActive = null;
+#endif
             disposed = true; lifetime.Cancel(); popup?.Dispose(); popup = null;
             Leave(); main?.Unbind(); main = null; lifetime.Dispose();
         }
