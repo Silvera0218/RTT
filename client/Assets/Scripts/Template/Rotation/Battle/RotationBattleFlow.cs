@@ -9,6 +9,7 @@ using MiniGameKit.Data;
 using MiniGameKit.UI;
 using MiniGameKit.Ads;
 using Rotation.Levels;
+using Rotation.Telemetry;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -32,6 +33,7 @@ namespace Rotation.Battle
         private ILoadedUIViewHandle<SettleView> settle;
         private RotationFluidTransition fluidTransition;
         private readonly RotationSettingsService settings;
+        private readonly RotationTelemetryService telemetry;
         private RotationItemCatalog items;
         private RotationAtlasSprites itemSprites;
         private CancellationTokenSource settlementRequest;
@@ -43,8 +45,8 @@ namespace Rotation.Battle
         private MainView main;
         private bool entering, dialog, disposed, settingOpen, applicationPaused;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("BattleFlow");
-        public RotationBattleFlow(IUIViewLoader loader, IUISpriteAtlasService atlases, ILoadingOverlayService loading, DataManager data, EventSystem eventSystem, RotationSettingsService settings)
-        { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.settings = settings ?? throw new ArgumentNullException(nameof(settings)); }
+        public RotationBattleFlow(IUIViewLoader loader, IUISpriteAtlasService atlases, ILoadingOverlayService loading, DataManager data, EventSystem eventSystem, RotationSettingsService settings, RotationTelemetryService telemetry)
+        { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.settings = settings ?? throw new ArgumentNullException(nameof(settings)); this.telemetry = telemetry ?? throw new ArgumentNullException(nameof(telemetry)); }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)
         {
             levels = data.GetContainer<RotationLevelConfigContainer>().CreateSnapshot();
@@ -167,11 +169,39 @@ namespace Rotation.Battle
         private async Task LoadBattleAsync(RotationRunState state, bool tutorial, CancellationToken token, bool hideLoading = true)
         {
             await loading.ShowAsync(token); loading.SetProgress(.3f, "正在准备战斗");
-            foreach (string name in new[] { "CommonUI", "Block", "BattleUI", "Float", "Item" })
+            string[] atlasNames = { "CommonUI", "Block", "BattleUI", "Float", "Item" };
+            var atlasTasks = new Task<IAssetHandle<SpriteAtlas>>[atlasNames.Length];
+            using (var gate = new SemaphoreSlim(2))
             {
-                var handle = await resources.LoadOptionalAtlasAsync(atlases, name, token);
-                if (handle != null) handles.Add(handle);
-                if (name == "Item") itemSprites = new RotationAtlasSprites(handle?.Asset, "Item");
+                for (int i = 0; i < atlasNames.Length; i++)
+                {
+                    atlasTasks[i] = LoadAtlasAsync(atlasNames[i], gate, token);
+                }
+
+                IAssetHandle<SpriteAtlas>[] loadedAtlases;
+                try
+                {
+                    loadedAtlases = await Task.WhenAll(atlasTasks);
+                    token.ThrowIfCancellationRequested();
+                }
+                catch
+                {
+                    for (int i = 0; i < atlasTasks.Length; i++)
+                    {
+                        if (atlasTasks[i].Status == TaskStatus.RanToCompletion)
+                        {
+                            atlasTasks[i].Result?.Dispose();
+                        }
+                    }
+                    throw;
+                }
+
+                for (int i = 0; i < atlasNames.Length; i++)
+                {
+                    IAssetHandle<SpriteAtlas> handle = loadedAtlases[i];
+                    if (handle != null) handles.Add(handle);
+                    if (atlasNames[i] == "Item") itemSprites = new RotationAtlasSprites(handle?.Asset, "Item");
+                }
             }
             battle = await loader.LoadAsync<BattleView>(RotationViews.Battle, token);
             token.ThrowIfCancellationRequested();
@@ -180,6 +210,27 @@ namespace Rotation.Battle
             Start(state, tutorial);
             main.gameObject.SetActive(false);
             if (hideLoading) loading.Hide();
+        }
+
+        private async Task<IAssetHandle<SpriteAtlas>> LoadAtlasAsync(
+            string name,
+            SemaphoreSlim gate,
+            CancellationToken token)
+        {
+            bool entered = false;
+            try
+            {
+                await gate.WaitAsync(token);
+                entered = true;
+                return await resources.LoadOptionalAtlasAsync(atlases, name, token);
+            }
+            finally
+            {
+                if (entered)
+                {
+                    gate.Release();
+                }
+            }
         }
         private void Start(RotationRunState state, bool tutorial = false)
         {
@@ -195,9 +246,24 @@ namespace Rotation.Battle
             if (state == null) RotationAudioService.Play(RotationSound.Phase);
             controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled;
             controller.TutorialCompleted += OnTutorialCompleted;
+            controller.ItemUsed += OnItemUsed;
+            controller.AdvertisementPlayed += OnAdvertisementPlayed;
+            controller.TutorialStepChanged += OnTutorialStepChanged;
+            controller.LevelAdvanced += OnLevelAdvanced;
+            if (model.IsTutorial) telemetry.RecordNewbieGuideStep((int)model.TutorialStep);
+            if (!model.IsTutorial)
+            {
+                telemetry.RecordChallengeStart();
+                telemetry.RecordPveStart(model.Snapshot.levelIndex + 1);
+            }
             controller.SetApplicationPaused(applicationPaused);
             controller.Save();
         }
+
+        private void OnItemUsed(int itemId) => telemetry.RecordUseItem(itemId);
+        private void OnAdvertisementPlayed(int triggerId, int playResult) => telemetry.RecordAdvertisementPlay(triggerId, playResult);
+        private void OnTutorialStepChanged(int guideId) => telemetry.RecordNewbieGuideStep(guideId);
+        private void OnLevelAdvanced(int levelId) => telemetry.RecordPveStart(levelId);
         private RotationFluidTransition EnsureFluidTransition()
         {
             if (disposed || battle?.View == null) return null;
@@ -292,10 +358,14 @@ namespace Rotation.Battle
                 var owner = controller;
                 var action = await ShowSettlement(owner, token);
                 if (disposed || owner != controller) return;
+                if (action != SettleAction.Revive && action != SettleAction.NextLevel) RecordPveEnd(owner);
                 switch (action)
                 {
                     case SettleAction.NextLevel: break;
-                    case SettleAction.Restart: Start(null); break;
+                    case SettleAction.Restart:
+                        telemetry.RecordChallengeEnd(owner.Snapshot.totalScore, owner.Snapshot.levelIndex + 1, owner.AdCounts);
+                        Start(null);
+                        break;
                     case SettleAction.ReturnHall: Leave(); break;
                     case SettleAction.Revive: controller.Resume(); break;
                 }
@@ -351,7 +421,10 @@ namespace Rotation.Battle
                     Debug.LogError("[Rotation.Settlement.Load] " + error);
                     var fallbackAction = await FallbackSettlement(owner, token);
                     if (fallbackAction == SettleAction.NextLevel)
+                    {
+                        RecordPveEnd(owner);
                         await AdvanceLevelWithTransitionAsync(owner, null, battle?.View?.UIFont, null, token);
+                    }
                     return fallbackAction;
                 }
                 settle = lease;
@@ -370,6 +443,8 @@ namespace Rotation.Battle
                         try
                         {
                             var result = await ads.ShowAsync(request.Token);
+                            owner.CountAdvertisement();
+                            telemetry.RecordAdvertisementPlay(RotationTelemetryAdTriggerIds.Revive, ToPlayResult(result));
                             await view.WaitForForegroundAsync(request.Token);
                             if (disposed || controller != owner || settle != lease || owner.Snapshot.status != RotationRunStatus.Lost)
                                 throw new OperationCanceledException();
@@ -384,6 +459,7 @@ namespace Rotation.Battle
                 settlementRequest = null;
                 if (action == SettleAction.NextLevel)
                 {
+                    RecordPveEnd(owner);
                     var origin = view.NextLevelButtonRect;
                     var font = view.UIFont != null ? view.UIFont : battle?.View?.UIFont;
                     await AdvanceLevelWithTransitionAsync(owner, origin, font, () =>
@@ -428,6 +504,11 @@ namespace Rotation.Battle
         {
             applicationPaused = paused; controller?.SetApplicationPaused(paused);
         }
+        public void RecordTelemetryLogout()
+        {
+            var state = controller?.Snapshot;
+            telemetry.RecordRoleLogout(0, state != null ? state.totalScore : 0, state != null ? state.levelIndex + 1 : 0);
+        }
         public void Save() => controller?.Save();
         private void Leave(bool revealMain = true)
         {
@@ -435,6 +516,12 @@ namespace Rotation.Battle
             var page = settle; settle = null;
             var pausePage = pause; pause = null;
             var owner = controller; controller = null;
+            if (owner != null && !owner.IsTutorial)
+            {
+                var state = owner.Snapshot;
+                RecordPveEnd(owner);
+                telemetry.RecordChallengeEnd(state.totalScore, state.levelIndex + 1, owner.AdCounts);
+            }
             request?.Cancel(); pausePage?.Dispose(); page?.Dispose(); owner?.Dispose();
             if (fluidTransition != null)
             {
@@ -448,6 +535,25 @@ namespace Rotation.Battle
             foreach (var handle in handles) handle.Dispose(); handles.Clear();
             if (revealMain) loading.Hide();
             if (revealMain && main != null && !disposed) { RefreshMain(); main.gameObject.SetActive(true); }
+        }
+
+        private void RecordPveEnd(RotationBattleController owner)
+        {
+            if (owner == null || owner.IsTutorial) return;
+            var state = owner.Snapshot;
+            telemetry.RecordPveEnd(state.levelIndex + 1, state.levelScore, owner.Goal,
+                state.status == RotationRunStatus.LevelComplete || state.status == RotationRunStatus.Won,
+                owner.RevivesNumber);
+        }
+
+        private static int ToPlayResult(RewardedAdResult result)
+        {
+            switch (result)
+            {
+                case RewardedAdResult.Completed: return 1;
+                case RewardedAdResult.Skipped: return 0;
+                default: return 2;
+            }
         }
         public void Dispose()
         {
