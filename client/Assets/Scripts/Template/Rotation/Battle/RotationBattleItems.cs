@@ -161,7 +161,7 @@ namespace Rotation.Battle
             }
             RotationBattleGeometry.SpreadOrientation(state.board, out double start, out int direction);
             return ring.OrderBy(p => RotationBattleGeometry.SpreadAngle(p, start, direction))
-                .ThenBy(p => p.x * p.x + p.y * p.y).Take(32).ToList();
+                .ThenBy(p => p.x * p.x + p.y * p.y).ToList();
         }
         private void Spread()
         {
