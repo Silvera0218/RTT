@@ -498,13 +498,22 @@ namespace Rotation.Battle
             settlement = Settlement.Rotate;
         }
         private void UpdateIds() { state.levelId = CurrentLevel.id; state.phaseId = CurrentPhase.id; }
+        private void Emit(RotationBattleEventKind kind, RotationBoardCell[] beforeSnapshot,
+            IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, IEnumerable<RotationCompactStep> steps = null,
+            RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
+            RotationClearSource clearSource = RotationClearSource.Perfect)
+        {
+            events.Add(RotationBattleEvent.FromOwnedBeforeSnapshot(kind, beforeSnapshot, state.board, cells, direction, points, CurrentPhase.cells, steps,
+                Math.Max(state.chain, state.clearStreak), state.levelScore, state.lives, effect, scoreBreakdown, clearSource,
+                kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null, CurrentPhase.colorTargets));
+        }
+
         private void Emit(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
             IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, IEnumerable<RotationCompactStep> steps = null,
             RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect)
         {
-            var batch = cells?.ToArray();
-            events.Add(new RotationBattleEvent(kind, before, state.board, batch, direction, points, CurrentPhase.cells, steps,
+            events.Add(new RotationBattleEvent(kind, before, state.board, cells, direction, points, CurrentPhase.cells, steps,
                 Math.Max(state.chain, state.clearStreak), state.levelScore, state.lives, effect, scoreBreakdown, clearSource,
                 kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null, CurrentPhase.colorTargets));
         }

@@ -150,18 +150,49 @@ namespace Rotation.Battle
             Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: RotationItemEffect.Bomb,
                 scoreBreakdown: breakdown, clearSource: RotationClearSource.Tool);
         }
-        private List<RotationCell> SpreadRing()
+        private readonly struct SpreadCandidate
         {
-            var basis = state.board.Count > 0 ? state.board.Select(c => c.Position).ToArray() : new[] { new RotationCell(0, 0) };
-            var occupied = RotationBattleGeometry.Occupied(state.board); var ring = new List<RotationCell>(); var seen = new HashSet<RotationCell>();
-            foreach (var c in basis) foreach (var d in RotationBattleGeometry.SpreadDirections)
+            public readonly RotationCell Position;
+            public readonly double Angle;
+            public readonly int RadiusSquared;
+            public readonly int Order;
+
+            public SpreadCandidate(RotationCell position, double angle, int radiusSquared, int order)
             {
-                var p = new RotationCell(c.x + d.x, c.y + d.y);
-                if (rules.InBounds(p.x, p.y) && !occupied.Contains(p) && seen.Add(p)) ring.Add(p);
+                Position = position; Angle = angle; RadiusSquared = radiusSquared; Order = order;
             }
+        }
+
+        private static int CompareSpreadCandidates(SpreadCandidate a, SpreadCandidate b)
+        {
+            int result = a.Angle.CompareTo(b.Angle);
+            if (result != 0) return result;
+            result = a.RadiusSquared.CompareTo(b.RadiusSquared);
+            return result != 0 ? result : a.Order.CompareTo(b.Order);
+        }
+
+        private void AddSpreadCandidates(RotationCell basis, HashSet<RotationCell> occupied,
+            List<SpreadCandidate> candidates, double start, int direction, ref int order)
+        {
+            foreach (var d in RotationBattleGeometry.SpreadDirections)
+            {
+                var p = new RotationCell(basis.x + d.x, basis.y + d.y);
+                if (!rules.InBounds(p.x, p.y) || !occupied.Add(p)) continue;
+                candidates.Add(new SpreadCandidate(p, RotationBattleGeometry.SpreadAngle(p, start, direction),
+                    p.x * p.x + p.y * p.y, order++));
+            }
+        }
+
+        private List<SpreadCandidate> SpreadRing()
+        {
+            var occupied = RotationBattleGeometry.Occupied(state.board);
+            var candidates = new List<SpreadCandidate>(Math.Min(BoardCapacity, Math.Max(8, state.board.Count * 2)));
             RotationBattleGeometry.SpreadOrientation(state.board, out double start, out int direction);
-            return ring.OrderBy(p => RotationBattleGeometry.SpreadAngle(p, start, direction))
-                .ThenBy(p => p.x * p.x + p.y * p.y).ToList();
+            int order = 0;
+            if (state.board.Count == 0) AddSpreadCandidates(new RotationCell(0, 0), occupied, candidates, start, direction, ref order);
+            else foreach (var c in state.board) AddSpreadCandidates(c.Position, occupied, candidates, start, direction, ref order);
+            candidates.Sort(CompareSpreadCandidates);
+            return candidates;
         }
         private void Spread()
         {
@@ -170,8 +201,9 @@ namespace Rotation.Battle
             var before = state.board.Select(c => c.Clone()).ToArray();
             RotationBattleGeometry.SpreadOrientation(before, out _, out int direction);
             var added = new List<RotationBoardCell>();
-            foreach (var p in SpreadRing())
+            foreach (var candidate in SpreadRing())
             {
+                var p = candidate.Position;
                 var cell = new RotationBoardCell { id = state.nextCellId++, x = p.x, y = p.y,
                     color = dominant != null && ItemRandom() < .6 ? dominant : colors[(int)(ItemRandom() * colors.Length)] };
                 state.board.Add(cell); added.Add(cell);

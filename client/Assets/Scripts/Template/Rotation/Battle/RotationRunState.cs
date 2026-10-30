@@ -129,10 +129,33 @@ namespace Rotation.Battle
             int lives = 0, RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null,
             RotationColorTarget[] colorTargets = null)
+            : this(kind, before.Select(c => c.Clone()).ToArray(), after.Select(c => c.Clone()).ToArray(),
+                cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>(), direction, points, target, steps,
+                combo, scoreAfter, lives, effect, scoreBreakdown, clearSource, colorBonusCellIds, colorTargets)
+        { }
+
+        // The simulation owns this already-cloned before snapshot. Keeping it avoids cloning the
+        // same immutable event input a second time while preserving the public constructor's
+        // defensive-copy behavior.
+        internal static RotationBattleEvent FromOwnedBeforeSnapshot(RotationBattleEventKind kind,
+            RotationBoardCell[] beforeSnapshot, IEnumerable<RotationBoardCell> after,
+            IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null,
+            IEnumerable<RotationCompactStep> steps = null, int combo = 0, int scoreAfter = 0,
+            int lives = 0, RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
+            RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null,
+            RotationColorTarget[] colorTargets = null)
+            => new RotationBattleEvent(kind, beforeSnapshot, after.Select(c => c.Clone()).ToArray(),
+                cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>(), direction, points, target, steps,
+                combo, scoreAfter, lives, effect, scoreBreakdown, clearSource, colorBonusCellIds, colorTargets);
+
+        private RotationBattleEvent(RotationBattleEventKind kind, RotationBoardCell[] before,
+            RotationBoardCell[] after, RotationBoardCell[] cells, int direction, int points, RotationCell[] target,
+            IEnumerable<RotationCompactStep> steps, int combo, int scoreAfter,
+            int lives, RotationItemEffect? effect, RotationScoreBreakdown scoreBreakdown,
+            RotationClearSource clearSource, ISet<int> colorBonusCellIds,
+            RotationColorTarget[] colorTargets)
         {
-            Kind = kind; Before = before.Select(c => c.Clone()).ToArray();
-            After = after.Select(c => c.Clone()).ToArray();
-            Cells = cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>();
+            Kind = kind; Before = before; After = after; Cells = cells;
             Direction = direction; Points = points;
             ScoreBreakdown = scoreBreakdown; ClearSource = clearSource;
             if (kind == RotationBattleEventKind.Clear && scoreBreakdown.Total != points)
