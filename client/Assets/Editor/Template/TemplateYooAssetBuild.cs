@@ -46,8 +46,13 @@ namespace MiniGameKit.Template.Editor
                 Add(package, "Audio", "Audio", "CollectAll", "audio", "PackDirectory");
                 Add(package, "UI", "UIPrefab", nameof(RotationPrefabFilter), "ui");
                 foreach (string folder in new[] { "UI", "Fonts", "Spine", "Effects", "Eff", "Input" })
-                    if (AssetDatabase.IsValidFolder(Root + folder)) Add(package, folder + "Assets", folder,
-                        folder == "UI" ? nameof(RotationUiAssetFilter) : "CollectAll", folder.ToLowerInvariant());
+                {
+                    string collectPath = folder == "Fonts" ? "Assets/YooAssets/Fonts" : Root + folder;
+                    if (AssetDatabase.IsValidFolder(collectPath)) Add(package, folder + "Assets", collectPath,
+                        folder == "UI" ? nameof(RotationUiAssetFilter)
+                            : folder == "Fonts" ? nameof(MiniGameKitFontDependencyFilterRule) : "CollectAll",
+                        folder.ToLowerInvariant());
+                }
                 ValidateAddresses();
                 EditorUtility.SetDirty(setting);
                 AssetDatabase.SaveAssetIfDirty(setting);
@@ -65,7 +70,8 @@ namespace MiniGameKit.Template.Editor
         {
             YooAssetCollectorService.AddGroup(package, group, new Y.AssetBundleCollector
             {
-                CollectPath = Root + path, CollectorType = Y.ECollectorType.MainAssetCollector,
+                CollectPath = path.StartsWith("Assets/", StringComparison.Ordinal) ? path : Root + path,
+                CollectorType = Y.ECollectorType.MainAssetCollector,
                 AddressRuleName = nameof(TemplateAddressRule), PackRuleName = packRule,
                 FilterRuleName = filter, AssetTags = tags
             });

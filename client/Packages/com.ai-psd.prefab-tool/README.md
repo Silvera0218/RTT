@@ -48,7 +48,7 @@ Unity 插件会读取以下 JSON 字段：
 
 ## TMP 字体映射
 
-字体映射只读取 `assets[].text.fontFamily`，不新增 JSON schema，也不使用 tag 表达字体。所有字体家族统一使用项目字体 `Assets/YooAssets/Fonts/MiniGameKitUIFont SDF.asset`，不再保留对旧思源或方正字体路径的引用。
+字体映射只读取 `assets[].text.fontFamily`，不新增 JSON schema，也不使用 tag 表达字体。生成的游戏 UI 统一使用项目字体 `Assets/YooAssets/Fonts/RotationGameUIFont SDF.asset`，不再保留对旧思源或方正字体路径的引用。
 
 项目字体缺失时生成立即失败并报告所需路径，不会静默保留 TMP 默认字体。当前不处理 Outline、Shadow、Brown 等材质或字重。
 

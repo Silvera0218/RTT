@@ -14,7 +14,11 @@ namespace MiniGameKit.EditorTools
     {
         private const string ResourcesRoot = "Assets/Resources";
         private const string YooAssetsRoot = "Assets/YooAssets";
-        private const string UiFontAssetPath = "Assets/YooAssets/Fonts/MiniGameKitUIFont SDF.asset";
+        private static readonly string[] UiFontAssetPaths =
+        {
+            "Assets/Resources/Fonts/RotationStartupUIFont SDF.asset",
+            "Assets/YooAssets/Fonts/RotationGameUIFont SDF.asset",
+        };
         private const int WebGLMaxTextureSize = 1024;
         private const int WebGLUiTextureSize = 2048;
         private const string UiRoot = "Assets/YooAssets/DefaultPackage/UI/";
@@ -213,31 +217,29 @@ namespace MiniGameKit.EditorTools
 
         private static int OptimizeFontsForWebGL()
         {
-            UnityEngine.Object fontAsset = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(UiFontAssetPath);
-            if (fontAsset == null)
+            int changed = 0;
+            foreach (string fontAssetPath in UiFontAssetPaths)
             {
-                Debug.LogWarning("WeChat minigame UI font asset not found: " + UiFontAssetPath);
-                return 0;
+                UnityEngine.Object fontAsset = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(fontAssetPath);
+                if (fontAsset == null)
+                    continue;
+
+                SerializedObject serializedFont = new SerializedObject(fontAsset);
+                SerializedProperty clearDynamicData = serializedFont.FindProperty("m_ClearDynamicDataOnBuild");
+                if (clearDynamicData == null)
+                    continue;
+                if (clearDynamicData.boolValue)
+                    continue;
+
+                clearDynamicData.boolValue = true;
+                serializedFont.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(fontAsset);
+                changed++;
             }
 
-            SerializedObject serializedFont = new SerializedObject(fontAsset);
-            SerializedProperty clearDynamicData = serializedFont.FindProperty("m_ClearDynamicDataOnBuild");
-            if (clearDynamicData == null)
-            {
-                Debug.LogWarning("WeChat minigame UI font asset does not expose m_ClearDynamicDataOnBuild: " + UiFontAssetPath);
-                return 0;
-            }
-
-            if (clearDynamicData.boolValue)
-            {
-                return 0;
-            }
-
-            clearDynamicData.boolValue = true;
-            serializedFont.ApplyModifiedPropertiesWithoutUndo();
-            EditorUtility.SetDirty(fontAsset);
-            AssetDatabase.SaveAssets();
-            return 1;
+            if (changed > 0)
+                AssetDatabase.SaveAssets();
+            return changed;
         }
 
         public readonly struct OptimizationResult

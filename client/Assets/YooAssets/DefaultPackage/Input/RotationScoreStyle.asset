@@ -27,4 +27,4 @@ MonoBehaviour:
     color: {r: 0.403921568627451, g: 0.6, b: 0.9647058823529412, a: 1}
   - blockId: Z
     color: {r: 1.0, g: 0.45098039215686275, b: 0.5568627450980392, a: 1}
-  material: {fileID: 2100000, guid: 0f3286a1b5be41f7bd62db94368118a5, type: 2}
+  material: {fileID: 2100000, guid: 848fb04ba73f34a4f905f3ba84849889, type: 2}
