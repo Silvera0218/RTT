@@ -33,7 +33,10 @@ namespace Rotation.Battle
         private readonly RotationScoreParticleGraphic fallGraphic;
         private readonly RotationScoreParticle[] particleBuffer = new RotationScoreParticle[RotationFallParticles.Capacity + RotationTargetParticles.Capacity];
         private bool particlesPrepared;
-        private bool targetParticlesDirty, trackParticleFrame;
+        private bool particlesDirty, trackParticleFrame;
+        private int renderedParticleCount;
+        private readonly RotationBoardCell[] fallSample =
+            { new RotationBoardCell(), new RotationBoardCell(), new RotationBoardCell(), new RotationBoardCell() };
         private RotationBoardFrame particleFrame;
         private float particleFrameOffset;
         private RotationBoardFrame animationFrame;
@@ -102,12 +105,14 @@ namespace Rotation.Battle
             bool moving = projection.Tick(delta);
             moving = outlineReveal.Tick(delta) || moving;
             moving = trail.Tick(delta) || moving;
-            targetParticlesDirty = targetParticles.Tick(delta) || targetParticlesDirty;
-            return fallParticles.Tick(delta) || moving;
+            particlesDirty = targetParticles.Tick(delta) || particlesDirty;
+            // Tick returns true for the last visible frame too, so an expired mesh is cleared.
+            particlesDirty = fallParticles.Tick(delta) || particlesDirty;
+            return moving;
         }
-        internal void RefreshTargetParticles()
+        internal void RefreshParticles()
         {
-            if (!targetParticlesDirty) return;
+            if (!particlesDirty) return;
             // Flush where the controller would have rendered, after commands and movement for this tick.
             // Preserve idle motion samples: the next drop's trail/particle strength depends on their time.
             if (trackParticleFrame)
@@ -118,11 +123,15 @@ namespace Rotation.Battle
             RenderParticles();
         }
         public bool AdjustZoom(float factor) => projection.AdjustZoom(factor, settings.MinimumZoom, settings.MaximumZoom);
-        public void ResetFallEffects() { trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); }
+        public void ResetFallEffects()
+        {
+            trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); renderedParticleCount = 0;
+            particlesDirty = targetParticles.Count > 0;
+        }
         public void Clear()
         {
             pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects(); targetParticles.Clear();
-            targetParticlesDirty = trackParticleFrame = false; particleFrame = null;
+            particlesDirty = trackParticleFrame = false; particleFrame = null;
             outlineReveal.Finish(); introLevel = null;
         }
         private void PrepareParticles()
@@ -132,8 +141,9 @@ namespace Rotation.Battle
         }
         internal void CaptureFall(RotationBattleSimulation model, float offset)
         {
-            liveFrame.Refresh(model);
-            fallParticles.Record(liveFrame.PieceSerial, liveFrame.Active, offset);
+            // Capture only the moving piece, before settlement replaces it. Ghost/bounds are unused.
+            var active = model.FillPieceCells(fallSample) > 0 ? fallSample : Array.Empty<RotationBoardCell>();
+            fallParticles.Record(model.PieceSerial, active, offset);
         }
         internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => fallParticles.Impact(entry, distance);
 
@@ -288,8 +298,10 @@ namespace Rotation.Battle
                 particleBuffer[index].Color = tint; particleBuffer[index].Angle = p.Angle;
             }
             int count = fallParticles.Count + targetParticles.Count;
-            fallGraphic.SetCount(count);
-            targetParticlesDirty = false;
+            // A stable empty mesh needs no rebuild; a final nonempty -> empty transition still does.
+            if (count > 0 || renderedParticleCount > 0) fallGraphic.SetCount(count);
+            renderedParticleCount = count;
+            particlesDirty = false;
             // Contact flecks must remain visible over the two touching blocks.
             if (count > 0 && fallGraphic.transform.GetSiblingIndex() != root.childCount - 1)
                 fallGraphic.rectTransform.SetAsLastSibling();

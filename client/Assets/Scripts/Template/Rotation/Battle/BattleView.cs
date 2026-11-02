@@ -174,7 +174,7 @@ namespace Rotation.Battle
             tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, activeLayout);
         }
         public bool TickProjection(float delta) => board != null && board.TickProjection(delta);
-        internal void RefreshTargetParticles() => board?.RefreshTargetParticles();
+        internal void RefreshParticles() => board?.RefreshParticles();
         internal void CaptureFall(RotationBattleSimulation model, float offset) => board?.CaptureFall(model, offset);
         internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => board?.PlayLandingParticles(entry, distance);
         public void ResetFallEffects() => board?.ResetFallEffects();
