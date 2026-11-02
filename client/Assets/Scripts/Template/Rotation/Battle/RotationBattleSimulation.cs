@@ -13,6 +13,8 @@ namespace Rotation.Battle
         private readonly List<RotationBattleEvent> events = new List<RotationBattleEvent>();
         private readonly HashSet<RotationCell> collision = new HashSet<RotationCell>();
         private readonly HashSet<int> scoreColorIds = new HashSet<int>();
+        private readonly Dictionary<RotationCell, string> phaseColorRequirements = new Dictionary<RotationCell, string>();
+        private RotationPhaseConfig cachedColorPhase;
         private readonly List<RotationBoardCell> compactOrder = new List<RotationBoardCell>();
         private readonly List<RotationCompactStep> compactSteps = new List<RotationCompactStep>();
         private static readonly Comparison<RotationBoardCell> CompactComparison = CompareCompact;
@@ -322,13 +324,26 @@ namespace Rotation.Battle
             }
             state.clearStreak = 0; Spawn();
         }
+        private Dictionary<RotationCell, string> PhaseColorRequirements()
+        {
+            // Config is owned by this model and immutable. Phase identity also covers load and level changes.
+            var phase = CurrentPhase;
+            if (!ReferenceEquals(cachedColorPhase, phase))
+            {
+                phaseColorRequirements.Clear();
+                foreach (var target in phase.colorTargets ?? Array.Empty<RotationColorTarget>())
+                    phaseColorRequirements.Add(target.Position, target.color);
+                cachedColorPhase = phase;
+            }
+            return phaseColorRequirements;
+        }
         private bool CheckClear(RotationClearSource source = RotationClearSource.Perfect)
         {
             if (state.status != RotationRunStatus.Playing) return false;
             var inside = new HashSet<RotationCell>(CurrentPhase.cells);
             var occupied = new HashSet<RotationCell>(state.board.Select(c => c.Position));
             if (!inside.IsSubsetOf(occupied)) return false;
-            var required = (CurrentPhase.colorTargets ?? Array.Empty<RotationColorTarget>()).ToDictionary(t => t.Position, t => t.color);
+            var required = PhaseColorRequirements();
             var eligible = new HashSet<RotationCell>(state.board.Where(c => inside.Contains(c.Position)
                 && (!required.TryGetValue(c.Position, out string color) || color == c.color)).Select(c => c.Position));
             // A full but completely mismatched outline is not a clear and must not schedule another settlement.

@@ -22,17 +22,17 @@ namespace Rotation.Battle
             }
         }
         public void Begin() => used = 0;
-        public Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation = 0)
-            => Draw(position, size, sprite, color, rotation, false);
-        private Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation, bool tiled)
+        public Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation = 0, Material material = null)
+            => Draw(position, size, sprite, color, rotation, false, material);
+        private Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation, bool tiled, Material material = null)
         {
             if (used == images.Count)
                 throw new InvalidOperationException("Battle cell pool budget exceeded. Reserve the complete frame before rendering.");
             var image = images[used++];
             if (!image.gameObject.activeSelf) image.gameObject.SetActive(true);
             image.sprite = sprite; image.color = color;
-            // A pooled edge-effect image can become a normal block on the next frame.
-            image.material = template.material;
+            // Assign the final material once, including when an edge image becomes a normal block.
+            image.material = material != null ? material : template.material;
             image.type = tiled ? Image.Type.Tiled : Image.Type.Simple;
             if (!tiled) image.pixelsPerUnitMultiplier = 1;
             image.preserveAspect = !tiled && sprite != null;

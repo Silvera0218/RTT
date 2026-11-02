@@ -10,6 +10,17 @@ namespace Rotation.Battle
     internal sealed class RotationTargetEdgeEffect : IDisposable
     {
         private const int Grid = 15, Resolution = 180;
+        private readonly struct Segment
+        {
+            internal readonly Vector2 Start, Direction;
+            internal readonly float LengthSquared;
+            internal Segment(RotationOutlineRun run)
+            {
+                Start = new Vector2(run.Start.x, run.Start.y) * .5f;
+                Direction = new Vector2(run.End.x, run.End.y) * .5f - Start;
+                LengthSquared = Direction.sqrMagnitude;
+            }
+        }
         private sealed class Region
         {
             internal string Color;
@@ -39,8 +50,8 @@ namespace Rotation.Battle
                     region.Matches[index] = new Color32(value, 0, 0, 255); changed = true;
                 }
                 if (changed) { region.Coverage.SetPixels32(region.Matches); region.Coverage.Apply(false, false); }
-                var image = pool.Draw(origin + region.Center * pitch, region.Size * pitch, region.Sprite, RotationScoreFeedback.CellColor(region.Color));
-                image.material = region.Material;
+                pool.Draw(origin + region.Center * pitch, region.Size * pitch, region.Sprite,
+                    RotationScoreFeedback.CellColor(region.Color), material: region.Material);
             }
         }
         private void Rebuild(RotationColorTarget[] current)
@@ -49,12 +60,16 @@ namespace Rotation.Battle
             if (current.Length == 0) return;
             if (shader == null) shader = Resources.Load<Shader>("UI/RotationTargetEdge");
             if (shader == null) throw new InvalidOperationException("Missing UI/RotationTargetEdge shader.");
+            // SetPixels32 copies the data: reuse one staging buffer across colours, then release it.
+            var pixels = new Color32[Resolution * Resolution];
             foreach (var group in current.GroupBy(t => t.color))
             {
                 var region = new Region { Color = group.Key, Cells = group.Select(t => t.Position).ToArray() };
                 regions.Add(region);
                 var cells = new HashSet<RotationCell>(region.Cells);
                 var runs = RotationOutlineGeometry.BuildRuns(region.Cells);
+                var segments = new Segment[runs.Length];
+                for (int i = 0; i < runs.Length; i++) segments[i] = new Segment(runs[i]);
                 int minX = region.Cells.Min(c => c.x), maxX = region.Cells.Max(c => c.x);
                 int minY = region.Cells.Min(c => c.y), maxY = region.Cells.Max(c => c.y);
                 // One cell of padding beyond the silhouette retains the complete halo. UVs remain in the shared grid.
@@ -63,7 +78,6 @@ namespace Rotation.Battle
                 int width = (maxX - minX + 3) * texelsPerCell, height = (maxY - minY + 3) * texelsPerCell;
                 region.Center = new Vector2((minX + maxX) * .5f, (minY + maxY) * .5f);
                 region.Size = new Vector2(maxX - minX + 3, maxY - minY + 3);
-                var pixels = new Color32[Resolution * Resolution];
                 // Bilinear filtering can sample just outside the cropped sprite. Zero encodes deep INSIDE;
                 // blending it with the positive padding creates a false zero-distance (glowing) frame.
                 // Mark all unbaked texels as far OUTSIDE instead.
@@ -73,15 +87,14 @@ namespace Rotation.Battle
                     {
                         var point = new Vector2((x + .5f) * Grid / Resolution - Grid * .5f,
                             (y + .5f) * Grid / Resolution - Grid * .5f);
-                        float distance = 1;
-                        foreach (var run in runs)
+                        float distanceSquared = 1;
+                        foreach (var segment in segments)
                         {
-                            var start = new Vector2(run.Start.x, run.Start.y) * .5f;
-                            var end = new Vector2(run.End.x, run.End.y) * .5f;
-                            var v = end - start;
-                            var nearest = start + v * Mathf.Clamp01(Vector2.Dot(point - start, v) / v.sqrMagnitude);
-                            distance = Mathf.Min(distance, Vector2.Distance(point, nearest));
+                            var nearest = segment.Start + segment.Direction * Mathf.Clamp01(
+                                Vector2.Dot(point - segment.Start, segment.Direction) / segment.LengthSquared);
+                            distanceSquared = Mathf.Min(distanceSquared, (point - nearest).sqrMagnitude);
                         }
+                        float distance = Mathf.Sqrt(distanceSquared);
                         if (cells.Contains(new RotationCell(Mathf.FloorToInt(point.x + .5f), Mathf.FloorToInt(point.y + .5f)))) distance = -distance;
                         pixels[y * Resolution + x] = new Color(distance * .5f + .5f, 0, 0, 1);
                     }

@@ -188,6 +188,7 @@ namespace Rotation.Battle
             {
                 fallTime = 0;
                 if (moving || layoutDirty) Render();
+                else view.RefreshTargetParticles();
                 return;
             }
             if (fall.Rapid)
@@ -218,6 +219,7 @@ namespace Rotation.Battle
             if (!playing)
             {
                 if ((moving || layoutDirty) && renderedFrame != source.FrameId) Render();
+                else view.RefreshTargetParticles();
                 if (IsTutorial && tutorialTransitionStarted && !Busy) tutorialTransitionTime += Math.Max(0, delta);
                 NotifySettlement(); return;
             }
@@ -279,6 +281,7 @@ namespace Rotation.Battle
                 if (fallTime >= rules.FallSeconds) { fallTime = 0; Command(RotationBattleCommand.Down, false); }
             }
             if ((moving || layoutDirty) && renderedFrame != source.FrameId) Render();
+            else view.RefreshTargetParticles();
         }
         public void Press(RotationBattleCommandButton button, int pointerId)
         {
