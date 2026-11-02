@@ -8,6 +8,7 @@ using MiniGameKit.Core;
 using MiniGameKit.UI;
 using UnityEngine;
 using UnityEngine.U2D;
+using Rotation.Telemetry;
 
 namespace Rotation
 {
@@ -21,6 +22,7 @@ namespace Rotation
         private readonly IUISpriteAtlasService atlases;
         private readonly IBackendClient backend;
         private readonly Battle.RotationBattleFlow battles;
+        private readonly RotationTelemetryService telemetry;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private readonly List<IAssetHandle<SpriteAtlas>> atlasHandles = new List<IAssetHandle<SpriteAtlas>>();
         private ILoadedUIViewHandle<LoginView> login;
@@ -31,9 +33,11 @@ namespace Rotation
         public LoginFlowState State { get; private set; }
 
         public LoginFlowController(IUIViewLoader loader, ILoadingOverlayService loading,
-            IUISpriteAtlasService atlases, IBackendClient backend, Battle.RotationBattleFlow battles)
+            IUISpriteAtlasService atlases, IBackendClient backend, Battle.RotationBattleFlow battles,
+            RotationTelemetryService telemetry)
         {
             this.loader = loader; this.loading = loading; this.atlases = atlases; this.backend = backend; this.battles = battles;
+            this.telemetry = telemetry ?? throw new ArgumentNullException(nameof(telemetry));
         }
 
         public async Task RunAsync(CancellationToken cancellationToken)
@@ -50,6 +54,7 @@ namespace Rotation
                 try
                 {
                     State = LoginFlowState.Initializing;
+                    if (!manual) telemetry.RecordSignupTransform(RotationRegistrationStep.LoginPageEntered);
                     SpriteAtlas mainAtlas = null;
                     foreach (string atlas in new[] { "MainUI", "CommonUI" })
                     {
@@ -67,6 +72,7 @@ namespace Rotation
                             login.View.gameObject.SetActive(true);
                             await loading.HideAfterPresentationAsync(token);
                             State = LoginFlowState.WaitingForAccount;
+                            telemetry.RecordSignupTransform(RotationRegistrationStep.LoginPageEntered);
                             account = await login.View.WaitForAccountAsync(account, token);
                             askAccount = false;
                         }
@@ -90,12 +96,23 @@ namespace Rotation
                                 if (manual) PlayerPrefs.SetString(LastAccountKey, account);
                                 PlayerPrefs.Save();
                                 authenticated = true;
+                                string roleName = manual && !string.IsNullOrWhiteSpace(account) ? account : session.AccountId;
+                                DateTime serverTime = session.Tm > 0
+                                    ? DateTimeOffset.FromUnixTimeSeconds(session.Tm).UtcDateTime
+                                    : DateTime.UtcNow;
+                                bool firstAccount = telemetry.SetAccount(new RotationTelemetryAccountContext(
+                                    session.AccountId, session.AccountId, roleName,
+                                    manual ? "guest" : RotationPlatform.Current == RotationPlatformKind.Wechat ? "wechat" : "douyin",
+                                    serverTime));
+                                if (firstAccount) telemetry.RecordRoleCreateSuccess(true);
+                                telemetry.RecordRoleLogin(session.IpAddress);
                             }
                             State = LoginFlowState.PreparingMain;
                             loading.SetProgress(.9f, "正在准备游戏");
                             main = await loader.LoadAsync<MainView>(RotationViews.Main, token);
                             token.ThrowIfCancellationRequested();
                             battles.BindMain(main.View, mainAtlas);
+                            telemetry.RecordSignupTransform(RotationRegistrationStep.TutorialEntered);
                             await battles.EnterInitialTutorialAsync(token);
                             token.ThrowIfCancellationRequested();
                             login?.Dispose(); login = null;

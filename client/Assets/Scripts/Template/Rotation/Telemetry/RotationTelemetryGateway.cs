@@ -1,0 +1,218 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine.Networking;
+
+namespace Rotation.Telemetry
+{
+    public readonly struct RotationTelemetryGatewayEnvelope
+    {
+        public RotationTelemetryGatewayEnvelope(string data, string eventJson) { Data = data; EventJson = eventJson; }
+        public string Data { get; }
+        public string EventJson { get; }
+    }
+
+    public static class RotationTelemetryPayloadBuilder
+    {
+        public static RotationTelemetryGatewayEnvelope Build(RotationTelemetryGatewayConfiguration config,
+            string accountId, RotationTelemetryEventData telemetryEvent, string lifeId, string timestamp, string deviceId)
+        {
+            if (!config.IsEnabled) throw new InvalidOperationException("Telemetry gateway is disabled.");
+            if (!config.TryValidate(out string error)) throw new InvalidOperationException(error);
+            string eventJson = JsonObject(telemetryEvent.Properties);
+            var fields = new SortedDictionary<string, string>(StringComparer.Ordinal)
+            {
+                { "g", config.MiddlewareAppId.ToString(CultureInfo.InvariantCulture) },
+                { "pfid", config.PlatformChannelId.ToString(CultureInfo.InvariantCulture) },
+                { "cid", config.AdvertisingChannelId.ToString(CultureInfo.InvariantCulture) },
+                { "sid", config.AdvertisingSubChannelId.ToString(CultureInfo.InvariantCulture) },
+                { "spfid", config.ChannelAppId }, { "lifeid", lifeId }, { "pfuid", accountId },
+                { "bn", config.ProductionBatch }, { "v", config.MiddlewareVersion }, { "ts", timestamp },
+                { "dn", deviceId ?? string.Empty }, { "eventJson", eventJson },
+                { "cpRoleId", StringValue(telemetryEvent.Properties, "role_cp_id") },
+                { "roleName", StringValue(telemetryEvent.Properties, "role_name") }, { "roleLevel", "1" },
+                { "roleVipLevel", "1" }, { "combatPower", "0" },
+                { "cpServerId", config.ServerId.ToString(CultureInfo.InvariantCulture) }, { "cpServername", config.ServerName },
+            };
+            string signatureSource = string.Empty;
+            foreach (KeyValuePair<string, string> pair in fields)
+            {
+                if (signatureSource.Length > 0) signatureSource += "&";
+                signatureSource += pair.Key + "=" + (pair.Value ?? string.Empty);
+            }
+            fields.Add("sn", Md5Upper(signatureSource + config.GameKey));
+            string outer = JsonObject(fields);
+            return new RotationTelemetryGatewayEnvelope(Convert.ToBase64String(Encoding.UTF8.GetBytes(outer)), eventJson);
+        }
+
+        public static string CreateLifeId(string deviceId, int middlewareAppId, string timestamp)
+            => Md5Upper((deviceId ?? string.Empty) + middlewareAppId.ToString(CultureInfo.InvariantCulture) + (timestamp ?? string.Empty));
+
+        private static string StringValue(IReadOnlyDictionary<string, object> values, string key)
+        {
+            return values != null && values.TryGetValue(key, out object value) ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty : string.Empty;
+        }
+
+        private static string JsonObject(IEnumerable<KeyValuePair<string, object>> values)
+        {
+            var ordered = new SortedDictionary<string, object>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, object> pair in values) ordered[pair.Key] = pair.Value;
+            StringBuilder result = new StringBuilder("{"); bool first = true;
+            foreach (KeyValuePair<string, object> pair in ordered)
+            {
+                if (!first) result.Append(','); first = false;
+                result.Append(JsonString(pair.Key)).Append(':').Append(JsonValue(pair.Value));
+            }
+            return result.Append('}').ToString();
+        }
+
+        private static string JsonObject(IEnumerable<KeyValuePair<string, string>> values)
+        {
+            StringBuilder result = new StringBuilder("{"); bool first = true;
+            foreach (KeyValuePair<string, string> pair in values)
+            {
+                if (!first) result.Append(','); first = false;
+                result.Append(JsonString(pair.Key)).Append(':').Append(JsonString(pair.Value));
+            }
+            return result.Append('}').ToString();
+        }
+
+        private static string JsonValue(object value)
+        {
+            if (value == null) return "null";
+            if (value is string text) return JsonString(text);
+            if (value is bool boolean) return boolean ? "true" : "false";
+            if (value is DateTime time) return JsonString((time.Kind == DateTimeKind.Unspecified ? time : time.ToUniversalTime()).ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture));
+            if (value is DateTimeOffset offset) return JsonString(offset.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture));
+            if (value is IDictionary dictionary)
+            {
+                var map = new SortedDictionary<string, object>(StringComparer.Ordinal);
+                foreach (DictionaryEntry item in dictionary) map[Convert.ToString(item.Key, CultureInfo.InvariantCulture)] = item.Value;
+                return JsonObject(map);
+            }
+            if (value is IEnumerable enumerable && !(value is byte[]))
+            {
+                StringBuilder array = new StringBuilder("["); bool first = true;
+                foreach (object item in enumerable) { if (!first) array.Append(','); first = false; array.Append(JsonValue(item)); }
+                return array.Append(']').ToString();
+            }
+            if (value.GetType().IsEnum) return Convert.ToInt64(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
+            if (value is IFormattable formattable) return formattable.ToString(null, CultureInfo.InvariantCulture);
+            return JsonString(Convert.ToString(value, CultureInfo.InvariantCulture));
+        }
+
+        private static string JsonString(string value)
+        {
+            if (value == null) return "null";
+            StringBuilder result = new StringBuilder(value.Length + 2).Append('"');
+            foreach (char c in value)
+            {
+                switch (c)
+                {
+                    case '"': result.Append("\\\""); break;
+                    case '\\': result.Append("\\\\"); break;
+                    case '\b': result.Append("\\b"); break;
+                    case '\f': result.Append("\\f"); break;
+                    case '\n': result.Append("\\n"); break;
+                    case '\r': result.Append("\\r"); break;
+                    case '\t': result.Append("\\t"); break;
+                    default:
+                        if (c < ' ') result.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                        else result.Append(c);
+                        break;
+                }
+            }
+            return result.Append('"').ToString();
+        }
+
+        private static string Md5Upper(string value)
+        {
+            using (MD5 md5 = MD5.Create())
+            {
+                byte[] digest = md5.ComputeHash(Encoding.UTF8.GetBytes(value ?? string.Empty));
+                StringBuilder result = new StringBuilder(digest.Length * 2);
+                for (int i = 0; i < digest.Length; i++) result.Append(digest[i].ToString("X2", CultureInfo.InvariantCulture));
+                return result.ToString();
+            }
+        }
+    }
+
+    public sealed class RotationTelemetryGatewaySink : IRotationTelemetrySink, IDisposable
+    {
+        private readonly RotationTelemetryGatewayConfiguration config;
+        private readonly Queue<string> queue = new Queue<string>();
+        private readonly string deviceId;
+        private readonly string lifeId;
+        private readonly Action<string> diagnostic;
+        private string accountId = string.Empty;
+        private bool sending;
+
+        public RotationTelemetryGatewaySink(RotationTelemetryGatewayConfiguration config, Action<string> diagnostic)
+        {
+            this.config = config ?? throw new ArgumentNullException(nameof(config));
+            this.diagnostic = diagnostic ?? throw new ArgumentNullException(nameof(diagnostic));
+            deviceId = string.IsNullOrWhiteSpace(UnityEngine.SystemInfo.deviceUniqueIdentifier) ? Guid.NewGuid().ToString("N") : UnityEngine.SystemInfo.deviceUniqueIdentifier;
+            lifeId = RotationTelemetryPayloadBuilder.CreateLifeId(deviceId, config.MiddlewareAppId, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+        }
+
+        public void SetAccount(string value) { accountId = value == null ? string.Empty : value.Trim(); }
+        public void ClearAccount() { accountId = string.Empty; }
+        public void Track(RotationTelemetryEventData telemetryEvent)
+        {
+            if (string.IsNullOrWhiteSpace(accountId)) return;
+            try
+            {
+                RotationTelemetryGatewayEnvelope envelope = RotationTelemetryPayloadBuilder.Build(config, accountId, telemetryEvent, lifeId,
+                    new DateTimeOffset(telemetryEvent.EventTimeUtc).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), deviceId);
+                if (queue.Count >= 256) { diagnostic("Rotation telemetry queue full; event dropped: " + telemetryEvent.EventName); return; }
+                queue.Enqueue(envelope.Data);
+                StartWorker();
+            }
+            catch (Exception exception) { diagnostic("Rotation telemetry payload failed: " + exception.GetType().Name); }
+        }
+        public void Flush() { StartWorker(); }
+        public void Dispose() { queue.Clear(); }
+
+        private void StartWorker()
+        {
+            if (sending || queue.Count == 0) return;
+            sending = true;
+            _ = ProcessQueueAsync();
+        }
+
+        private async Task ProcessQueueAsync()
+        {
+            while (queue.Count > 0)
+            {
+                string data = queue.Dequeue();
+                try
+                {
+                    using (UnityWebRequest request = UnityWebRequest.Post(config.Endpoint, new Dictionary<string, string> { { "data", data } }))
+                    {
+                        request.timeout = 15;
+                        request.downloadHandler = new DownloadHandlerBuffer();
+                        UnityWebRequestAsyncOperation operation = request.SendWebRequest();
+                        while (!operation.isDone) await Task.Yield();
+                        if (request.result != UnityWebRequest.Result.Success)
+                            diagnostic("Rotation telemetry upload failed: " + request.responseCode.ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+                catch (Exception exception) { diagnostic("Rotation telemetry upload threw: " + exception.GetType().Name); }
+            }
+            sending = false;
+        }
+    }
+
+    public sealed class RotationDisabledTelemetrySink : IRotationTelemetrySink
+    {
+        public void SetAccount(string accountId) { }
+        public void ClearAccount() { }
+        public void Track(RotationTelemetryEventData telemetryEvent) { }
+        public void Flush() { }
+    }
+}

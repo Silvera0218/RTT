@@ -253,7 +253,9 @@ namespace Rotation.Battle
             if (model.IsTutorial) telemetry.RecordNewbieGuideStep((int)model.TutorialStep);
             if (!model.IsTutorial)
             {
-                telemetry.RecordChallengeStart();
+                int totalChallenge = state == null ? saves.BeginChallenge() : saves.TotalChallenges;
+                if (totalChallenge <= 0) totalChallenge = saves.BeginChallenge();
+                telemetry.RecordChallengeStart(totalChallenge, saves.BestTotalScore, saves.BestLevel);
                 telemetry.RecordPveStart(model.Snapshot.levelIndex + 1);
             }
             controller.SetApplicationPaused(applicationPaused);
@@ -363,7 +365,8 @@ namespace Rotation.Battle
                 {
                     case SettleAction.NextLevel: break;
                     case SettleAction.Restart:
-                        telemetry.RecordChallengeEnd(owner.Snapshot.totalScore, owner.Snapshot.levelIndex + 1, owner.AdCounts);
+                        telemetry.RecordChallengeEnd(owner.Snapshot.totalScore, owner.Snapshot.levelIndex + 1, owner.AdCounts,
+                            saves.BestTotalScore, saves.BestLevel);
                         Start(null);
                         break;
                     case SettleAction.ReturnHall: Leave(); break;
@@ -506,8 +509,7 @@ namespace Rotation.Battle
         }
         public void RecordTelemetryLogout()
         {
-            var state = controller?.Snapshot;
-            telemetry.RecordRoleLogout(0, state != null ? state.totalScore : 0, state != null ? state.levelIndex + 1 : 0);
+            telemetry.RecordRoleLogout(0, saves.BestTotalScore, saves.BestLevel);
         }
         public void Save() => controller?.Save();
         private void Leave(bool revealMain = true)
@@ -520,7 +522,8 @@ namespace Rotation.Battle
             {
                 var state = owner.Snapshot;
                 RecordPveEnd(owner);
-                telemetry.RecordChallengeEnd(state.totalScore, state.levelIndex + 1, owner.AdCounts);
+                telemetry.RecordChallengeEnd(state.totalScore, state.levelIndex + 1, owner.AdCounts,
+                    saves.BestTotalScore, saves.BestLevel);
             }
             request?.Cancel(); pausePage?.Dispose(); page?.Dispose(); owner?.Dispose();
             if (fluidTransition != null)

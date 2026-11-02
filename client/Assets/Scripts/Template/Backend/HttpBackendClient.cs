@@ -80,6 +80,7 @@ namespace MiniGameKit.Backend
                 GameId = dto.game_id,
                 Tm = dto.tm,
                 Secret = dto.secret,
+                IpAddress = dto.ip_address,
                 Name = null
             };
             if (!candidate.IsValid || candidate.GameId != Settings.gameId || candidate.Tm <= 0)

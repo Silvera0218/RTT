@@ -33,6 +33,10 @@ namespace Rotation.Battle
         public bool TutorialCompleted => store.GetString(tutorialCompletedKey) == "done";
         public int BestTotalScore => int.TryParse(store.GetString(key + "BestTotalScore"), NumberStyles.None,
             CultureInfo.InvariantCulture, out int score) ? Math.Max(0, score) : 0;
+        public int BestLevel => int.TryParse(store.GetString(key + "BestLevel"), NumberStyles.None,
+            CultureInfo.InvariantCulture, out int level) ? Math.Max(0, level) : 0;
+        public int TotalChallenges => int.TryParse(store.GetString(key + "TotalChallenges"), NumberStyles.None,
+            CultureInfo.InvariantCulture, out int count) ? Math.Max(0, count) : 0;
 
         public RotationBattleSaveService(IStringStore store, string fixedAccountKey,
             RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false)
@@ -60,7 +64,7 @@ namespace Rotation.Battle
                 if (latest == null) return hasA || hasB ? RotationSaveReadResult.Damaged : RotationSaveReadResult.Empty;
                 if (latest.version != 1 || !IsSupportedConfigHash(latest.configHash)) return RotationSaveReadResult.Incompatible;
                 state = ReferenceEquals(latest, a) ? stateA : stateB;
-                if (!tutorial && UpdateBest(state.totalScore)) store.Save();
+                if (!tutorial && UpdateBest(state.totalScore, state.levelIndex + 1)) store.Save();
                 return RotationSaveReadResult.Valid;
             }
             catch (Exception error) { LastError = error.Message; state = null; return RotationSaveReadResult.Damaged; }
@@ -80,7 +84,7 @@ namespace Rotation.Battle
                 string encoded = JsonUtility.ToJson(envelope);
                 // Decode and validate before touching either persisted slot.
                 Decode(envelope);
-                if (!tutorial) UpdateBest(state.totalScore);
+                if (!tutorial) UpdateBest(state.totalScore, state.levelIndex + 1);
                 store.SetString(key + slot, encoded); store.Save();
                 return true;
             }
@@ -92,11 +96,27 @@ namespace Rotation.Battle
             try { store.SetString(tutorialCompletedKey, "done"); store.Save(); return true; }
             catch (Exception error) { LastError = error.Message; return false; }
         }
-        private bool UpdateBest(int score)
+        public int BeginChallenge()
         {
-            if (score <= BestTotalScore) return false;
-            store.SetString(key + "BestTotalScore", score.ToString(CultureInfo.InvariantCulture));
-            return true;
+            int next = checked(TotalChallenges + 1);
+            store.SetString(key + "TotalChallenges", next.ToString(CultureInfo.InvariantCulture));
+            store.Save();
+            return next;
+        }
+        private bool UpdateBest(int score, int level)
+        {
+            bool changed = false;
+            if (score > BestTotalScore)
+            {
+                store.SetString(key + "BestTotalScore", score.ToString(CultureInfo.InvariantCulture));
+                changed = true;
+            }
+            if (level > BestLevel)
+            {
+                store.SetString(key + "BestLevel", level.ToString(CultureInfo.InvariantCulture));
+                changed = true;
+            }
+            return changed;
         }
         private bool IsSupportedConfigHash(string value) => value == configHash
             || compatibleConfigHash != null && value == compatibleConfigHash;
