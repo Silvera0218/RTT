@@ -25,6 +25,9 @@ namespace Rotation.Battle
     /// <summary>Boundary topology and tiled stroke geometry, independent of Unity and gameplay state.</summary>
     internal static class RotationOutlineGeometry
     {
+        // Mono's default List.Sort path creates a comparison delegate on each call.
+        private static readonly Comparison<float> CutComparison = CompareCuts;
+        private static int CompareCuts(float left, float right) => left.CompareTo(right);
         private readonly struct Edge
         {
             public readonly RotationCell Start, End;
@@ -73,21 +76,25 @@ namespace Rotation.Battle
         public static float Pitch(float cellSize, float nativePeriod)
             => cellSize / Math.Max(1, (int)Math.Floor(cellSize / nativePeriod + .5));
 
-        public static RotationOutlineSlice[] BuildSlices(float length, float width, float pitch, float phase, int startTurn, int endTurn)
+        // Caller-owned buffers retain capacity across zoom frames; only their contents are replaced.
+        public static void BuildSlices(float length, float width, float pitch, float phase, int startTurn, int endTurn,
+            List<float> cuts, List<RotationOutlineSlice> result)
         {
             if (length <= 0 || width <= 0 || pitch <= 0 || float.IsNaN(length + width + pitch + phase)
                 || float.IsInfinity(length + width + pitch + phase) || phase < 0 || phase >= 1
                 || Math.Abs(startTurn) > 1 || Math.Abs(endTurn) > 1) throw new ArgumentException("Invalid outline stroke.");
             float half = width * .5f, min = startTurn == 0 ? 0 : -half, max = length + (endTurn == 0 ? 0 : half);
-            var cuts = new List<float> { min, max };
-            foreach (float cut in new[] { half, length - half }) if (cut > min && cut < max) cuts.Add(cut);
             int first = (int)Math.Floor(phase + min / pitch), last = (int)Math.Ceiling(phase + max / pitch);
             if ((long)last - first > 4096) throw new ArgumentException("Outline stroke exceeds the tile budget.");
+            cuts.Clear(); result.Clear(); cuts.Add(min); cuts.Add(max);
+            if (half > min && half < max) cuts.Add(half);
+            float endCut = length - half;
+            if (endCut > min && endCut < max) cuts.Add(endCut);
             for (int tile = first; tile <= last; tile++)
             {
                 float cut = (tile - phase) * pitch; if (cut > min && cut < max) cuts.Add(cut);
             }
-            cuts.Sort(); var result = new List<RotationOutlineSlice>();
+            cuts.Sort(CutComparison);
             void Bounds(float x, out float bottom, out float top)
             {
                 bottom = -half; top = half;
@@ -106,7 +113,6 @@ namespace Rotation.Battle
                 float u1 = Math.Max(0, Math.Min(1, phase + x1 / pitch - tile));
                 result.Add(new RotationOutlineSlice(x0, x1, b0, t0, b1, t1, u0, u1));
             }
-            return result.ToArray();
         }
     }
 }

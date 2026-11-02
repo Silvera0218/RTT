@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Sprites;
 using UnityEngine.UI;
@@ -8,7 +9,8 @@ namespace Rotation.Battle
     [AddComponentMenu("")]
     public sealed class RotationCellImage : Image
     {
-        private RotationOutlineSlice[] stroke;
+        private List<RotationOutlineSlice> stroke;
+        private List<float> strokeCuts;
         private float strokeLength, strokeWidth, strokePitch, strokePhase;
         private int strokeStartTurn, strokeEndTurn;
         private float revealStart, revealEnd = 1;
@@ -21,7 +23,9 @@ namespace Rotation.Battle
         {
             if (stroke != null && strokeLength == length && strokeWidth == width && strokePitch == pitch
                 && strokePhase == phase && strokeStartTurn == startTurn && strokeEndTurn == endTurn) return;
-            stroke = RotationOutlineGeometry.BuildSlices(length, width, pitch, phase, startTurn, endTurn);
+            // Most pooled images never draw outlines. Allocate buffers only when first used for a stroke.
+            if (stroke == null) { stroke = new List<RotationOutlineSlice>(); strokeCuts = new List<float>(); }
+            RotationOutlineGeometry.BuildSlices(length, width, pitch, phase, startTurn, endTurn, strokeCuts, stroke);
             strokeLength = length; strokeWidth = width; strokePitch = pitch; strokePhase = phase;
             strokeStartTurn = startTurn; strokeEndTurn = endTurn; SetVerticesDirty();
         }
