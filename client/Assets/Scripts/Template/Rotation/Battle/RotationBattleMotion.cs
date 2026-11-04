@@ -312,6 +312,8 @@ namespace Rotation.Battle
             { Id = id; Dx = dx; Dy = dy; Start = start; End = start + 1; Source = source; }
         }
         private readonly Dictionary<int, List<Point>> paths = new Dictionary<int, List<Point>>();
+        private bool hasSampleProgress;
+        private float sampleProgress, sampleAt;
         public float Steps { get; private set; }
         public RotationCompactTimeline(RotationBattleEvent animation)
         {
@@ -347,7 +349,12 @@ namespace Rotation.Battle
         public void Sample(int id, float progress, out float x, out float y, out float angleDegrees, out float scaleX, out float scaleY)
         {
             angleDegrees = 0; scaleX = scaleY = 1;
-            var path = paths[id]; float at = Ease(progress) * Steps;
+            var path = paths[id];
+            // Every cell in a rendered frame shares this curve value. Recompute on any progress
+            // change (including backwards demo seeks), without changing the original curve math.
+            if (!hasSampleProgress || sampleProgress != progress)
+            { sampleProgress = progress; sampleAt = Ease(progress) * Steps; hasSampleProgress = true; }
+            float at = sampleAt;
             var last = path[0];
             for (int i = 1; i < path.Count; i++)
             {

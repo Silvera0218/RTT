@@ -15,6 +15,9 @@ namespace Rotation.Battle
         private readonly HashSet<int> scoreColorIds = new HashSet<int>();
         private readonly List<RotationBoardCell> compactOrder = new List<RotationBoardCell>();
         private readonly List<RotationCompactStep> compactSteps = new List<RotationCompactStep>();
+        private readonly HashSet<RotationCell> compactContour = new HashSet<RotationCell>();
+        private readonly Dictionary<int, int> compactGroupHeads = new Dictionary<int, int>();
+        private int[] compactGroupNext = Array.Empty<int>();
         private static readonly Comparison<RotationBoardCell> CompactComparison = CompareCompact;
         private RotationRunState state;
         private bool resolving;
@@ -470,8 +473,12 @@ namespace Rotation.Battle
         {
             RotationBoardCell[] before = null;
             compactSteps.Clear();
-            var occupied = OccupiedBoard(); bool moved = false;
-            var contour = new HashSet<RotationCell>(CurrentPhase.cells);
+            // Compact does not add/remove cells or change group membership. Link each group once
+            // in board order; its first member must remain the original movement representative.
+            PrepareCompactGroups();
+            PrepareCollision(); var occupied = collision; bool moved = false;
+            compactContour.Clear();
+            foreach (var cell in CurrentPhase.cells) compactContour.Add(cell);
             while (true)
             {
                 bool pass = false;
@@ -479,24 +486,50 @@ namespace Rotation.Battle
                 foreach (var c in compactOrder)
                 {
                     if (c.IsCement) continue;
-                    var unit = c.giantGroup > 0 ? state.board.Where(v => v.giantGroup == c.giantGroup).ToArray() : new[] { c };
-                    if (unit[0] != c) continue;
-                    var horizontal = new RotationCell(-Math.Sign(unit.Sum(v => v.x)), 0); var vertical = new RotationCell(0, -Math.Sign(unit.Sum(v => v.y)));
+                    int head = c.giantGroup > 0 ? compactGroupHeads[c.giantGroup] : -1;
+                    if (head >= 0 && !ReferenceEquals(state.board[head], c)) continue;
+                    int sumX = c.x, sumY = c.y, radius = Math.Abs(c.x) + Math.Abs(c.y);
+                    if (head >= 0)
+                    {
+                        sumX = sumY = radius = 0;
+                        for (int i = head; i >= 0; i = compactGroupNext[i])
+                        {
+                            var cell = state.board[i];
+                            sumX = checked(sumX + cell.x); sumY = checked(sumY + cell.y);
+                            radius = checked(radius + Math.Abs(cell.x) + Math.Abs(cell.y));
+                        }
+                    }
+                    var horizontal = new RotationCell(-Math.Sign(sumX), 0); var vertical = new RotationCell(0, -Math.Sign(sumY));
                     bool horizontalFirst = Math.Abs(c.x) >= Math.Abs(c.y);
                     bool stepMoved = false;
                     for (int direction = 0; direction < 2; direction++)
                     {
                         var d = (direction == 0) == horizontalFirst ? horizontal : vertical;
                         var p = new RotationCell(c.x + d.x, c.y + d.y);
-                        var own = new HashSet<RotationCell>(unit.Select(v => v.Position));
-                        if (d.x == 0 && d.y == 0 || unit.Sum(v => Math.Abs(v.x + d.x) + Math.Abs(v.y + d.y)) >= unit.Sum(v => Math.Abs(v.x) + Math.Abs(v.y)) || unit.Any(v => !rules.InBounds(v.x + d.x, v.y + d.y)
-                            || occupied.Contains(new RotationCell(v.x + d.x, v.y + d.y)) && !own.Contains(new RotationCell(v.x + d.x, v.y + d.y)))) continue;
+                        if (d.x == 0 && d.y == 0) continue;
+                        if (head < 0)
+                        {
+                            if (!rules.InBounds(p.x, p.y) || occupied.Contains(p)) continue;
+                        }
+                        else if (!CanCompactGroup(head, d, radius, occupied)) continue;
                         if (before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
-                        foreach (var v in unit) occupied.Remove(v.Position);
-                        foreach (var v in unit) { var dest = new RotationCell(v.x + d.x, v.y + d.y); compactSteps.Add(new RotationCompactStep(v.id, v.Position, dest)); v.x = dest.x; v.y = dest.y; occupied.Add(dest); }
+                        if (head < 0)
+                        {
+                            occupied.Remove(c.Position); RecordCompactMove(c, p, occupied);
+                        }
+                        else
+                        {
+                            // Remove the whole footprint first: another member may move into a vacated cell.
+                            for (int i = head; i >= 0; i = compactGroupNext[i]) occupied.Remove(state.board[i].Position);
+                            for (int i = head; i >= 0; i = compactGroupNext[i])
+                            {
+                                var cell = state.board[i];
+                                RecordCompactMove(cell, new RotationCell(cell.x + d.x, cell.y + d.y), occupied);
+                            }
+                        }
                         pass = moved = stepMoved = true; break;
                     }
-                    if (!stepMoved && c.IsWater && TryStepWater(c, occupied, contour, out var waterDest))
+                    if (!stepMoved && c.IsWater && TryStepWater(c, occupied, compactContour, out var waterDest))
                     {
                         if (before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
                         occupied.Remove(c.Position);
@@ -509,6 +542,42 @@ namespace Rotation.Battle
             }
             if (moved) Emit(RotationBattleEventKind.Compact, before, steps: compactSteps);
             compactOrder.Clear();
+        }
+        private void PrepareCompactGroups()
+        {
+            compactGroupHeads.Clear();
+            if (compactGroupNext.Length < state.board.Count)
+                compactGroupNext = new int[Math.Max(state.board.Count, BoardCapacity + 32)];
+            for (int i = state.board.Count - 1; i >= 0; i--)
+            {
+                int group = state.board[i].giantGroup;
+                if (group <= 0) continue;
+                compactGroupNext[i] = compactGroupHeads.TryGetValue(group, out int next) ? next : -1;
+                compactGroupHeads[group] = i;
+            }
+        }
+        private bool CanCompactGroup(int head, RotationCell direction, int radius, HashSet<RotationCell> occupied)
+        {
+            int nextRadius = 0;
+            for (int i = head; i >= 0; i = compactGroupNext[i])
+            {
+                var cell = state.board[i];
+                int x = cell.x + direction.x, y = cell.y + direction.y;
+                nextRadius = checked(nextRadius + Math.Abs(x) + Math.Abs(y));
+                if (!rules.InBounds(x, y)) return false;
+                var position = new RotationCell(x, y);
+                if (!occupied.Contains(position)) continue;
+                bool own = false;
+                for (int member = head; member >= 0; member = compactGroupNext[member])
+                    if (state.board[member].Position.Equals(position)) { own = true; break; }
+                if (!own) return false;
+            }
+            return nextRadius < radius;
+        }
+        private void RecordCompactMove(RotationBoardCell cell, RotationCell destination, HashSet<RotationCell> occupied)
+        {
+            compactSteps.Add(new RotationCompactStep(cell.id, cell.Position, destination));
+            cell.x = destination.x; cell.y = destination.y; occupied.Add(destination);
         }
         private bool TryStepWater(RotationBoardCell c, HashSet<RotationCell> occupied, HashSet<RotationCell> contour, out RotationCell best)
         {

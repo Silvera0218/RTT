@@ -5,6 +5,39 @@ using Rotation.Levels;
 
 namespace Rotation.Battle
 {
+    /// <summary>Reusable grouping for one rendered cell list. Prepare again before each render,
+    /// including live movement, replay changes and demo seeks; group IDs are local to that list.</summary>
+    internal sealed class RotationRenderGroups
+    {
+        private struct Group
+        {
+            public RotationBoardCell First;
+            public float X, Y;
+            public int Count;
+        }
+        private readonly Dictionary<int, Group> groups = new Dictionary<int, Group>();
+        internal void Reserve(int cells) => groups.EnsureCapacity((cells + 3) / 4);
+        internal void Prepare(IReadOnlyList<RotationBoardCell> cells)
+        {
+            groups.Clear();
+            for (int i = 0; i < cells.Count; i++)
+            {
+                var cell = cells[i];
+                if (cell.giantGroup == 0) continue;
+                if (!groups.TryGetValue(cell.giantGroup, out var group)) group.First = cell;
+                group.X += cell.x; group.Y += cell.y; group.Count++;
+                groups[cell.giantGroup] = group;
+            }
+        }
+        internal bool Unit(RotationBoardCell cell, out float x, out float y, out float factor)
+        {
+            if (cell.giantGroup == 0) { x = cell.x; y = cell.y; factor = 1; return true; }
+            var group = groups[cell.giantGroup];
+            x = group.X / group.Count; y = group.Y / group.Count; factor = 2;
+            return ReferenceEquals(group.First, cell);
+        }
+    }
+
     internal readonly struct RotationGiantSplit
     {
         public readonly float CenterX, CenterY;
