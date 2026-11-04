@@ -35,8 +35,6 @@ MonoBehaviour:
   holdDelay: 0.25
   moveRepeat: 0.1
   downRepeat: 0.08
-  doubleTapSeconds: 0.18
-  doubleTapDistance: 72
   minimumZoom: 0.8
   maximumZoom: 1.25
   wheelZoomStep: 0.06

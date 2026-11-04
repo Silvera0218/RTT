@@ -65,20 +65,20 @@ namespace Rotation.Battle
                 {
                     case 0:
                         titleText.text = "把方块放到右边";
-                        copyText.text = model.TutorialRetries > 0 ? "再试一次：右移一次，把方块放进发光位置。" : "右移一次，再点下落。看看结构会怎么转。"; break;
+                        copyText.text = model.TutorialRetries > 0 ? "再试一次：右滑一次，对齐发光位置后下滑。" : "右滑一次，再下滑快降。也可使用方向和下落按钮。"; break;
                     case 1:
                         titleText.text = "重心偏右，结构就转了";
                         copyText.text = "留意左侧的缺口，它正在转到上方。"; break;
                     case 2:
                         titleText.text = "把上方的缺口补满";
                         copyText.text = renderedStep == step && renderedRetries != model.TutorialRetries
-                            ? "再试一次：左移一次，对齐上方的缺口。" : "重心偏右，结构转了。现在左移一次，再点下落。"; break;
+                            ? "再试一次：左滑一次，对齐上方缺口后下滑。" : "现在左滑一次，再下滑快降，补满上方缺口。"; break;
                     case 3:
                         titleText.text = "填满虚线，消除！";
                         copyText.text = "最后一块补齐了缺口，这一圈就会消除。"; break;
                     default:
                         titleText.text = "即将进入正式关卡";
-                        copyText.text = "重心偏移会旋转，填满虚线内就消除。"; break;
+                        copyText.text = "正式关卡：单击旋转，左右滑动移动，下滑快降。"; break;
                 }
                 renderedStep = step; renderedRetries = model.TutorialRetries;
             }

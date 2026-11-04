@@ -42,12 +42,16 @@ namespace MiniGameKit.Core.Input
             double ySquared = (double)delta.y * delta.y;
             double distanceSquared = xSquared + ySquared;
             maxMovementSquared = Math.Max(maxMovementSquared, distanceSquared);
-            if (distanceSquared >= settings.SwipeMinDistanceSquared && duration <= settings.SwipeMaxSeconds)
+            bool down = delta.y < 0 && ySquared > xSquared;
+            double minimumSquared = down ? settings.DownSwipeMinDistanceSquared : settings.SwipeMinDistanceSquared;
+            double cosineSquared = down ? settings.DownSwipeCosineSquared : settings.DirectionCosineSquared;
+            float maximumSeconds = down ? settings.DownSwipeMaxSeconds : settings.SwipeMaxSeconds;
+            if (distanceSquared >= minimumSquared && duration <= maximumSeconds)
             {
                 double dominantSquared = Math.Max(xSquared, ySquared);
                 // Float screen coordinates incur rounding at exactly +/- tolerance. This only
                 // compensates that rounding; the test suite checks 30.01 degrees is rejected.
-                if (dominantSquared >= distanceSquared * (settings.DirectionCosineSquared - 0.0000001))
+                if (dominantSquared >= distanceSquared * (cosineSquared - 0.0000001))
                 {
                     InputDirection direction = xSquared >= ySquared
                         ? (delta.x < 0 ? InputDirection.Left : InputDirection.Right)

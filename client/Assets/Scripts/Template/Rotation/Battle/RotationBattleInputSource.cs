@@ -35,7 +35,6 @@ namespace Rotation.Battle
     public sealed class RotationBattleInputSource : IInputSource
     {
         private readonly IInputSource source;
-        private readonly IPointerBlocker blocker;
         private readonly RotationViewZoomGesture zoom;
         private readonly PointerSample[] pointer = new PointerSample[1];
         private KeySample[] keys;
@@ -47,9 +46,8 @@ namespace Rotation.Battle
         public int FrameId => source.FrameId;
         public float ZoomFactor => zoom.Factor;
         public bool SuppressSinglePointer => zoom.SuppressPointer;
-        public bool CancelPendingTap { get; private set; }
         public RotationBattleInputSource(IInputSource source, IPointerBlocker blocker = null, float wheelStep = .06f)
-        { this.source = source; this.blocker = blocker; zoom = new RotationViewZoomGesture(blocker, wheelStep); }
+        { this.source = source; zoom = new RotationViewZoomGesture(blocker, wheelStep); }
         public void CancelZoomGesture() { zoom.Cancel(); ownsPointer = releaseNextFrame = false; }
         public bool CanPress(int id) { Capture(); return ownsPointer && primaryId == id; }
         public bool IsKeyHeld(UnityEngine.KeyCode key)
@@ -62,7 +60,6 @@ namespace Rotation.Battle
         public InputSourceFrame Capture()
         {
             if (captured && capturedFrame == FrameId) return frame;
-            CancelPendingTap = false;
             if (releaseNextFrame) { ownsPointer = false; releaseNextFrame = false; }
             var raw = source.Capture();
             zoom.Capture(raw);
@@ -70,7 +67,7 @@ namespace Rotation.Battle
             for (int i = 0; i < keys.Length; i++) keys[i] = raw.GetKey(i);
             bool touch = false;
             for (int i = 0; i < raw.PointerCount; i++) if (raw.GetPointer(i).Device == PointerDevice.Touch) touch = true;
-            if (ownsPointer && primaryDevice == PointerDevice.Mouse && touch) { ownsPointer = false; CancelPendingTap = true; }
+            if (ownsPointer && primaryDevice == PointerDevice.Mouse && touch) ownsPointer = false;
             if (zoom.SuppressPointer) ownsPointer = releaseNextFrame = false;
             if (!ownsPointer && !zoom.SuppressPointer)
                 for (int i = 0; i < raw.PointerCount; i++)
@@ -87,12 +84,10 @@ namespace Rotation.Battle
                     var sample = raw.GetPointer(i);
                     if (sample.PointerId != primaryId || sample.Device != primaryDevice) continue;
                     pointer[0] = sample; count = 1;
-                    CancelPendingTap |= sample.Phase == PointerPhase.Canceled
-                        || blocker != null && blocker.IsBlocked(sample.PointerId, sample.Position);
                     releaseNextFrame = sample.Phase == PointerPhase.Ended || sample.Phase == PointerPhase.Canceled;
                     break;
                 }
-                if (count == 0) { ownsPointer = false; CancelPendingTap = true; }
+                if (count == 0) ownsPointer = false;
             }
             captured = true; capturedFrame = FrameId;
             return frame = new InputSourceFrame(raw.Time, raw.ScreenWidth, pointer, count, keys, keys.Length, raw.ScrollDelta, raw.ScrollPosition);

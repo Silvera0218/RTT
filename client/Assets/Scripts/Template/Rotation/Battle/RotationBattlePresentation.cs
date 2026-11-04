@@ -24,9 +24,6 @@ namespace Rotation.Battle
         [SerializeField] private float holdDelay = .25f;
         [SerializeField] private float moveRepeat = .10f;
         [SerializeField] private float downRepeat = .08f;
-        [Tooltip("Time from the first tap release to the second press. A matching press reserves the double until a qualified release; otherwise the single rotates after this window.")]
-        [SerializeField] private float doubleTapSeconds = .18f;
-        [SerializeField] private float doubleTapDistance = 72f;
         [SerializeField] private float minimumZoom = .8f;
         [SerializeField] private float maximumZoom = 1.25f;
         [SerializeField] private float wheelZoomStep = .06f;
@@ -52,8 +49,6 @@ namespace Rotation.Battle
         public float HoldDelay => holdDelay;
         public float MoveRepeat => moveRepeat;
         public float DownRepeat => downRepeat;
-        public float DoubleTapSeconds => doubleTapSeconds;
-        public float DoubleTapDistance => doubleTapDistance;
         public float MinimumZoom => minimumZoom;
         public float MaximumZoom => maximumZoom;
         public float WheelZoomStep => wheelZoomStep;
@@ -91,7 +86,7 @@ namespace Rotation.Battle
             if (motion == null) throw new InvalidOperationException("Battle motion configuration is missing.");
             motion.Validate();
             if (gestures == null) throw new InvalidOperationException("RotationBattlePresentation.gestures binding is required for battle input.");
-            foreach (float value in new[] { holdDelay, moveRepeat, downRepeat, doubleTapSeconds, doubleTapDistance, previewPadding,
+            foreach (float value in new[] { holdDelay, moveRepeat, downRepeat, previewPadding,
                 outlineWidth, outlineDashPixels, rotateSeconds, clearSeconds, compactSeconds, minimumZoom, maximumZoom, wheelZoomStep, boardZoom })
                 if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0) throw new InvalidOperationException("Battle presentation timing/size is invalid.");
             if (cellGapRatio < 0 || cellGapRatio >= 1 || float.IsNaN(ghostAlpha) || ghostAlpha <= 0 || ghostAlpha > 1) throw new InvalidOperationException("Battle presentation alpha/gap is invalid.");

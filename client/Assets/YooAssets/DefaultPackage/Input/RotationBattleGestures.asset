@@ -19,3 +19,7 @@ MonoBehaviour:
   swipeMinDistancePixels: 36
   swipeMaxSeconds: 0.75
   directionToleranceDegrees: 40
+  overrideDownSwipe: 1
+  downSwipeMinDistancePixels: 72
+  downSwipeMaxSeconds: 0.45
+  downSwipeToleranceDegrees: 25

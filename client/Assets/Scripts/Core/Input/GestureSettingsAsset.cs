@@ -13,6 +13,11 @@ namespace MiniGameKit.Core.Input
         [SerializeField] private float swipeMinDistancePixels = 54f;
         [SerializeField] private float swipeMaxSeconds = .58f;
         [SerializeField] private float directionToleranceDegrees = 30f;
+        [Tooltip("Use separate thresholds for downward swipes; disabled keeps existing input schemes unchanged.")]
+        [SerializeField] private bool overrideDownSwipe;
+        [SerializeField] private float downSwipeMinDistancePixels = 72f;
+        [SerializeField] private float downSwipeMaxSeconds = .45f;
+        [SerializeField] private float downSwipeToleranceDegrees = 25f;
 
         /// <summary>Whether physical touches are forwarded for gesture recognition.</summary>
         public bool EnableTouch => enableTouch;
@@ -23,7 +28,10 @@ namespace MiniGameKit.Core.Input
         public GestureSettings CreateSettings(float pixelScale = 1)
         {
             return new GestureSettings(tapMaxMovementPixels * pixelScale, tapMaxSeconds, swipeMinDistancePixels * pixelScale,
-                swipeMaxSeconds, directionToleranceDegrees);
+                swipeMaxSeconds, directionToleranceDegrees,
+                overrideDownSwipe ? downSwipeMinDistancePixels * pixelScale : (float?)null,
+                overrideDownSwipe ? downSwipeMaxSeconds : (float?)null,
+                overrideDownSwipe ? downSwipeToleranceDegrees : (float?)null);
         }
     }
 }

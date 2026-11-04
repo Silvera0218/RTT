@@ -31,9 +31,6 @@ namespace Rotation.Battle
         private readonly InputService input;
         private readonly RotationInputBlocker inputBlocker;
         private readonly RotationBattleInputSource source;
-        private readonly float gesturePixelScale;
-        private readonly GestureSettings gestureSettings;
-        private readonly RotationDoubleTap doubleTap = new RotationDoubleTap();
         private readonly Queue<RotationBattleEvent> animationQueue = new Queue<RotationBattleEvent>();
         private RotationBattleEvent animation;
         private RotationBattleEvent pendingClearEffect;
@@ -152,11 +149,10 @@ namespace Rotation.Battle
             landing = new RotationLandingMotion(view.Presentation.Motion);
             turn = new RotationTurnMotion(view.Presentation.Motion); visual.Landing = landing;
             inputBlocker = new RotationInputBlocker(new BoardPointerBlocker(eventSystem, view.BoardArea));
-            gesturePixelScale = Mathf.Max(.5f, Screen.width / 1080f);
+            float gesturePixelScale = Mathf.Max(.5f, Screen.width / 1080f);
             source = new RotationBattleInputSource(new UnityInputSource(new[] { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.DownArrow, KeyCode.UpArrow, KeyCode.Space },
                 gestures.EnableTouch, gestures.EnableMouse), inputBlocker, view.Presentation.WheelZoomStep);
-            gestureSettings = gestures.CreateSettings(gesturePixelScale);
-            input = new InputService(source, inputBlocker, gestureSettings);
+            input = new InputService(source, inputBlocker, gestures.CreateSettings(gesturePixelScale));
             view.Bind(this, layout); view.Prewarm(model); Render(); ClearInput();
             if (IsTutorial) SetApplicationFocus(Application.isFocused);
         }
@@ -168,13 +164,10 @@ namespace Rotation.Battle
             bool playing = model.Status == RotationRunStatus.Playing;
             bool gesturesEnabled = !Paused && !Busy && playing && held == null;
             var frame = inputBlocker.Capture(input, gesturesEnabled);
-            var sample = source.Capture();
-            if (!gesturesEnabled) ClearTap();
             if (Paused) return;
             if (source.SuppressSinglePointer || source.ZoomFactor != 1)
             {
                 ClearInput(); frame = inputBlocker.Capture(input, false); boundary = inputBoundary;
-                gesturesEnabled = false;
                 if (playing && view.AdjustZoom(source.ZoomFactor)) layoutDirty = true;
             }
             bool rewarding = view.ItemReward.IsBusy;
@@ -223,31 +216,12 @@ namespace Rotation.Battle
                 if (IsTutorial && tutorialTransitionStarted && !Busy) tutorialTransitionTime += Math.Max(0, delta);
                 NotifySettlement(); return;
             }
-            var tap = doubleTap.Advance(sample, frame, model.PieceSerial,
-                source.CancelPendingTap || !gesturesEnabled, view.Presentation.DoubleTapSeconds,
-                view.Presentation.DoubleTapDistance * gesturePixelScale, gestureSettings);
-            if (tap == RotationTapResult.Double) Command(RotationBattleCommand.HardDrop);
-            bool confirmSingle = tap == RotationTapResult.Single;
-            if (frame.HasGesture)
-            {
-                var gesture = frame.Gesture;
-                if (gesture.Kind == InputGestureKind.Swipe)
-                {
-                    ClearTap();
-                    switch (gesture.Direction)
-                    {
-                        case InputDirection.Left: Command(RotationBattleCommand.Left); break;
-                        case InputDirection.Right: Command(RotationBattleCommand.Right); break;
-                    }
-                }
-            }
-            if (boundary != inputBoundary) return;
+            var gestureCommand = RotationBattleGesture.Command(frame);
             bool freshKey = false;
             foreach (var pair in Keys)
                 if (frame.IsKeyPressed(pair.key))
                 {
-                    ClearTap();
-                    confirmSingle = false;
+                    input.Reset(); gestureCommand = null;
                     freshKey = true;
                     heldKey = null;
                     if (Repeats(pair.command)) { heldKey = pair.key; held = null; repeatTime = view.Presentation.HoldDelay; }
@@ -262,8 +236,7 @@ namespace Rotation.Battle
                 repeatTime -= delta;
                 if (repeatTime <= 0)
                 {
-                    ClearTap();
-                    confirmSingle = false;
+                    input.Reset(); gestureCommand = null;
                     var command = repeating.Value;
                     repeatTime += command == RotationBattleCommand.Down ? view.Presentation.DownRepeat : view.Presentation.MoveRepeat;
                     Command(command);
@@ -271,9 +244,8 @@ namespace Rotation.Battle
             }
             if (boundary != inputBoundary) return;
             if (Busy || model.Status != RotationRunStatus.Playing) return;
-            // A matching second press reserves the double before the single can expire.
-            // Both early confirmation and timeout yield to this frame's keyboard/repeat command.
-            if (confirmSingle || doubleTap.ConsumeSingle(sample.Time, view.Presentation.DoubleTapSeconds)) Command(RotationBattleCommand.Rotate);
+            // One gesture per contact; keyboard/button commands cancel that contact before it can act later.
+            if (gestureCommand.HasValue) Command(gestureCommand.Value);
             if (boundary != inputBoundary) return;
             if (!IsTutorial)
             {
@@ -489,9 +461,8 @@ namespace Rotation.Battle
         }
         public void Save()
         { if (!saves.Save(model.Snapshot)) Debug.LogError("[Rotation.Battle.Save] " + saves.LastError); }
-        private void ClearTap() => doubleTap.Reset();
         private void ClearInput(bool resetButtons = true)
-        { inputBoundary++; held = null; heldKey = null; pressFrame = -1; repeatTime = 0; ClearTap(); input.Reset(); if (resetButtons) view.ResetPresses(); }
+        { inputBoundary++; held = null; heldKey = null; pressFrame = -1; repeatTime = 0; input.Reset(); if (resetButtons) view.ResetPresses(); }
         public void Dispose()
         {
             if (disposed) return;
