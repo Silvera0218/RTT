@@ -10,6 +10,18 @@ namespace Rotation.Battle
     internal sealed class RotationTargetEdgeEffect : IDisposable
     {
         private const int Grid = 15, Resolution = 180;
+        // Keep only immutable CPU data across presenters; no textures or materials outlive their owner.
+        private const int GeometryCacheCapacity = 8;
+        private sealed class Geometry
+        {
+            internal RotationCell[] Cells;
+            internal byte[] Distances;
+            internal Rect Crop;
+            internal Vector2 Center, Size;
+        }
+        private static readonly List<Geometry> geometryCache = new List<Geometry>();
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ClearGeometryCache() => geometryCache.Clear();
         private readonly struct Segment
         {
             internal readonly Vector2 Start, Direction;
@@ -34,11 +46,23 @@ namespace Rotation.Battle
         private readonly List<Region> regions = new List<Region>();
         private RotationColorTarget[] targets = Array.Empty<RotationColorTarget>();
         private Shader shader;
+        private bool revealPending;
+
+        internal void Prepare(RotationColorTarget[] current)
+        {
+            if (!targets.SequenceEqual(current)) Rebuild(current);
+        }
 
         internal void Draw(RotationCellPool pool, RotationColorTarget[] current,
             IReadOnlyDictionary<RotationCell, string> occupants, Vector2 origin, float pitch)
         {
-            if (!targets.SequenceEqual(current)) Rebuild(current);
+            // New phases can still arrive without a loading screen; keep that path valid.
+            Prepare(current);
+            if (revealPending)
+            {
+                foreach (var region in regions) region.Material.SetFloat("_RevealStart", Time.time);
+                revealPending = false;
+            }
             foreach (var region in regions)
             {
                 bool changed = false;
@@ -94,27 +118,55 @@ namespace Rotation.Battle
                 // and reveal timing even when the distance field, sprite and material are reused.
                 Array.Clear(region.Matches, 0, region.Matches.Length);
                 region.Coverage.SetPixels32(region.Matches); region.Coverage.Apply(false, false);
-                region.Material.SetFloat("_RevealStart", Time.time);
             }
+            // Prewarming must not consume the fade-in while the outline/loading screen is visible.
+            revealPending = true;
         }
         private void BuildRegion(Region region, Color32[] pixels)
         {
-            var cells = new HashSet<RotationCell>(region.Cells);
-            var runs = RotationOutlineGeometry.BuildRuns(region.Cells);
+            Geometry geometry = GetGeometry(region.Cells);
+            region.Center = geometry.Center; region.Size = geometry.Size;
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(geometry.Distances[i], 0, 0, 255);
+            region.Field = Texture(Resolution, FilterMode.Bilinear, "TargetDistance");
+            region.Field.SetPixels32(pixels); region.Field.Apply(false, true);
+            region.Coverage = Texture(Grid, FilterMode.Bilinear, "TargetCoverage");
+            region.Sprite = Sprite.Create(region.Field, geometry.Crop, new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect);
+            region.Sprite.hideFlags = HideFlags.HideAndDontSave;
+            region.Material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            region.Material.SetTexture("_MatchTex", region.Coverage);
+        }
+        private static Geometry GetGeometry(RotationCell[] positions)
+        {
+            // Geometry is independent of colour and cell enumeration order, but keeps absolute grid coordinates.
+            var ordered = positions.OrderBy(c => c.x).ThenBy(c => c.y).ToArray();
+            for (int i = 0; i < geometryCache.Count; i++)
+            {
+                Geometry cached = geometryCache[i];
+                if (!cached.Cells.SequenceEqual(ordered)) continue;
+                geometryCache.RemoveAt(i); geometryCache.Add(cached);
+                return cached;
+            }
+            var cells = new HashSet<RotationCell>(ordered);
+            var runs = RotationOutlineGeometry.BuildRuns(ordered);
             var segments = new Segment[runs.Length];
             for (int i = 0; i < runs.Length; i++) segments[i] = new Segment(runs[i]);
-            int minX = region.Cells.Min(c => c.x), maxX = region.Cells.Max(c => c.x);
-            int minY = region.Cells.Min(c => c.y), maxY = region.Cells.Max(c => c.y);
+            int minX = ordered.Min(c => c.x), maxX = ordered.Max(c => c.x);
+            int minY = ordered.Min(c => c.y), maxY = ordered.Max(c => c.y);
             // One cell of padding beyond the silhouette retains the complete halo. UVs remain in the shared grid.
             int texelsPerCell = Resolution / Grid;
             int left = (minX + 6) * texelsPerCell, bottom = (minY + 6) * texelsPerCell;
             int width = (maxX - minX + 3) * texelsPerCell, height = (maxY - minY + 3) * texelsPerCell;
-            region.Center = new Vector2((minX + maxX) * .5f, (minY + maxY) * .5f);
-            region.Size = new Vector2(maxX - minX + 3, maxY - minY + 3);
+            var geometry = new Geometry
+            {
+                Cells = ordered, Distances = new byte[Resolution * Resolution],
+                Center = new Vector2((minX + maxX) * .5f, (minY + maxY) * .5f),
+                Size = new Vector2(maxX - minX + 3, maxY - minY + 3),
+                Crop = new Rect(left, bottom, width, height)
+            };
             // Bilinear filtering can sample just outside the cropped sprite. Zero encodes deep INSIDE;
             // blending it with the positive padding creates a false zero-distance (glowing) frame.
             // Mark all unbaked texels as far OUTSIDE instead.
-            for (int i = 0; i < pixels.Length; i++) pixels[i] = new Color32(255, 0, 0, 255);
+            for (int i = 0; i < geometry.Distances.Length; i++) geometry.Distances[i] = 255;
             for (int y = bottom; y < bottom + height; y++)
                 for (int x = left; x < left + width; x++)
                 {
@@ -129,15 +181,11 @@ namespace Rotation.Battle
                     }
                     float distance = Mathf.Sqrt(distanceSquared);
                     if (cells.Contains(new RotationCell(Mathf.FloorToInt(point.x + .5f), Mathf.FloorToInt(point.y + .5f)))) distance = -distance;
-                    pixels[y * Resolution + x] = new Color(distance * .5f + .5f, 0, 0, 1);
+                    geometry.Distances[y * Resolution + x] = ((Color32)new Color(distance * .5f + .5f, 0, 0, 1)).r;
                 }
-            region.Field = Texture(Resolution, FilterMode.Bilinear, "TargetDistance");
-            region.Field.SetPixels32(pixels); region.Field.Apply(false, true);
-            region.Coverage = Texture(Grid, FilterMode.Bilinear, "TargetCoverage");
-            region.Sprite = Sprite.Create(region.Field, new Rect(left, bottom, width, height), new Vector2(.5f, .5f), 100, 0, SpriteMeshType.FullRect);
-            region.Sprite.hideFlags = HideFlags.HideAndDontSave;
-            region.Material = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
-            region.Material.SetTexture("_MatchTex", region.Coverage);
+            if (geometryCache.Count == GeometryCacheCapacity) geometryCache.RemoveAt(0);
+            geometryCache.Add(geometry);
+            return geometry;
         }
         private static Texture2D Texture(int size, FilterMode filter, string name)
             => new Texture2D(size, size, TextureFormat.RGBA32, false, true)
@@ -146,6 +194,7 @@ namespace Rotation.Battle
         {
             foreach (var region in regions) Release(region);
             regions.Clear(); targets = Array.Empty<RotationColorTarget>();
+            revealPending = false;
         }
         private static void Release(Region region)
         {

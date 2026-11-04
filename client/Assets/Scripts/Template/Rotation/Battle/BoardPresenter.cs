@@ -68,6 +68,7 @@ namespace Rotation.Battle
         internal void Prewarm(RotationBattleSimulation model)
         {
             PrepareParticles();
+            targetEdges.Prepare(model.PresentationColorTargets);
             // One edge-effect image per target colour and up to three mismatch badge layers per target.
             pool.Reserve(checked(2 * (model.BoardCapacity + 32) + 2 * model.OutlineCapacity
                 + ColorTargetImages * (model.OutlineCapacity / 4) + 13 + RotationFallTrail.MaxImages));

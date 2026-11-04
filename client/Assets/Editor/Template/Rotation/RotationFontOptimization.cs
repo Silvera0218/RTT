@@ -32,6 +32,8 @@ namespace MiniGameKit.Template.Editor
         private const int GamePadding = 9;
         private const int StartupAtlasSize = 1024;
         private const int GameAtlasSize = 1024;
+        // Loading failures can include this message from the level JSON reader.
+        private const string StartupErrorCharacters = "关卡文件为空";
 
         private static readonly string[] StartupPrefabPaths =
         {
@@ -61,6 +63,9 @@ namespace MiniGameKit.Template.Editor
         public static void ValidateOptimizedFonts()
         {
             ValidateFontAsset(StartupFontPath, StartupAtlasSize, expectStatic: true, expectSourceFont: false);
+            TMP_FontAsset startupFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(StartupFontPath);
+            if (!startupFont.HasCharacters(StartupErrorCharacters, out List<char> missingCharacters))
+                throw new InvalidOperationException("Startup error text is missing glyphs: " + new string(missingCharacters.ToArray()));
             ValidateFontAsset(GameFontPath, GameAtlasSize, expectStatic: false, expectSourceFont: true);
 
             foreach (string path in StartupPrefabPaths)
@@ -101,7 +106,7 @@ namespace MiniGameKit.Template.Editor
                 "Assets/Scripts/Template/Rotation/RotationApplicationRoot.cs",
                 "Assets/Scripts/Template/Rotation/LoginFlowController.cs",
                 "Assets/Scripts/Template/Rotation/MainView.cs",
-            });
+            }) + StartupErrorCharacters;
             TMP_FontAsset startupFont = CreateFontAsset(
                 source,
                 StartupFontPath,
