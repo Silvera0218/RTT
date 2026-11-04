@@ -42,9 +42,19 @@ namespace Rotation.Battle
         public static RotationPauseDemoClip Build(string id, int stage, RotationLevelDocument source,
             RotationBattleRules rules, RotationItemCatalog catalog, RotationMotionSettings motion,
             Func<RotationBattleEventKind, float> duration)
+            => Build(new RotationPauseEntry(catalog.Get(id) ?? throw new ArgumentException("Unknown demo item: " + id)),
+                stage, source, rules, catalog, motion, duration);
+
+        public static RotationPauseDemoClip Build(RotationPauseEntry entry, int stage, RotationLevelDocument source,
+            RotationBattleRules rules, RotationItemCatalog catalog, RotationMotionSettings motion,
+            Func<RotationBattleEventKind, float> duration)
         {
-            var item = catalog.Get(id) ?? throw new ArgumentException("Unknown demo item: " + id);
-            if (!RequiresBoardDemo(item)) throw new ArgumentException("This item uses a text description only: " + id);
+            if (entry == null) throw new ArgumentNullException(nameof(entry));
+            string id = entry.Id;
+            var item = entry.Item;
+            bool natural = entry.Block != RotationPauseBlock.None;
+            if (natural ? !RotationPauseEntry.IsAvailable(entry.Block, stage) : !RequiresBoardDemo(item))
+                throw new ArgumentException("This entry is not available for a board demo: " + id);
             var document = source.Clone();
             // A teaching outline and a high goal prevent unrelated phase/level transitions; budgets use the current level.
             var target = new[] { new RotationCell(-1,-1), new RotationCell(0,-1), new RotationCell(1,-1),
@@ -63,18 +73,26 @@ namespace Rotation.Battle
             state.next = "I"; state.bag = new List<string> { "I", "O", "T", "L", "J", "S", "Z" };
             state.current = new RotationPiece { type = "I", color = "T", shape = RotationShapes.Get("I"), x = 0, y = 5 };
             state.lives = rules.InitialLives;
-            state.totalScore = state.levelScore = item.Effect == RotationItemEffect.Blast ? 1000 : 0;
+            state.totalScore = state.levelScore = item?.Effect == RotationItemEffect.Blast ? 1000 : 0;
             void Cell(int x, int y, string color) => state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = x, y = y, color = color });
             Cell(-1,0,"T"); Cell(1,0,"L"); Cell(-1,-1,"T"); Cell(0,-1,"T"); Cell(1,-1,"L");
-            if (item.Effect == RotationItemEffect.Dye) state.current.color = "I";
-            if (item.Effect == RotationItemEffect.Column) state.current.x = 1;
-            if (item.Effect == RotationItemEffect.Pack)
+            if (item?.Effect == RotationItemEffect.Dye) state.current.color = "I";
+            if (item?.Effect == RotationItemEffect.Column) state.current.x = 1;
+            if (item?.Effect == RotationItemEffect.Pack)
             { Cell(-3,2,"S"); Cell(3,2,"O"); Cell(-2,-3,"J"); Cell(2,-3,"Z"); }
-            if (item.Effect == RotationItemEffect.Heavy)
+            if (item?.Effect == RotationItemEffect.Heavy)
             { Cell(-1,-2,"S"); Cell(-1,-3,"J"); Cell(1,-2,"O"); Cell(2,-1,"Z"); }
-            if (item.Effect == RotationItemEffect.Mirror)
+            if (item?.Effect == RotationItemEffect.Mirror)
                 state.current = new RotationPiece { type = "O", color = "T", shape = RotationShapes.Get("O"), x = -2, y = 5 };
-            state.inventory.Add(new RotationInventoryEntry { id = id, count = 1 });
+            if (natural)
+            {
+                bool giant = entry.Block == RotationPauseBlock.Giant;
+                string color = entry.Block == RotationPauseBlock.Cement ? RotationShapes.CementColor
+                    : entry.Block == RotationPauseBlock.Water ? RotationShapes.WaterColor : "O";
+                state.current = new RotationPiece { type = "O", giant = giant, color = color,
+                    shape = RotationShapes.Get("O", giant), x = 1, y = 5 };
+            }
+            else state.inventory.Add(new RotationInventoryEntry { id = id, count = 1 });
             model = new RotationBattleSimulation(document, rules, state, catalog);
             var initial = model.Snapshot;
             var steps = new List<RotationPauseDemoStep>();
@@ -111,14 +129,17 @@ namespace Rotation.Battle
                 if (!model.Execute(RotationBattleCommand.HardDrop)) throw new InvalidOperationException("Demo drop rejected: " + id);
                 Events();
             }
-            Hold(.6f, "使用前");
-            if (!model.TryUseItem(id)) throw new InvalidOperationException("Demo item rejected: " + id);
-            if (item.Effect == RotationItemEffect.Spread || item.Effect == RotationItemEffect.Bomb) Events();
-            else Hold(.7f, item.Special ? "已改造 · 本次投放消耗 " + (1 + item.Cost) + " 次" : "使用后");
-            if (item.Special || item.Effect == RotationItemEffect.Column)
+            Hold(.6f, natural ? "随机投放：" + entry.Name : "使用前");
+            if (!natural)
+            {
+                if (!model.TryUseItem(id)) throw new InvalidOperationException("Demo item rejected: " + id);
+                if (item.Effect == RotationItemEffect.Spread || item.Effect == RotationItemEffect.Bomb) Events();
+                else Hold(.7f, item.Special ? "已改造 · 本次投放消耗 " + (1 + item.Cost) + " 次" : "使用后");
+            }
+            if (natural || item.Special || item.Effect == RotationItemEffect.Column)
             {
                 Drop();
-                if (item.Effect == RotationItemEffect.Diamond)
+                if (item?.Effect == RotationItemEffect.Diamond)
                 {
                     Hold(.9f, "已落地，等待消除触发奖励", false);
                     while (model.Snapshot.current != null && model.Snapshot.current.y > 6 && model.TryMoveActiveDown()) { }

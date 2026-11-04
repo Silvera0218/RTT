@@ -17,12 +17,15 @@ namespace Rotation.Battle
             if (button == null || background == null || icon == null || button.targetGraphic != background || !background.raycastTarget || icon.raycastTarget)
                 throw new InvalidOperationException("Pause demo cell bindings are missing.");
         }
-        public void Bind(RotationItemDefinition item, RotationAtlasSprites sprites, bool isSelected,
+        public void Bind(RotationPauseEntry item, RotationAtlasSprites sprites, RotationBattlePresentation presentation, bool isSelected,
             Sprite selectedSprite, Sprite unselectedSprite, Action<string> onSelected)
         {
             id = item.Id; selected = onSelected;
             background.sprite = isSelected ? selectedSprite : unselectedSprite;
-            icon.sprite = sprites.Get(item.SpriteName); icon.enabled = icon.sprite != null;
+            icon.sprite = item.Block == RotationPauseBlock.Cement ? presentation.Sprite(RotationShapes.CementColor)
+                : item.Block == RotationPauseBlock.Water ? presentation.Sprite(RotationShapes.WaterColor)
+                : item.Block == RotationPauseBlock.Giant ? presentation.Sprite("O", true) : sprites.Get(item.Item.SpriteName);
+            icon.enabled = icon.sprite != null;
             if (!listening) { button.onClick.AddListener(Click); listening = true; }
         }
         private void Click() => selected?.Invoke(id);

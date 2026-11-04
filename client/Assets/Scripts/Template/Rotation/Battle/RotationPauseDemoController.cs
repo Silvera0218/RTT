@@ -28,14 +28,15 @@ namespace Rotation.Battle
             this.board = board; this.levels = levels; this.rules = rules; this.items = items;
             this.presentation = presentation; this.stage = stage; turn = new RotationTurnMotion(presentation.Motion);
         }
-        public void Select(string id)
+        public void Select(RotationPauseEntry entry)
         {
             Stop();
-            var item = items.Get(id) ?? throw new ArgumentException("Unknown demo item: " + id);
-            if (!RotationPauseDemoScene.RequiresBoardDemo(item)) return;
+            if (entry == null) throw new ArgumentNullException(nameof(entry));
+            string id = entry.Id;
+            if (entry.Block == RotationPauseBlock.None && !RotationPauseDemoScene.RequiresBoardDemo(entry.Item)) return;
             if (!clips.TryGetValue(id, out var next))
             {
-                next = RotationPauseDemoScene.Build(id, stage, levels, rules, items, presentation.Motion, presentation.Duration);
+                next = RotationPauseDemoScene.Build(entry, stage, levels, rules, items, presentation.Motion, presentation.Duration);
                 clips.Add(id, next);
             }
             clip = next; index = 0;

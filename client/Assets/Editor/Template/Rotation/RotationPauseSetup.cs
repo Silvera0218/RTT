@@ -85,6 +85,8 @@ namespace MiniGameKit.Template.Editor
             Set("scroll", scroll); Set("list", loop); Set("itemTemplate", cell);
             Set("itemName", Node(root, "Panel/Name").GetComponent<TMP_Text>());
             Set("description", Node(root, "Panel/DesText").GetComponent<TMP_Text>());
+            Node(root, "Panel/Name").GetComponent<TMP_Text>().text = "";
+            Node(root, "Panel/DesText").GetComponent<TMP_Text>().text = "";
             Node(root, "Panel/Text").GetComponent<TMP_Text>().text = "效果演示";
             var area = Node(root, "Panel/DesContent");
             var clip = area.GetComponent<RectMask2D>() ?? area.gameObject.AddComponent<RectMask2D>();
@@ -104,6 +106,7 @@ namespace MiniGameKit.Template.Editor
             Set("demoRoot", board); Set("demoClip", clip); Set("demoStatus", status); Set("cellTemplate", cellImage);
             area.GetComponent<Image>().raycastTarget = false;
             Node(root, "Panel/Icon").gameObject.SetActive(false);
+            Node(root, "Panel/Icon").GetComponent<Image>().sprite = null;
         }
         private static Transform Child(Transform parent, string name, params Type[] components)
         {

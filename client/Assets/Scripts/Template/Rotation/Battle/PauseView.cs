@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MiniGameKit.UI;
@@ -31,7 +30,8 @@ namespace Rotation.Battle
         [SerializeField] private Image cellTemplate;
         private readonly string[] remembered = new string[2];
         private readonly Dictionary<RectTransform, RotationPauseDemoCell> cells = new Dictionary<RectTransform, RotationPauseDemoCell>();
-        private RotationItemDefinition[][] categories;
+        private RotationPauseEntry[][] categories;
+        private RotationBattlePresentation presentation;
         private RotationAtlasSprites itemSprites;
         private RotationPauseDemoController demo;
         private string selectedId;
@@ -66,11 +66,13 @@ namespace Rotation.Battle
             ValidateBindings(); StopDemo();
             demoStatus.text = ""; demoStatus.gameObject.SetActive(false);
             itemSprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
-            var unlocked = items.Unlocked(stage);
-            categories = new[] { unlocked.Where(i => !i.Special).ToArray(), unlocked.Where(i => i.Special).ToArray() };
+            this.presentation = presentation;
+            categories = new[] { RotationPauseEntry.Tools(items), RotationPauseEntry.Blocks(stage) };
             specialTab.gameObject.SetActive(categories[1].Length > 0);
             remembered[0] = remembered[1] = null;
             itemName.enableWordWrapping = false; itemName.overflowMode = TextOverflowModes.Overflow;
+            description.enableWordWrapping = true; description.enableAutoSizing = true;
+            description.fontSizeMin = 30; description.fontSizeMax = 48;
             var board = new BoardPresenter(demoRoot, cellTemplate, presentation, items, sprites);
             demo = new RotationPauseDemoController(board, levels, rules, items, presentation, stage);
             itemTab.onClick.AddListener(ShowItems); specialTab.onClick.AddListener(ShowSpecial);
@@ -104,7 +106,7 @@ namespace Rotation.Battle
             return cell;
         }
         private void BindCell(RectTransform root, int index)
-            => Cell(root).Bind(categories[category][index], itemSprites, categories[category][index].Id == selectedId,
+            => Cell(root).Bind(categories[category][index], itemSprites, presentation, categories[category][index].Id == selectedId,
                 cellSelected, cellUnselected, SelectItem);
         private void RecycleCell(RectTransform root) => Cell(root).Clear();
         private void SelectItem(string id)
@@ -114,8 +116,8 @@ namespace Rotation.Battle
             if (entry == null) return;
             selectedId = remembered[category] = id; itemName.text = entry.Name; description.text = entry.Description;
             list.SetItemCount(categories[category].Length, BindCell, RecycleCell, true);
-            demoRoot.gameObject.SetActive(RotationPauseDemoScene.RequiresBoardDemo(entry));
-            try { demo.Select(id); }
+            demoRoot.gameObject.SetActive(entry.Block != RotationPauseBlock.None || RotationPauseDemoScene.RequiresBoardDemo(entry.Item));
+            try { demo.Select(entry); }
             catch (Exception error)
             { FailDemo(error); }
         }
@@ -135,7 +137,7 @@ namespace Rotation.Battle
         {
             itemTab?.onClick.RemoveListener(ShowItems); specialTab?.onClick.RemoveListener(ShowSpecial);
             if (categories != null) list.SetItemCount(0, BindCell, RecycleCell, false);
-            demo?.Dispose(); demo = null; categories = null; itemSprites = null; selectedId = null;
+            demo?.Dispose(); demo = null; categories = null; itemSprites = null; presentation = null; selectedId = null;
             foreach (var cell in cells.Values) if (cell != null) cell.Clear();
             cells.Clear();
         }

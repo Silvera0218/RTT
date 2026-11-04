@@ -8,7 +8,7 @@ namespace MiniGameKit.Template.Editor
     public sealed class RotationDevelopmentWindow : EditorWindow
     {
         private int levelIndex = 9;
-        private bool allItems = true, working;
+        private bool allItems, includeLegacy, working;
         private string message;
         private Vector2 scroll;
 
@@ -29,24 +29,35 @@ namespace MiniGameKit.Template.Editor
             if (names.Length == 0) return;
             levelIndex = Mathf.Clamp(levelIndex, 0, names.Length - 1);
             levelIndex = EditorGUILayout.Popup("开始关卡", levelIndex, names);
-            allItems = EditorGUILayout.Toggle("开局所有道具 ×999", allItems);
+            allItems = EditorGUILayout.Toggle("开局道具 ×999", allItems);
+            includeLegacy = EditorGUILayout.Toggle("包含历史道具（调试）", includeLegacy);
+            EditorGUILayout.HelpBox("默认仅测试同色、炸弹、补充。历史选项在新开局或设置数量时生效，不改变暂停说明。特殊方块按当前关卡投放。", MessageType.None);
             using (new EditorGUI.DisabledScope(working || !flow.DevelopmentReady))
                 if (GUILayout.Button("从所选关卡开始新局", GUILayout.Height(30))) StartLevel(flow);
             if (!flow.DevelopmentReady) EditorGUILayout.HelpBox("请关闭游戏内弹窗，并等待动作或加载结束。", MessageType.None);
 
             var controller = flow.DevelopmentController;
             using (new EditorGUI.DisabledScope(working || !flow.DevelopmentReady || controller == null || !controller.DevelopmentReady))
-                if (GUILayout.Button("当前局：所有道具数量设为 999"))
+                if (GUILayout.Button(includeLegacy ? "当前局：含历史道具数量设为 999" : "当前局：三种正式道具数量设为 999"))
                 {
-                    try { controller.DevelopmentSetAllItems(); message = "已设置所有道具与功能方块为 999，已保存。"; }
+                    try { controller.DevelopmentSetAllItems(includeLegacy); message = "已按所选范围设置道具为 999，已保存。"; }
                     catch (Exception e) { message = e.Message; Debug.LogException(e); }
                 }
             if (controller != null)
             {
                 EditorGUILayout.Space();
-                EditorGUILayout.LabelField("直接使用（包含常规界面隐藏的道具）", EditorStyles.boldLabel);
+                foreach (var entry in RotationPauseEntry.Blocks(controller.DevelopmentLevelIndex))
+                    using (new EditorGUI.DisabledScope(working || !flow.DevelopmentReady || !controller.DevelopmentReady || controller.Paused))
+                        if (GUILayout.Button("下一块设为：" + entry.Name))
+                        {
+                            try { controller.DevelopmentSetNextBlock(entry.Block); message = "已更新下一块并保存，当前落块后生效。"; }
+                            catch (Exception e) { message = e.Message; Debug.LogException(e); }
+                        }
+                EditorGUILayout.LabelField("直接使用（按当前调试权限显示）", EditorStyles.boldLabel);
                 scroll = EditorGUILayout.BeginScrollView(scroll);
                 foreach (var item in controller.Items.All)
+                {
+                    if (!controller.Items.IsVisible(item.Id)) continue;
                     using (new EditorGUILayout.HorizontalScope())
                     {
                         GUILayout.Label(item.Name + " ×" + controller.DevelopmentCount(item.Id));
@@ -57,6 +68,7 @@ namespace MiniGameKit.Template.Editor
                                 catch (Exception e) { message = e.Message; Debug.LogException(e); }
                             }
                     }
+                }
                 EditorGUILayout.EndScrollView();
             }
             if (!string.IsNullOrEmpty(message)) EditorGUILayout.HelpBox(message, MessageType.Info);
@@ -64,7 +76,7 @@ namespace MiniGameKit.Template.Editor
         private async void StartLevel(RotationBattleFlow flow)
         {
             working = true;
-            try { await flow.DevelopmentStartAsync(levelIndex, allItems); message = "已进入所选关卡。"; }
+            try { await flow.DevelopmentStartAsync(levelIndex, allItems, includeLegacy); message = "已进入所选关卡。"; }
             catch (Exception e) { message = e.Message; Debug.LogException(e); }
             finally { working = false; if (this != null) Repaint(); }
         }
