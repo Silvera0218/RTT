@@ -83,6 +83,13 @@ namespace Rotation
             int number = progress.DisplayLevelNumber;
             UpdateButtons();
             if (!usableDigits) return;
+            // The prefab has two decorative digit slots; levelText displays the full number.
+            // Do not show a false "99" or index past the digit atlas for larger level numbers.
+            if (number > 99)
+            {
+                foreach (var image in levelDigits) image.gameObject.SetActive(false);
+                return;
+            }
             levelDigits[0].gameObject.SetActive(number >= 10);
             levelDigits[0].sprite = digits[number / 10];
             levelDigits[0].enabled = levelDigits[0].sprite != null;

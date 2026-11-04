@@ -21,6 +21,8 @@ namespace Rotation.Battle
         private readonly Particle[] particles = new Particle[Capacity];
         private readonly RotationCell[] shape = new RotationCell[RotationShapes.MaxPieceCells];
         private readonly string[] colors = new string[RotationShapes.MaxPieceCells];
+        private readonly bool[] emitters = new bool[RotationShapes.MaxPieceCells];
+        private readonly HashSet<RotationCell> contacts = new HashSet<RotationCell>();
         private int first, count, serial, anchorX, cellCount;
         private float previousY, remainder;
         private double clock, previousTime;
@@ -62,7 +64,12 @@ namespace Rotation.Battle
             {
                 Break(); tracking = true; serial = pieceSerial; anchorX = cells[0].x; cellCount = cells.Count;
                 for (int i = 0; i < cells.Count; i++)
-                { shape[i] = new RotationCell(cells[i].x - anchorX, cells[i].y - cells[0].y); colors[i] = cells[i].color; }
+                {
+                    shape[i] = new RotationCell(cells[i].x - anchorX, cells[i].y - cells[0].y); colors[i] = cells[i].color;
+                    emitters[i] = true;
+                    for (int j = 0; j < cells.Count; j++)
+                        if (cells[j].x == cells[i].x && cells[j].y > cells[i].y) { emitters[i] = false; break; }
+                }
                 previousY = y; previousTime = clock; return;
             }
             float travel = previousY - y;
@@ -74,10 +81,7 @@ namespace Rotation.Battle
                 for (float distance = settings.fallParticleStep - remainder; distance <= travel + .0001f; distance += settings.fallParticleStep)
                     for (int i = 0; i < cells.Count; i++)
                     {
-                        bool top = true;
-                        for (int j = 0; j < cells.Count; j++)
-                            if (cells[j].x == cells[i].x && cells[j].y > cells[i].y) { top = false; break; }
-                        if (top) Emit(cells[i].x, cells[i].y + offsetY + travel - distance + .48f, cells[i].color, strength);
+                        if (emitters[i]) Emit(cells[i].x, cells[i].y + offsetY + travel - distance + .48f, cells[i].color, strength);
                     }
                 remainder = (remainder + travel) % settings.fallParticleStep;
                 if (settings.fallParticleStep - remainder < .0001f) remainder = 0;
@@ -99,17 +103,16 @@ namespace Rotation.Battle
         public void Impact(RotationBattleEvent entry, int distance)
         {
             if (entry.Kind != RotationBattleEventKind.Lock) return;
+            if (entry.Cells.Length == 0) return;
+            // Rebuild from this event's frozen before-state, never from the current live board.
+            contacts.Clear(); foreach (var cell in entry.Axis) contacts.Add(cell);
+            foreach (var cell in entry.Before) contacts.Add(cell.Position);
             float strength = .45f + .55f * Math.Min(1, Math.Max(0, distance) / 10f);
             foreach (var cell in entry.Cells)
                 foreach (var direction in RotationBattleGeometry.Neighbours)
                 {
                     int x = cell.x + direction.x, y = cell.y + direction.y;
-                    bool contact = false;
-                    for (int i = 0; !contact && i < entry.Axis.Length; i++)
-                        contact = entry.Axis[i].x == x && entry.Axis[i].y == y;
-                    for (int i = 0; !contact && i < entry.Before.Length; i++)
-                        contact = entry.Before[i].x == x && entry.Before[i].y == y;
-                    if (!contact) continue;
+                    if (!contacts.Contains(new RotationCell(x, y))) continue;
                     for (int i = 0; i < 10; i++)
                     {
                         float tangent = (Random01() - .5f) * .9f;

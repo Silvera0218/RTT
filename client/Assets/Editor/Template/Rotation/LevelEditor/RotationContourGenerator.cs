@@ -5,7 +5,7 @@ using Rotation.Levels;
 
 namespace Rotation.LevelEditor
 {
-    /// <summary>C# port of v5 contour-generator.js. Ordering and tie breaks are part of the authoring contract.</summary>
+    /// <summary>v5 feature analysis and ordering, with exact-count partitions for editor-generated phases.</summary>
     public static partial class RotationContourGenerator
     {
         private static readonly RotationCell[] Directions = { new RotationCell(1, 0), new RotationCell(-1, 0), new RotationCell(0, 1), new RotationCell(0, -1) };
@@ -39,7 +39,8 @@ namespace Rotation.LevelEditor
         private static RotationCell Add(RotationCell a, RotationCell b) => new RotationCell(a.x + b.x, a.y + b.y);
         private static bool Origin(RotationCell c) => c.x == 0 && c.y == 0;
         private static int Round(double n) => (int)Math.Floor(n + .5);
-        public static int PhaseCountForLevel(int level) => level <= 2 ? 2 : level <= 5 ? 3 : level <= 10 ? 4 : 5;
+        // Authoring suggestion only; existing levels retain their own phase counts.
+        public static int PhaseCountForLevel(int level) => level <= 2 ? 2 : level <= 5 ? 3 : level <= 10 ? 4 : 7;
         public static RotationCell[] Sanitize(IEnumerable<RotationCell> cells, int bound = 6) => (cells ?? Enumerable.Empty<RotationCell>())
             .Where(c => !Origin(c) && Math.Abs((long)c.x) <= bound && Math.Abs((long)c.y) <= bound).Distinct().OrderByDescending(c => c.y).ThenBy(c => c.x).ToArray();
         public static Metrics ComputeMetrics(IEnumerable<RotationCell> cells)
@@ -119,13 +120,16 @@ namespace Rotation.LevelEditor
             return Sanitize(current, maxCoord);
         }
 
-        public static GeneratedPhase[] GeneratePhases(IEnumerable<RotationCell> targetCells, int phaseCount = 3, string baseName = "", bool autoExpandSmall = true)
+        public static GeneratedPhase[] GeneratePhases(IEnumerable<RotationCell> targetCells, int phaseCount = 3, string baseName = "", bool autoExpandSmall = false)
         {
-            int count = Math.Max(1, Math.Min(12, phaseCount)); var final = Sanitize(targetCells);
-            if (final.Length == 0) final = InnerRing();
+            // Each generated phase adds at least two cells; the 13x13 grid has 168 usable cells.
+            if (phaseCount < 1 || phaseCount > 84) throw new ArgumentOutOfRangeException(nameof(phaseCount), "生成阶段数须为1～84；每阶段至少增加2格，实际容量还取决于轮廓和对称分组。");
+            int count = phaseCount; var final = Sanitize(targetCells);
+            if (final.Length == 0) throw new InvalidOperationException("终态轮廓为空，请先绘制轮廓或选择母版。");
             int minimumFinal = count == 1 ? final.Length : 8 + (count - 1) * 4;
-            if (autoExpandSmall && final.Length < minimumFinal) final = Expand(final, minimumFinal);
+            if (autoExpandSmall && final.Length < minimumFinal) final = Expand(final, Math.Min(168, minimumFinal), 6);
             if (count == 1) return new[] { new GeneratedPhase { Name = "阶段1", Cells = final, Metrics = ComputeMetrics(final), AddedCells = final.Length } };
+            if (final.Length < count * 2) throw new InvalidOperationException("终态仅有" + final.Length + "格，无法生成" + count + "个每阶段至少增加2格的阶段；请减少阶段数或允许扩展终态。");
             var finalSet = new HashSet<RotationCell>(final); var f = Analyze(final);
             int minDm = final.Min(Distance); var geo = new Dictionary<RotationCell, int>(); var queue = new List<RotationCell>();
             foreach (var c in final) if (Distance(c) <= Math.Max(2, minDm)) { geo[c] = Distance(c); queue.Add(c); }
@@ -152,19 +156,42 @@ namespace Rotation.LevelEditor
                 units = units.OrderBy(u => u.Dm).ThenBy(u => connected(u) ? 0 : 1).ThenBy(u => u.Score).ToList();
                 var next = units[0]; units.RemoveAt(0); ordered.Add(next); grown.UnionWith(next.Members);
             }
+            // Partition complete symmetry groups. Backtracking prevents an early large group from
+            // consuming cells needed by later phases; memoization bounds the search by grid size.
             int total = final.Length;
-            int start = Math.Max(Math.Min(8, Math.Max(2, total - (count - 1) * 2)), Math.Min(12, Round(total / (count + .35))));
+            var sizes = new int[ordered.Count + 1];
+            var radii = new long[ordered.Count + 1];
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                sizes[i + 1] = sizes[i] + ordered[i].Members.Length;
+                radii[i + 1] = radii[i] + ordered[i].Members.Sum(Distance);
+            }
+            var cuts = new int[count];
+            var failed = new HashSet<(int, int)>();
+            bool CanGrow(int from, int to) => sizes[to] - sizes[from] >= 2
+                && (from == 0 || radii[to] * sizes[from] > radii[from] * sizes[to]);
+            bool Partition(int from, int remaining)
+            {
+                if (failed.Contains((from, remaining))) return false;
+                int phase = count - remaining;
+                if (remaining == 1)
+                {
+                    if (!CanGrow(from, ordered.Count)) return false;
+                    cuts[phase] = ordered.Count; return true;
+                }
+                double target = sizes[from] + (double)(total - sizes[from]) / remaining;
+                var candidates = Enumerable.Range(from + 1, ordered.Count - from)
+                    .Where(to => ordered.Count - to >= remaining - 1 && total - sizes[to] >= (remaining - 1) * 2 && CanGrow(from, to))
+                    .OrderBy(to => Math.Abs(sizes[to] - target));
+                foreach (int to in candidates)
+                    if (Partition(to, remaining - 1)) { cuts[phase] = to; return true; }
+                failed.Add((from, remaining)); return false;
+            }
+            if (!Partition(0, count)) throw new InvalidOperationException("当前终态的格数、半径或对称分组无法切分为" + count + "个递增阶段；请减少阶段数、调整终态或手工编排。");
             var result = new List<GeneratedPhase>(); var accumulated = new HashSet<RotationCell>(); int cursor = 0, previousCount = 0;
             for (int i = 0; i < count; i++)
             {
-                if (i == count - 1) accumulated.UnionWith(final);
-                else
-                {
-                    int target = Round(start + (double)i / (count - 1) * (total - start));
-                    int required = i == 0 ? start : previousCount + 2;
-                    int desired = Math.Min(total - (count - 1 - i) * 2, Math.Max(target, required));
-                    while (cursor < ordered.Count && accumulated.Count < desired) accumulated.UnionWith(ordered[cursor++].Members);
-                }
+                while (cursor < cuts[i]) accumulated.UnionWith(ordered[cursor++].Members);
                 var cells = Sanitize(accumulated);
                 result.Add(new GeneratedPhase { Name = i == count - 1 && !string.IsNullOrEmpty(baseName) ? baseName : "阶段" + (i + 1),
                     Cells = cells, Metrics = ComputeMetrics(cells), AddedCells = cells.Length - previousCount });

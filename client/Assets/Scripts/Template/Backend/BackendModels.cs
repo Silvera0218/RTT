@@ -26,6 +26,9 @@ namespace MiniGameKit.Backend
         /// <summary>登录密钥，随请求上行做鉴权。</summary>
         public string Secret;
 
+        /// <summary>登录接口返回的客户端出口 IP；后端未返回时为空。</summary>
+        public string IpAddress;
+
         /// <summary>展示名（登录接口不返回，由存档/排行榜写入时补充）。</summary>
         public string Name;
 
@@ -190,6 +193,7 @@ namespace MiniGameKit.Backend
         public int game_id;
         public long tm;
         public string secret;
+        public string ip_address;
     }
 
     /// <summary>/v1/data/get 响应的标量部分（game_data 对象另行手工提取）。</summary>

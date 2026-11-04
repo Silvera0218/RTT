@@ -12,6 +12,8 @@ namespace AiPsd.PrefabTool.Editor
     internal static class PsdPrefabGenerator
     {
         internal const string DefaultFontAssetPath =
+            "Assets/YooAssets/Fonts/RotationGameUIFont SDF.asset";
+        private const string LegacyFontAssetPath =
             "Assets/YooAssets/Fonts/MiniGameKitUIFont SDF.asset";
 
         private static readonly HashSet<string> TypeEchoTags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -2192,7 +2194,9 @@ namespace AiPsd.PrefabTool.Editor
 
         internal static string ResolveFontAssetPath(string fontFamily)
         {
-            return DefaultFontAssetPath;
+            return AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(DefaultFontAssetPath) != null
+                ? DefaultFontAssetPath
+                : LegacyFontAssetPath;
         }
 
         private static void Stretch(RectTransform rect)

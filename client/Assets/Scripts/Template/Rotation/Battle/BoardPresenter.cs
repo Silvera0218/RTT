@@ -29,6 +29,12 @@ namespace Rotation.Battle
         private readonly RotationScoreParticleGraphic fallGraphic;
         private readonly RotationScoreParticle[] particleBuffer = new RotationScoreParticle[RotationFallParticles.Capacity];
         private bool particlesPrepared;
+        private bool particlesDirty, trackParticleFrame;
+        private int renderedParticleCount;
+        private RotationBoardCell[] fallSample =
+            { new RotationBoardCell(), new RotationBoardCell(), new RotationBoardCell(), new RotationBoardCell() };
+        private RotationBoardFrame particleFrame;
+        private float particleFrameOffset;
         private RotationBoardFrame animationFrame;
         private readonly RotationBoardFrame liveFrame = new RotationBoardFrame();
         public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
@@ -100,11 +106,34 @@ namespace Rotation.Battle
             bool moving = projection.Tick(delta);
             moving = outlineReveal.Tick(delta) || moving;
             moving = trail.Tick(delta) || moving;
-            return fallParticles.Tick(delta) || moving;
+            // Tick returns true for the last visible frame too, so an expired mesh is cleared.
+            particlesDirty = fallParticles.Tick(delta) || particlesDirty;
+            return moving;
+        }
+        internal void RefreshParticles()
+        {
+            if (!particlesDirty) return;
+            // Flush where the controller would have rendered, after commands and movement for this tick.
+            // Preserve idle motion samples: the next drop's trail/particle strength depends on their time.
+            if (trackParticleFrame)
+            {
+                trail.Record(particleFrame.PieceSerial, particleFrame.Active, particleFrameOffset);
+                fallParticles.Record(particleFrame.PieceSerial, particleFrame.Active, particleFrameOffset);
+            }
+            RenderParticles();
         }
         public bool AdjustZoom(float factor) => projection.AdjustZoom(factor, settings.MinimumZoom, settings.MaximumZoom);
-        public void ResetFallEffects() { trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); }
-        public void Clear() { pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects(); outlineReveal.Finish(); introLevel = null; }
+        public void ResetFallEffects()
+        {
+            trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); renderedParticleCount = 0;
+            particlesDirty = false;
+        }
+        public void Clear()
+        {
+            pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects();
+            particlesDirty = trackParticleFrame = false; particleFrame = null;
+            outlineReveal.Finish(); introLevel = null;
+        }
         private void PrepareParticles()
         {
             if (particlesPrepared) return;
@@ -112,8 +141,15 @@ namespace Rotation.Battle
         }
         internal void CaptureFall(RotationBattleSimulation model, float offset)
         {
-            liveFrame.Refresh(model);
-            fallParticles.Record(liveFrame.PieceSerial, liveFrame.Active, offset);
+            // Capture only the moving piece, before settlement replaces it. Ghost/bounds are unused.
+            int count = model.PresentationState.current?.shape.Length ?? 0;
+            if (count > 0 && fallSample.Length != count)
+            {
+                fallSample = new RotationBoardCell[count];
+                for (int i = 0; i < count; i++) fallSample[i] = new RotationBoardCell();
+            }
+            var active = model.FillPieceCells(fallSample) > 0 ? fallSample : Array.Empty<RotationBoardCell>();
+            fallParticles.Record(model.PieceSerial, active, offset);
         }
         internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => fallParticles.Impact(entry, distance);
         internal void PlayClearDots(RotationBattleEvent entry) { fallParticles.ClearBurst(entry); fallParticles.ComboRipple(entry); }
@@ -130,6 +166,8 @@ namespace Rotation.Battle
                 outlineReveal.Begin(contourRuns, introRandom.Next(2) == 0);
             }
             float activeOffset = visual?.ActiveOffsetY ?? 0;
+            particleFrame = frame; particleFrameOffset = activeOffset;
+            trackParticleFrame = animation == null && !fixedDemo;
             if (animation == null && !fixedDemo)
             {
                 trail.Record(frame.PieceSerial, active, activeOffset);
@@ -155,17 +193,7 @@ namespace Rotation.Battle
                 origin += new Vector2(visual.Landing.OffsetX, visual.Landing.OffsetY) / (canvas != null ? Mathf.Max(.001f, canvas.scaleFactor) : 1);
             Vector2 Position(float x, float y) => origin + new Vector2(x, y) * size;
             projectionOrigin = origin; cellPitch = size;
-            for (int i = 0; i < fallParticles.Count; i++)
-            {
-                var p = fallParticles.At(i);
-                Color tint = Color.Lerp(RotationScoreFeedback.CellColor(p.Color), Color.white, p.Whiten);
-                tint.a = p.Alpha;
-                particleBuffer[i].Position = Position(p.X, p.Y);
-                particleBuffer[i].Size = p.Size * size; particleBuffer[i].Color = tint;
-                particleBuffer[i].Angle = 0;
-            }
             Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
-            fallGraphic.SetCount(fallParticles.Count);
             pool.Begin();
             var outlineSprite = settings.OutlineSprite;
             if (outlineSprite != null)
@@ -303,8 +331,28 @@ namespace Rotation.Battle
             if (animation == null) foreach (var c in active)
             { if (!Unit(active, c, out var center, out var factor)) continue; var p = Position(center.x, center.y + (visual?.ActiveOffsetY ?? 0)); DrawBlock(p, cellSize * factor, c.color, Color.white, giant: c.giantGroup > 0); DrawEffect(p, cellSize * factor, c); }
             pool.End();
+            RenderParticles();
+        }
+        private void RenderParticles()
+        {
+            // Full renders refresh these coordinates for zoom, projection and landing shake.
+            for (int i = 0; i < fallParticles.Count; i++)
+            {
+                var p = fallParticles.At(i);
+                Color tint = Color.Lerp(RotationScoreFeedback.CellColor(p.Color), Color.white, p.Whiten);
+                tint.a = p.Alpha;
+                particleBuffer[i].Position = projectionOrigin + new Vector2(p.X, p.Y) * cellPitch;
+                particleBuffer[i].Size = p.Size * cellPitch; particleBuffer[i].Color = tint;
+                particleBuffer[i].Angle = 0;
+            }
+            int count = fallParticles.Count;
+            // A stable empty mesh needs no rebuild; a final nonempty -> empty transition still does.
+            if (count > 0 || renderedParticleCount > 0) fallGraphic.SetCount(count);
+            renderedParticleCount = count;
+            particlesDirty = false;
             // Contact flecks must remain visible over the two touching blocks.
-            if (fallParticles.Count > 0) fallGraphic.rectTransform.SetAsLastSibling();
+            if (count > 0 && fallGraphic.transform.GetSiblingIndex() != root.childCount - 1)
+                fallGraphic.rectTransform.SetAsLastSibling();
         }
         private static bool Unit(IReadOnlyList<RotationBoardCell> cells, RotationBoardCell cell, out Vector2 center, out float factor)
         {

@@ -81,7 +81,7 @@ namespace MiniGameKit.Template.Editor
                 RotationItemSetup.BindBattle(root);
                 RotationItemSetup.HideItemIcons(root);
                 ApplyScoreStyle(Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
-                Get<Image>(root, "Bg").raycastTarget = false;
+                Get<Graphic>(root, "Bg").raycastTarget = false;
                 RotationEffectsSetup.BindBattle(root);
                 RotationTutorialSetup.BindBattle(root);
                 view.ValidateBindings();
@@ -138,7 +138,7 @@ namespace MiniGameKit.Template.Editor
             foreach (string name in new[] { "Tens", "Ones" })
                 if (Get<Image>(main, "Panel/Level/" + name).raycastTarget)
                     throw new InvalidOperationException("Main level digit intercepts input.");
-            if (Get<Image>(battle, "Bg").raycastTarget) throw new InvalidOperationException("Battle background intercepts gestures.");
+            if (Get<Graphic>(battle, "Bg").raycastTarget) throw new InvalidOperationException("Battle background intercepts gestures.");
             foreach (string path in new[] { "Panel/RightArea/ItemGroupA" })
                 if (Node(battle, path).gameObject.activeSelf) throw new InvalidOperationException("Empty inventory placeholders must start hidden: " + path);
             if (!Node(battle, "Panel/RightArea/FastDropBtn").gameObject.activeSelf || Node(battle, "Panel/LeftArea/FastDropBtn").gameObject.activeSelf)

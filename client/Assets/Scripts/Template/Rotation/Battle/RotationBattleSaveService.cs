@@ -13,6 +13,7 @@ namespace Rotation.Battle
     /// <summary>Account key is captured at session creation, never resolved again during a write.</summary>
     public sealed class RotationBattleSaveService
     {
+        private const int MaximumSlotLength = 2 * 1024 * 1024;
         [Serializable]
         private sealed class Envelope
         {
@@ -22,6 +23,14 @@ namespace Rotation.Battle
             public string payload;
             public string checksum;
         }
+        private sealed class SlotValidation
+        {
+            internal readonly string Raw;
+            internal readonly Envelope Envelope;
+            internal SlotValidation(string raw, Envelope envelope) { Raw = raw; Envelope = envelope; }
+        }
+        // Per-service account/config scope. Cache metadata only; never retain a caller's mutable state.
+        private readonly SlotValidation[] slotValidation = new SlotValidation[2];
         private readonly IStringStore store;
         private readonly string key;
         private readonly string tutorialCompletedKey;
@@ -33,6 +42,10 @@ namespace Rotation.Battle
         public bool TutorialCompleted => store.GetString(tutorialCompletedKey) == "done";
         public int BestTotalScore => int.TryParse(store.GetString(key + "BestTotalScore"), NumberStyles.None,
             CultureInfo.InvariantCulture, out int score) ? Math.Max(0, score) : 0;
+        public int BestLevel => int.TryParse(store.GetString(key + "BestLevel"), NumberStyles.None,
+            CultureInfo.InvariantCulture, out int level) ? Math.Max(0, level) : 0;
+        public int TotalChallenges => int.TryParse(store.GetString(key + "TotalChallenges"), NumberStyles.None,
+            CultureInfo.InvariantCulture, out int count) ? Math.Max(0, count) : 0;
 
         public RotationBattleSaveService(IStringStore store, string fixedAccountKey,
             RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false)
@@ -60,10 +73,10 @@ namespace Rotation.Battle
                 if (latest == null) return hasA || hasB ? RotationSaveReadResult.Damaged : RotationSaveReadResult.Empty;
                 if (latest.version != 1 || !IsSupportedConfigHash(latest.configHash)) return RotationSaveReadResult.Incompatible;
                 state = ReferenceEquals(latest, a) ? stateA : stateB;
-                if (!tutorial && UpdateBest(state.totalScore)) store.Save();
+                if (!tutorial && UpdateBest(state.totalScore, state.levelIndex + 1)) store.Save();
                 return RotationSaveReadResult.Valid;
             }
-            catch (Exception error) { LastError = error.Message; state = null; return RotationSaveReadResult.Damaged; }
+            catch (Exception error) { InvalidateSlotValidation(); LastError = error.Message; state = null; return RotationSaveReadResult.Damaged; }
         }
         public bool Save(RotationRunState state)
         {
@@ -72,7 +85,8 @@ namespace Rotation.Battle
             {
                 validator.ValidateState(state);
                 if (tutorial != (state.tutorialStep != RotationTutorialStep.None)) throw new FormatException("战斗与引导存档不可混用");
-                var a = ReadSlot(0, out _, out _); var b = ReadSlot(1, out _, out _);
+                var a = ReadSlot(0, out _, out _, reuseValidation: true);
+                var b = ReadSlot(1, out _, out _, reuseValidation: true);
                 int slot = a == null ? 0 : b == null ? 1 : a.generation <= b.generation ? 0 : 1;
                 long generation = checked(Math.Max(a?.generation ?? 0, b?.generation ?? 0) + 1);
                 var envelope = new Envelope { version = 1, generation = generation, configHash = configHash, payload = JsonUtility.ToJson(state) };
@@ -80,11 +94,13 @@ namespace Rotation.Battle
                 string encoded = JsonUtility.ToJson(envelope);
                 // Decode and validate before touching either persisted slot.
                 Decode(envelope);
-                if (!tutorial) UpdateBest(state.totalScore);
+                if (!tutorial) UpdateBest(state.totalScore, state.levelIndex + 1);
                 store.SetString(key + slot, encoded); store.Save();
+                // A failed write/flush must never publish a successful generation into the cache.
+                slotValidation[slot] = encoded.Length <= MaximumSlotLength ? new SlotValidation(encoded, envelope) : null;
                 return true;
             }
-            catch (Exception error) { LastError = error.Message; return false; }
+            catch (Exception error) { InvalidateSlotValidation(); LastError = error.Message; return false; }
         }
         public bool MarkTutorialCompleted()
         {
@@ -92,26 +108,48 @@ namespace Rotation.Battle
             try { store.SetString(tutorialCompletedKey, "done"); store.Save(); return true; }
             catch (Exception error) { LastError = error.Message; return false; }
         }
-        private bool UpdateBest(int score)
+        public int BeginChallenge()
         {
-            if (score <= BestTotalScore) return false;
-            store.SetString(key + "BestTotalScore", score.ToString(CultureInfo.InvariantCulture));
-            return true;
+            int next = checked(TotalChallenges + 1);
+            store.SetString(key + "TotalChallenges", next.ToString(CultureInfo.InvariantCulture));
+            store.Save();
+            return next;
+        }
+        private bool UpdateBest(int score, int level)
+        {
+            bool changed = false;
+            if (score > BestTotalScore)
+            {
+                store.SetString(key + "BestTotalScore", score.ToString(CultureInfo.InvariantCulture));
+                changed = true;
+            }
+            if (level > BestLevel)
+            {
+                store.SetString(key + "BestLevel", level.ToString(CultureInfo.InvariantCulture));
+                changed = true;
+            }
+            return changed;
         }
         private bool IsSupportedConfigHash(string value) => value == configHash
             || compatibleConfigHash != null && value == compatibleConfigHash;
-        private Envelope ReadSlot(int slot, out bool present, out RotationRunState decoded)
+        private void InvalidateSlotValidation() => Array.Clear(slotValidation, 0, slotValidation.Length);
+        private Envelope ReadSlot(int slot, out bool present, out RotationRunState decoded, bool reuseValidation = false)
         {
             decoded = null;
             string raw = store.GetString(key + slot); present = !string.IsNullOrEmpty(raw);
+            var cached = slotValidation[slot];
+            if (present && raw.Length <= MaximumSlotLength && reuseValidation && cached != null
+                && string.Equals(raw, cached.Raw, StringComparison.Ordinal)) return cached.Envelope;
+            slotValidation[slot] = null;
             if (!present) return null;
             try
             {
-                if (raw.Length > 2 * 1024 * 1024) return null;
+                if (raw.Length > MaximumSlotLength) return null;
                 var e = JsonUtility.FromJson<Envelope>(raw);
                 if (e == null || e.generation <= 0 || string.IsNullOrEmpty(e.payload) || e.checksum != Checksum(e)) return null;
                 // A valid checksum alone must not make a malformed state displace the other slot.
                 if (e.version == 1 && IsSupportedConfigHash(e.configHash)) decoded = Decode(e);
+                slotValidation[slot] = new SlotValidation(raw, e);
                 return e;
             }
             catch (Exception) { return null; }
