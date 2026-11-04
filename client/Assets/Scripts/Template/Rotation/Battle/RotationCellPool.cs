@@ -22,9 +22,9 @@ namespace Rotation.Battle
             }
         }
         public void Begin() => used = 0;
-        public Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation = 0, Material material = null)
-            => Draw(position, size, sprite, color, rotation, false, material);
-        private Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation, bool tiled, Material material = null)
+        public Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation = 0, Vector2? localScale = null, Material material = null)
+            => Draw(position, size, sprite, color, rotation, false, localScale, material);
+        private Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation, bool tiled, Vector2? localScale = null, Material material = null)
         {
             if (used == images.Count)
                 throw new InvalidOperationException("Battle cell pool budget exceeded. Reserve the complete frame before rendering.");
@@ -39,7 +39,8 @@ namespace Rotation.Battle
             var rect = image.rectTransform;
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
             rect.anchoredPosition = position; rect.sizeDelta = size;
-            rect.localScale = Vector3.one; rect.localRotation = Quaternion.Euler(0, 0, rotation);
+            var s = localScale ?? Vector2.one;
+            rect.localScale = new Vector3(s.x, s.y, 1); rect.localRotation = Quaternion.Euler(0, 0, rotation);
             return image;
         }
         public void DrawTiledLine(Vector2 position, float length, float thickness, Sprite sprite, Color color, float rotation,

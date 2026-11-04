@@ -169,7 +169,8 @@ namespace Rotation.Battle
             renderedDrops = model.DropsRemaining; renderedLives = state.lives; hudReady = true;
             current?.Render(visual != null && visual.Resolving ? null : state.current);
             string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;
-            next?.RenderNext(nextType);
+            next?.RenderNext(nextType, visual != null && visual.Resolving ? visual.NextPreviewGiant : state.nextGiant,
+                visual != null && visual.Resolving ? visual.NextPreviewColor : state.nextColor);
             board.Render(model, animation, animationProgress, visual);
             tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, activeLayout);
         }
@@ -190,7 +191,10 @@ namespace Rotation.Battle
         }
         public void ResetPresses() { if (commandButtons != null) foreach (var button in commandButtons) if (button != null) button.ResetPress(); }
         public void PlayClearEffects(RotationBattleEvent entry)
-        { effects.Clear(entry, board); if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation); }
+        {
+            board?.PlayClearDots(entry); effects.Clear(entry, board);
+            if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation);
+        }
         public void PlayHpLoss(int before, int after) => effects.HpLoss(before, after);
         public void ShowTutorialCompletionRetry() => tutorial.ShowCompletionRetry();
         public void PlayItemUsed(string id)

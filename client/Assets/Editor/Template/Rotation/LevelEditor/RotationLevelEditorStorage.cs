@@ -94,24 +94,29 @@ namespace Rotation.LevelEditor
             foreach (var warning in validation.Warnings) Debug.LogWarning("[Rotation关卡] " + warning);
         }
 
-        public static RotationColorTarget[] FilterTargets(RotationColorTarget[] targets, RotationCell[] cells)
+        /// <summary>Removes cells covered by the initial shaft and origin pivot.</summary>
+        public static RotationCell[] StripAxis(RotationCell[] cells, RotationLevelConfig level)
         {
-            var footprint = new System.Collections.Generic.HashSet<RotationCell>(cells ?? Array.Empty<RotationCell>());
-            return (targets ?? Array.Empty<RotationColorTarget>()).Where(t => footprint.Contains(new RotationCell(t.x, t.y))).ToArray();
+            if (cells == null) return Array.Empty<RotationCell>();
+            var blocked = new System.Collections.Generic.HashSet<RotationCell>(level?.AxisCells(0) ?? RotationAxisGeometry.Cells(RotationAxisGeometry.Point))
+            {
+                new RotationCell(0, 0)
+            };
+            return cells.Where(c => !blocked.Contains(c)).ToArray();
         }
+        public static string AxisLabel(RotationLevelConfig level) => level == null ? RotationAxisGeometry.DisplayName(RotationAxisGeometry.Point)
+            : level.HasCustomAxis ? "自定义（" + (level.axisCells?.Length ?? 0) + "格）" : RotationAxisGeometry.DisplayName(level.axisShape);
 
-        public static RotationPhaseConfig[] CreatePhases(RotationLevelConfig level, RotationContourGenerator.GeneratedPhase[] generated, string style, int goal, int drops,
-            RotationColorTarget[] colorTargets = null)
+        public static RotationPhaseConfig[] CreatePhases(RotationLevelConfig level, RotationContourGenerator.GeneratedPhase[] generated, string style, int goal, int drops)
         {
             var phases = generated.Select((p, i) => new RotationPhaseConfig
             {
                 id = i < level.phases.Length && !string.IsNullOrWhiteSpace(level.phases[i].id)
                     ? level.phases[i].id : "phase-" + Guid.NewGuid().ToString("N"),
-                name = p.Name, style = style, goal = goal, drops = drops, cells = (RotationCell[])p.Cells.Clone(),
-                colorTargets = FilterTargets(colorTargets, p.Cells)
+                name = p.Name, style = style, goal = goal, drops = drops, cells = StripAxis(p.Cells, level)
             }).ToArray();
             RotationLevelValidator.Validate(new RotationLevelDocument { levels = new[] {
-                new RotationLevelConfig { id = level.id, name = level.name, phases = phases }
+                new RotationLevelConfig { id = level.id, name = level.name, axisShape = level.axisShape, axisCells = level.axisCells, phases = phases }
             } }).ThrowIfInvalid();
             return phases;
         }
@@ -139,7 +144,7 @@ namespace Rotation.LevelEditor
                 {
                     level.phases = CreatePhases(level, RotationContourGenerator.GeneratePhases(final.cells,
                         ResolvePhaseCount(mode, i + 1, level.phases.Length, customCount), final.name, allowExpansion),
-                        final.style, level.Goal, level.Drops, final.colorTargets);
+                        final.style, level.Goal, level.Drops);
                 }
                 catch (Exception e) { throw new InvalidOperationException("第" + (i + 1) + "关生成失败：" + e.Message, e); }
             }

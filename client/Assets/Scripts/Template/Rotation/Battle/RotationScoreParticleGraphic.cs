@@ -18,10 +18,56 @@ namespace Rotation.Battle
         private RotationScoreParticle[] particles;
         private int count;
         private bool prewarming;
-        private readonly Vector2[] impacts = new Vector2[6];
-        private readonly float[] impactAges = new float[6];
-        private readonly Color32[] impactColors = new Color32[6];
-        private readonly float[] impactUnits = new float[6];
+        // Slots 0-5: score waves; slot 6: score overflow.
+        internal const int ImpactSlots = 7, OverflowSlot = 6;
+        private readonly Vector2[] impacts = new Vector2[ImpactSlots];
+        private readonly float[] impactAges = new float[ImpactSlots];
+        private readonly Color32[] impactColors = new Color32[ImpactSlots];
+        private readonly float[] impactUnits = new float[ImpactSlots];
+        private const int DotResolution = 64;
+        private const float DotScale = 1f; // the pop tile fills its quad, like the original square flecks
+        private static Texture2D dotTexture;
+        public override Texture mainTexture => DotTexture;
+        /// <summary>
+        /// Pop-art square tile: thick dark comic outline, flat fill, hard bottom-right shade band and a top-left glint.
+        /// Greyscale, tinted by vertex colour; fill sits below white so the glint can read brighter.
+        /// </summary>
+        private static Texture2D DotTexture
+        {
+            get
+            {
+                if (dotTexture != null) return dotTexture;
+                var pixels = new Color32[DotResolution * DotResolution];
+                float half = DotResolution * .5f, extent = half - 1.5f, corner = DotResolution * .09f;
+                float outline = DotResolution * .095f, band = DotResolution * .13f;
+                for (int y = 0; y < DotResolution; y++)
+                    for (int x = 0; x < DotResolution; x++)
+                    {
+                        float dx = x + .5f - half, dy = y + .5f - half;
+                        // Rounded-square distance (negative inside).
+                        float qx = Mathf.Abs(dx) - (extent - corner), qy = Mathf.Abs(dy) - (extent - corner);
+                        float d = Mathf.Sqrt(Mathf.Max(qx, 0) * Mathf.Max(qx, 0) + Mathf.Max(qy, 0) * Mathf.Max(qy, 0))
+                            + Mathf.Min(Mathf.Max(qx, qy), 0) - corner;
+                        float alpha = Mathf.Clamp01(.5f - d);
+                        float inner = extent - outline; // inner face half-size
+                        float value = .95f;
+                        // Hard L-shaped shade on the bottom and right inner edges (texture y grows upward).
+                        if (dx > inner - band || dy < -(inner - band)) value = .7f;
+                        // Top-left glint: a small bright tile plus a short highlight bar.
+                        float gx = dx + inner * .52f, gy = dy - inner * .52f;
+                        if (Mathf.Abs(gx) < band * .5f && Mathf.Abs(gy) < band * .5f) value = 1f;
+                        else if (gy > -band * .25f && gy < band * .25f && gx > band * .5f && gx < band * 1.6f) value = .97f;
+                        value = Mathf.Lerp(value, .3f, Mathf.Clamp01(d + outline + .5f));
+                        byte v = (byte)Mathf.RoundToInt(value * 255f);
+                        pixels[y * DotResolution + x] = new Color32(v, v, v, (byte)Mathf.RoundToInt(alpha * 255f));
+                    }
+                dotTexture = new Texture2D(DotResolution, DotResolution, TextureFormat.RGBA32, true)
+                { name = "RotationScorePopTile", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+                // Mips keep the 10-20 px on-screen dots from shimmering; the whole chain is ~21 KB, built once.
+                dotTexture.SetPixels32(pixels); dotTexture.Apply(true, true);
+                return dotTexture;
+            }
+        }
         internal void Prepare(RotationScoreParticle[] buffer)
         {
             particles = buffer; prewarming = true;
@@ -34,52 +80,61 @@ namespace Rotation.Battle
         internal void TickImpacts(float delta)
         {
             bool dirty = false;
-            for (int i = 0; i < 6; i++) if (impactAges[i] > 0)
+            for (int i = 0; i < ImpactSlots; i++) if (impactAges[i] > 0)
             { impactAges[i] += delta; if (impactAges[i] >= .36f) impactAges[i] = 0; dirty = true; }
             if (dirty) SetVerticesDirty();
         }
         internal void Clear()
-        { count = 0; for (int i = 0; i < 6; i++) impactAges[i] = 0; SetVerticesDirty(); }
+        { count = 0; for (int i = 0; i < ImpactSlots; i++) impactAges[i] = 0; SetVerticesDirty(); }
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
-            int n = prewarming ? 1088 : count;
+            int n = prewarming ? (particles != null ? particles.Length : 1120) : count;
             for (int i = 0; i < n; i++)
             {
                 var p = !prewarming && particles != null ? particles[i] : default;
-                float r = p.Size * .5f;
+                float r = p.Size * .5f * DotScale;
                 if (p.Angle == 0)
-                    Quad(mesh, p.Position + new Vector2(-r, -r), p.Position + new Vector2(-r, r),
+                    Dot(mesh, p.Position + new Vector2(-r, -r), p.Position + new Vector2(-r, r),
                         p.Position + new Vector2(r, r), p.Position + new Vector2(r, -r), p.Color);
                 else
                 {
                     float a = p.Angle * Mathf.Deg2Rad;
                     var u = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                     var v = new Vector2(-u.y, u.x);
-                    Quad(mesh, p.Position-u-v, p.Position-u+v, p.Position+u+v, p.Position+u-v, p.Color);
+                    Dot(mesh, p.Position-u-v, p.Position-u+v, p.Position+u+v, p.Position+u-v, p.Color);
                 }
             }
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < ImpactSlots; i++)
             {
                 if (!prewarming && impactAges[i] <= 0) continue;
                 float t = impactAges[i] / .36f;
+                // Halftone ring: twelve dots that shrink as the ring expands.
                 float r = Mathf.Lerp(5, 34, 1 - (1 - t) * (1 - t)) * impactUnits[i];
-                float thickness = 1.5f * impactUnits[i];
+                float dot = Mathf.Lerp(4.2f, 1.4f, t) * impactUnits[i];
                 var c = impactColors[i]; c.a = (byte)(255 * (1 - t));
-                for (int j = 0; j < 16; j++)
+                for (int j = 0; j < 12; j++)
                 {
-                    float a = j * Mathf.PI / 8, b = (j + 1) * Mathf.PI / 8;
-                    Vector2 u = new Vector2(Mathf.Cos(a), Mathf.Sin(a)), v = new Vector2(Mathf.Cos(b), Mathf.Sin(b));
-                    Quad(mesh, impacts[i] + u * (r - thickness), impacts[i] + u * (r + thickness),
-                        impacts[i] + v * (r + thickness), impacts[i] + v * (r - thickness), c);
+                    float a = j * Mathf.PI / 6;
+                    var centre = impacts[i] + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                    float s = (j & 1) == 0 ? dot : dot * .65f;
+                    Dot(mesh, centre + new Vector2(-s, -s), centre + new Vector2(-s, s), centre + new Vector2(s, s), centre + new Vector2(s, -s), c);
                 }
             }
         }
-        private static void Quad(VertexHelper mesh, Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color)
+        private static void Dot(VertexHelper mesh, Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color)
         {
             int start = mesh.currentVertCount;
-            mesh.AddVert(a, color, Vector2.zero); mesh.AddVert(b, color, Vector2.zero);
-            mesh.AddVert(c, color, Vector2.zero); mesh.AddVert(d, color, Vector2.zero);
+            mesh.AddVert(a, color, new Vector2(0, 0)); mesh.AddVert(b, color, new Vector2(0, 1));
+            mesh.AddVert(c, color, new Vector2(1, 1)); mesh.AddVert(d, color, new Vector2(1, 0));
+            mesh.AddTriangle(start, start + 1, start + 2); mesh.AddTriangle(start, start + 2, start + 3);
+        }
+        /// <summary>Solid quad sampling the dot's opaque centre (impact rings).</summary>
+        private static void Quad(VertexHelper mesh, Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 color)
+        {
+            int start = mesh.currentVertCount; var centre = new Vector2(.5f, .5f);
+            mesh.AddVert(a, color, centre); mesh.AddVert(b, color, centre);
+            mesh.AddVert(c, color, centre); mesh.AddVert(d, color, centre);
             mesh.AddTriangle(start, start + 1, start + 2); mesh.AddTriangle(start, start + 2, start + 3);
         }
     }

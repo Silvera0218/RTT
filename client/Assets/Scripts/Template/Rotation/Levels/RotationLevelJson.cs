@@ -27,6 +27,17 @@ namespace Rotation.Levels
             {
                 var l = Object(levels[i], "level"); var phases = Array(l, "phases");
                 var level = new RotationLevelConfig { id = String(l, "id"), name = String(l, "name"), phases = new RotationPhaseConfig[phases.Count] };
+                level.axisShape = l.ContainsKey("axisShape") ? String(l, "axisShape") : RotationAxisGeometry.Point;
+                if (l.ContainsKey("axisCells"))
+                {
+                    var axisCells = Array(l, "axisCells");
+                    level.axisCells = new RotationCell[axisCells.Count];
+                    for (int k = 0; k < axisCells.Count; k++)
+                    {
+                        var c = Object(axisCells[k], "axisCell");
+                        level.axisCells[k] = new RotationCell(Integer(c, "x"), Integer(c, "y"));
+                    }
+                }
                 result.levels[i] = level;
                 for (int j = 0; j < phases.Count; j++)
                 {
@@ -40,16 +51,6 @@ namespace Rotation.Levels
                         if (cells[k] is List<object> pair && pair.Count == 2)
                             phase.cells[k] = new RotationCell(IntegerValue(pair[0], "x"), IntegerValue(pair[1], "y"));
                         else { var c = Object(cells[k], "cell"); phase.cells[k] = new RotationCell(Integer(c, "x"), Integer(c, "y")); }
-                    }
-                    if (p.ContainsKey("colorTargets"))
-                    {
-                        var targets = Array(p, "colorTargets");
-                        phase.colorTargets = new RotationColorTarget[targets.Count];
-                        for (int k = 0; k < targets.Count; k++)
-                        {
-                            var target = Object(targets[k], "colorTarget");
-                            phase.colorTargets[k] = new RotationColorTarget(Integer(target, "x"), Integer(target, "y"), String(target, "color"));
-                        }
                     }
                 }
             }

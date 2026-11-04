@@ -16,8 +16,12 @@ namespace Rotation.Battle
     public sealed class RotationBattlePresentation : ScriptableObject
     {
         [SerializeField] private RotationColorBinding[] colors;
+        [SerializeField] private RotationColorBinding[] giantColors;
         [SerializeField] private RotationScoreStyle scoreStyle;
         [SerializeField] private Sprite axisSprite;
+        [SerializeField] private Sprite pivotSprite;
+        [SerializeField] private Sprite pivotInnerSprite;
+        [SerializeField] private Sprite waterSprite;
         [SerializeField] private Sprite ghostSprite;
         [SerializeField] private Sprite outlineSprite;
         [SerializeField] private GestureSettingsAsset gestures;
@@ -41,6 +45,9 @@ namespace Rotation.Battle
         public RotationMotionSettings Motion => motion;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("Input/RotationBattlePresentation");
         public Sprite AxisSprite { get { resources.Check(axisSprite, "axisSprite"); return axisSprite; } }
+        public Sprite PivotSprite => pivotSprite != null ? pivotSprite : AxisSprite;
+        public Sprite PivotInnerSprite => pivotInnerSprite;
+        public Sprite WaterSprite => waterSprite != null ? waterSprite : GhostSprite;
         public Sprite GhostSprite { get { resources.Check(ghostSprite, "ghostSprite"); return ghostSprite; } }
         public Sprite OutlineSprite { get { resources.Check(outlineSprite, "outlineSprite"); return outlineSprite; } }
         public RotationScoreStyle ScoreStyle => scoreStyle;
@@ -62,10 +69,13 @@ namespace Rotation.Battle
         public float Duration(RotationBattleEventKind kind) => kind == RotationBattleEventKind.Rotate ? rotateSeconds
             : kind == RotationBattleEventKind.Clear ? clearSeconds : kind == RotationBattleEventKind.Compact ? compactSeconds
             : kind == RotationBattleEventKind.Spread ? motion.spreadSeconds : 0;
-        public Sprite Sprite(string id)
+        public Sprite Sprite(string id, bool giant = false)
         {
-            if (colors != null)
-                foreach (var binding in colors)
+            if (RotationShapes.IsCement(id)) return AxisSprite;
+            if (RotationShapes.IsWater(id)) return WaterSprite;
+            var palette = giant ? giantColors : colors;
+            if (palette != null)
+                foreach (var binding in palette)
                     if (binding != null && binding.id == id && binding.sprite != null) return binding.sprite;
             resources.Error("colors/" + id, "Sprite unavailable; its draw is skipped.");
             return null;
@@ -73,7 +83,7 @@ namespace Rotation.Battle
         public string ColoredScore(int value) => scoreStyle.Format(value);
         public void Validate()
         {
-            if (axisSprite == null || ghostSprite == null || outlineSprite == null || scoreStyle == null || gestures == null || colors == null || colors.Length != 7)
+            if (axisSprite == null || pivotSprite == null || ghostSprite == null || outlineSprite == null || scoreStyle == null || gestures == null || colors == null || colors.Length != 7)
                 throw new InvalidOperationException("Battle presentation asset is incomplete.");
             scoreStyle.Validate();
             var ids = new HashSet<string>();
