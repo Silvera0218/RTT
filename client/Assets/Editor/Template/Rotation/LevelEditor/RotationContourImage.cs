@@ -12,7 +12,7 @@ namespace Rotation.LevelEditor
         {
             public double Tolerance = 22, Span = 11, FillThreshold = .35, OffsetX, OffsetY;
             public bool AutoBackground = true, Invert, Outline, FilterNoise = true;
-            public bool ExtractColors, FillEnclosedBackground;
+            public bool FillEnclosedBackground;
             public int BackgroundR = 255, BackgroundG = 255, BackgroundB = 255, SampleResolution = 5;
             // 0 none, 1 union, 2 left, 3 right
             public int Symmetry;
@@ -20,7 +20,6 @@ namespace Rotation.LevelEditor
         public sealed class ImageResult
         {
             public RotationCell[] Cells = Array.Empty<RotationCell>();
-            public RotationColorTarget[] ColorTargets = Array.Empty<RotationColorTarget>();
             public int BackgroundR, BackgroundG, BackgroundB, ForegroundPixels;
             public int MinX, MinY, Width, Height;
         }
@@ -58,12 +57,10 @@ namespace Rotation.LevelEditor
             double scale = Math.Max(3, Math.Min(13, o.Span == 0 ? 11 : o.Span)) / Math.Max(result.Width, result.Height);
             int resolution = Math.Max(3, Math.Min(9, o.SampleResolution));
             var filled = new HashSet<RotationCell>();
-            var colors = new Dictionary<RotationCell, string>();
             for (int y = -6; y <= 6; y++) for (int x = -6; x <= 6; x++)
             {
                 if (x == 0 && y == 0) continue;
                 double ix = cx + (x - o.OffsetX) / scale, iy = cy - (y - o.OffsetY) / scale; int hits = 0, count = 0;
-                var votes = new Dictionary<string, int>(StringComparer.Ordinal);
                 for (int sy = 0; sy < resolution; sy++)
                 {
                     int py = Round(iy + ((sy + .5) / resolution - .5) / scale); if (py < 0 || py >= height) continue;
@@ -71,21 +68,10 @@ namespace Rotation.LevelEditor
                     {
                         int px = Round(ix + ((sx + .5) / resolution - .5) / scale); if (px < 0 || px >= width) continue;
                         count++; if (fg[py * width + px]) hits++;
-                        int pixel = (py * width + px) * 4;
-                        if (o.ExtractColors && fg[py * width + px] && rgba[pixel + 3] >= 50)
-                        {
-                            string color = ImageColorId(rgba[pixel], rgba[pixel + 1], rgba[pixel + 2]);
-                            if (color != null) votes[color] = votes.TryGetValue(color, out int n) ? n + 1 : 1;
-                        }
                     }
                 }
                 var cell = new RotationCell(x, y);
                 if ((count == 0 ? 0 : (double)hits / count) >= (o.FillThreshold == 0 ? .35 : o.FillThreshold)) filled.Add(cell);
-                if (votes.Count > 0)
-                {
-                    var dominant = votes.OrderByDescending(v => v.Value).ThenBy(v => v.Key, StringComparer.Ordinal).First();
-                    if (dominant.Value >= hits * .35) colors[cell] = dominant.Key;
-                }
             }
             // This option works on the sampled grid, closing bead holes/gaps while retaining the original default.
             if (o.FillEnclosedBackground) FillEnclosedCells(filled);
@@ -100,18 +86,6 @@ namespace Rotation.LevelEditor
                     { symmetric.Add(c); symmetric.Add(new RotationCell(-c.x, c.y)); }
                 }
                 processed = symmetric;
-                if (o.ExtractColors)
-                {
-                    var mirrored = new Dictionary<RotationCell, string>(colors);
-                    foreach (var c in symmetric)
-                    {
-                        var source = new RotationCell(o.Symmetry == 2 ? -Math.Abs(c.x) : Math.Abs(c.x), c.y);
-                        if (o.Symmetry == 1) source = colors.ContainsKey(c) ? c : new RotationCell(-c.x, c.y);
-                        if (colors.TryGetValue(source, out string color)) mirrored[c] = color;
-                        else mirrored.Remove(c);
-                    }
-                    colors = mirrored;
-                }
             }
             if (o.FilterNoise && processed.Count > 2)
             {
@@ -122,25 +96,7 @@ namespace Rotation.LevelEditor
                 processed = cleaned;
             }
             result.Cells = Sanitize(processed);
-            if (o.ExtractColors) result.ColorTargets = result.Cells.Where(colors.ContainsKey)
-                .Select(c => new RotationColorTarget { x = c.x, y = c.y, color = colors[c] }).ToArray();
             return result;
-        }
-
-        /// <summary>Quantize image hues to the seven playable colors; neutral outlines and highlights are unrestricted.</summary>
-        public static string ImageColorId(byte r, byte g, byte b)
-        {
-            double max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b)), delta = max - min;
-            if (max < 65 || delta / max < .22) return null;
-            double hue = max == r ? (g - b) / delta : max == g ? 2 + (b - r) / delta : 4 + (r - g) / delta;
-            hue = (hue * 60 + 360) % 360;
-            if (hue < 15 || hue >= 300) return "Z";
-            if (hue < 45) return "L";
-            if (hue < 70) return "O";
-            if (hue < 165) return "S";
-            if (hue < 195) return "I";
-            if (hue < 255) return "J";
-            return "T";
         }
 
         private static void FillEnclosedCells(HashSet<RotationCell> cells)

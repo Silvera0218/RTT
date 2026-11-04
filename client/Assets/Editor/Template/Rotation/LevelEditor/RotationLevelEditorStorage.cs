@@ -92,18 +92,23 @@ namespace Rotation.LevelEditor
             foreach (var warning in validation.Warnings) Debug.LogWarning("[Rotation关卡] " + warning);
         }
 
-        public static RotationColorTarget[] FilterTargets(RotationColorTarget[] targets, RotationCell[] cells)
+        /// <summary>Removes cells covered by the initial shaft and origin pivot.</summary>
+        public static RotationCell[] StripAxis(RotationCell[] cells, RotationLevelConfig level)
         {
-            var footprint = new System.Collections.Generic.HashSet<RotationCell>(cells ?? Array.Empty<RotationCell>());
-            return (targets ?? Array.Empty<RotationColorTarget>()).Where(t => footprint.Contains(new RotationCell(t.x, t.y))).ToArray();
+            if (cells == null) return Array.Empty<RotationCell>();
+            var blocked = new System.Collections.Generic.HashSet<RotationCell>(level?.AxisCells(0) ?? RotationAxisGeometry.Cells(RotationAxisGeometry.Point))
+            {
+                new RotationCell(0, 0)
+            };
+            return cells.Where(c => !blocked.Contains(c)).ToArray();
         }
+        public static string AxisLabel(RotationLevelConfig level) => level == null ? RotationAxisGeometry.DisplayName(RotationAxisGeometry.Point)
+            : level.HasCustomAxis ? "自定义（" + (level.axisCells?.Length ?? 0) + "格）" : RotationAxisGeometry.DisplayName(level.axisShape);
 
-        public static RotationPhaseConfig[] CreatePhases(RotationLevelConfig level, RotationContourGenerator.GeneratedPhase[] generated, string style, int goal, int drops,
-            RotationColorTarget[] colorTargets = null)
+        public static RotationPhaseConfig[] CreatePhases(RotationLevelConfig level, RotationContourGenerator.GeneratedPhase[] generated, string style, int goal, int drops)
         {
             return generated.Select((p, i) => new RotationPhaseConfig { id = i == 0 ? level.id : level.id + "-phase-" + (i + 1),
-                name = p.Name, style = style, goal = goal, drops = drops, cells = p.Cells,
-                colorTargets = FilterTargets(colorTargets, p.Cells) }).ToArray();
+                name = p.Name, style = style, goal = goal, drops = drops, cells = StripAxis(p.Cells, level) }).ToArray();
         }
 
         /// <summary>Matches v5 generateProceduralLevels({levelCount:20,preserveExistingFinal:true}). It is never called on import.</summary>
@@ -117,10 +122,11 @@ namespace Rotation.LevelEditor
                 var final = old?.phases?.LastOrDefault(); bool preserve = final?.cells != null && final.cells.Length >= 20;
                 string style = preserve ? final.style : template.style;
                 string shape = preserve && !string.IsNullOrEmpty(final.name) && !Regex.IsMatch(final.name, @"^阶段\d+$") ? final.name : template.name;
-                var level = new RotationLevelConfig { id = old?.id ?? template.id, name = "第" + (i + 1) + "关" };
+                var level = new RotationLevelConfig { id = old?.id ?? template.id, name = "第" + (i + 1) + "关",
+                    axisShape = old?.axisShape ?? RotationAxisGeometry.Point,
+                    axisCells = old?.axisCells == null ? Array.Empty<RotationCell>() : (RotationCell[])old.axisCells.Clone() };
                 level.phases = CreatePhases(level, RotationContourGenerator.GeneratePhases(preserve ? final.cells : template.cells, RotationContourGenerator.PhaseCountForLevel(i + 1), shape),
-                    style, preserve ? final.goal : template.goal, preserve ? final.drops : template.drops,
-                    preserve ? final.colorTargets : null);
+                    style, preserve ? final.goal : template.goal, preserve ? final.drops : template.drops);
                 result.levels[i] = level;
             }
             return result;

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>control_left</title>
+  <g id="base">
+    <circle cx="128" cy="128" r="112" fill="#dceaf4" fill-opacity="0.48"/>
+  </g>
+  <g id="outline" fill="none" stroke="#ffffff" stroke-opacity="0.94" stroke-width="3">
+    <circle cx="128" cy="128" r="124"/>
+  </g>
+  <g id="icon" fill="#ffffff">
+    <circle cx="168" cy="68" r="7"/>
+    <circle cx="148" cy="68" r="7"/>
+    <circle cx="148" cy="88" r="7"/>
+    <circle cx="128" cy="88" r="7"/>
+    <circle cx="128" cy="108" r="7"/>
+    <circle cx="108" cy="108" r="7"/>
+    <circle cx="108" cy="128" r="7"/>
+    <circle cx="88" cy="128" r="7"/>
+    <circle cx="128" cy="148" r="7"/>
+    <circle cx="108" cy="148" r="7"/>
+    <circle cx="148" cy="168" r="7"/>
+    <circle cx="128" cy="168" r="7"/>
+    <circle cx="168" cy="188" r="7"/>
+    <circle cx="148" cy="188" r="7"/>
+  </g>
+</svg>

@@ -88,12 +88,12 @@ namespace Rotation.Battle
             var item = catalog.Get(id);
             if (IsTutorial || state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
             if (!catalog.IsVisible(id) || !catalog.IsUnlocked(item, state.levelIndex)) return false;
-            if (item.Special) return item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
+            if (item.Special) return !state.current.IsCement && !state.current.IsWater && item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {
-                case RotationItemEffect.Column: return state.current.effectId != item.Id;
+                case RotationItemEffect.Column: return !state.current.IsCement && !state.current.IsWater && state.current.effectId != item.Id;
                 case RotationItemEffect.Bomb: return DominantColor() != null;
-                case RotationItemEffect.Dye: return DominantColor() is string color && color != state.current.color;
+                case RotationItemEffect.Dye: return !state.current.IsCement && !state.current.IsWater && DominantColor() is string color && color != state.current.color;
                 case RotationItemEffect.Repair: return state.lives < Math.Min(rules.InitialLives, item.Maximum);
                 case RotationItemEffect.Supply: return (long)CurrentLevel.Drops + state.extraDrops + SupplyAmount <= int.MaxValue;
                 case RotationItemEffect.Swap: return catalog.HasUnlockedSpecial(state.levelIndex);
@@ -145,15 +145,15 @@ namespace Rotation.Battle
             string color = DominantColor();
             var before = state.board.Select(c => c.Clone()).ToArray();
             var removed = state.board.Where(c => c.color == color).ToArray();
-            state.board.RemoveAll(c => c.color == color);
+            RemoveBoardCells(c => c.color == color);
             int points = Score(removed, out var breakdown);
             Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: RotationItemEffect.Bomb,
                 scoreBreakdown: breakdown, clearSource: RotationClearSource.Tool);
         }
         private List<RotationCell> SpreadRing()
         {
-            var basis = state.board.Count > 0 ? state.board.Select(c => c.Position).ToArray() : new[] { new RotationCell(0, 0) };
-            var occupied = RotationBattleGeometry.Occupied(state.board); var ring = new List<RotationCell>(); var seen = new HashSet<RotationCell>();
+            var basis = state.board.Count > 0 ? state.board.Select(c => c.Position).ToArray() : PresentationAxis;
+            var occupied = OccupiedBoard(); var ring = new List<RotationCell>(); var seen = new HashSet<RotationCell>();
             foreach (var c in basis) foreach (var d in RotationBattleGeometry.SpreadDirections)
             {
                 var p = new RotationCell(c.x + d.x, c.y + d.y);
@@ -196,30 +196,31 @@ namespace Rotation.Battle
             {
                 case RotationItemEffect.Column:
                     var columns = new HashSet<int>(cells.Select(c => c.x));
-                    foreach (var c in state.board) if (columns.Contains(c.x) && !c.mirror) c.color = color;
+                    var dyedGroups = new HashSet<int>(state.board.Where(c => !c.IsCement && !c.IsWater && c.giantGroup > 0 && columns.Contains(c.x) && !c.mirror).Select(c => c.giantGroup));
+                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && (columns.Contains(c.x) || dyedGroups.Contains(c.giantGroup)) && !c.mirror) c.color = color;
                     break;
                 case RotationItemEffect.Pack:
-                    state.board.RemoveAll(c => ids.Contains(c.id)); RepackRadially(); compact = true; break;
+                    RemoveBoardCells(c => ids.Contains(c.id)); RepackRadially(); compact = true; break;
                 case RotationItemEffect.Mirror:
                     int left = cells.Count(c => c.x < 0), right = cells.Count(c => c.x > 0);
                     double average = cells.Average(c => (double)c.x);
                     if (left != right || Math.Abs(average) > .0001)
                     {
                         bool fromLeft = average < 0 || left > right;
-                        foreach (var c in state.board.Where(c => fromLeft ? c.x < 0 : c.x > 0).ToArray())
+                        foreach (var c in state.board.Where(c => !c.IsCement && !c.IsWater && (fromLeft ? c.x < 0 : c.x > 0)).ToArray())
                         {
-                            if (!rules.InBounds(-c.x, c.y) || state.board.Any(other => other.x == -c.x && other.y == c.y)) continue;
+                            if (!rules.InBounds(-c.x, c.y) || PresentationAxis.Contains(new RotationCell(-c.x, c.y)) || state.board.Any(other => other.x == -c.x && other.y == c.y)) continue;
                             state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = -c.x, y = c.y, color = c.color, mirror = true });
                         }
                     }
                     break;
                 case RotationItemEffect.Diamond:
-                    foreach (var c in state.board) if (c.color == color && !c.mirror) c.diamondMultiplier = Math.Max(c.diamondMultiplier, item.Amount);
+                    foreach (var c in state.board) if (!c.IsCement && c.color == color && !c.mirror) c.diamondMultiplier = Math.Max(c.diamondMultiplier, item.Amount);
                     break;
                 case RotationItemEffect.Blast:
                     int snapshot = state.levelScore;
-                    var removed = state.board.Where(c => c.color == color && !c.mirror).ToArray();
-                    state.board.RemoveAll(c => c.color == color && !c.mirror);
+                    var removed = state.board.Where(c => !c.IsCement && c.color == color && !c.mirror).ToArray();
+                    RemoveBoardCells(c => !c.IsCement && c.color == color && !c.mirror);
                     int points = Score(removed, out var breakdown);
                     // Compound the configured percentage, then round once, as in v5.
                     var denominator = System.Numerics.BigInteger.Pow(100, removed.Length);
@@ -243,12 +244,13 @@ namespace Rotation.Battle
             {
                 int? obstacle = null;
                 foreach (var c in state.board.Concat(landed)) if (c.x == raw.x && c.y < raw.y && (!obstacle.HasValue || c.y > obstacle.Value)) obstacle = c.y;
-                if (raw.x == 0 && raw.y > 0 && (!obstacle.HasValue || obstacle.Value < 0)) obstacle = 0;
+                foreach (var axis in PresentationAxis) if (raw.x == axis.x && raw.y > axis.y && (!obstacle.HasValue || obstacle.Value < axis.y)) obstacle = axis.y;
                 if (!obstacle.HasValue) continue; // v5 heavy misses vanish without losing a life.
                 raw.y = obstacle.Value + 1; raw.id = state.nextCellId++; landed.Add(raw);
             }
-            var removed = state.board.Where(c => landed.Any(l => l.x == c.x && c.y < landed.Where(l => l.x == c.x).Min(l => l.y))).ToArray();
-            state.board.RemoveAll(c => removed.Any(r => r.id == c.id));
+            var hit = new HashSet<Rotation.Levels.RotationCell>(state.board.Where(c => !c.IsCement && landed.Any(l => l.x == c.x && c.y < landed.Where(l => l.x == c.x).Min(l => l.y))).Select(c => c.Position));
+            var removed = state.board.Where(c => hit.Contains(c.Position)).ToArray();
+            RemoveBoardCells(c => hit.Contains(c.Position));
             var batch = removed.Concat(landed).ToArray();
             int points = 0;
             var breakdown = default(RotationScoreBreakdown);

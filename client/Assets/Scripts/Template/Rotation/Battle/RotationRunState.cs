@@ -13,12 +13,15 @@ namespace Rotation.Battle
     public sealed class RotationBoardCell
     {
         public int id, x, y;
+        public int giantGroup;
         public string color;
         public string effectId;
         public bool mirror;
         public int diamondMultiplier;
         // Set only on an event's existing cell clones, never on the live board or in a save.
         [NonSerialized] internal bool scoreColorBonus;
+        public bool IsCement => RotationShapes.IsCement(color);
+        public bool IsWater => RotationShapes.IsWater(color);
         public RotationCell Position => new RotationCell(x, y);
         public RotationBoardCell Clone() => (RotationBoardCell)MemberwiseClone();
     }
@@ -29,10 +32,13 @@ namespace Rotation.Battle
         public string type;
         public string color;
         public string effectId;
+        public bool giant;
         public int x, y;
         public RotationCell[] shape;
+        public bool IsCement => RotationShapes.IsCement(color);
+        public bool IsWater => RotationShapes.IsWater(color);
         public RotationPiece Clone() => new RotationPiece
-        { type = type, color = color, x = x, y = y, shape = (RotationCell[])shape.Clone(), effectId = effectId };
+        { type = type, color = color, x = x, y = y, shape = (RotationCell[])shape.Clone(), effectId = effectId, giant = giant };
     }
 
     /// <summary>Only settled, deterministic state is persisted. Presentation never owns gameplay data.</summary>
@@ -46,9 +52,12 @@ namespace Rotation.Battle
         public RotationPiece current;
         public RotationPiece failedPiece;
         public string next;
+        public bool nextGiant;
+        public string nextColor;
         public int nextCellId = 1;
         public int pieceSerial;
         public int levelIndex, phaseIndex;
+        public int axisTurns;
         public string levelId, phaseId;
         public int totalScore, levelScore, lives, dropsUsed;
         public int extraDrops;
@@ -121,15 +130,17 @@ namespace Rotation.Battle
         public int Lives { get; }
         public RotationItemEffect? Effect { get; }
         public RotationCell[] Target { get; }
-        public RotationColorTarget[] ColorTargets { get; }
+        /// <summary>Shaft cells at the start of this event; Rotate replays turn them with the board.</summary>
+        public RotationCell[] Axis { get; }
         public RotationCompactStep[] Steps { get; }
         public RotationBattleEvent(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
             IEnumerable<RotationBoardCell> after, IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null,
             IEnumerable<RotationCompactStep> steps = null, int combo = 0, int scoreAfter = 0,
             int lives = 0, RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null,
-            RotationColorTarget[] colorTargets = null)
+            RotationCell[] axis = null)
         {
+            Axis = axis == null ? RotationAxisGeometry.Cells(RotationAxisGeometry.Point) : (RotationCell[])axis.Clone();
             Kind = kind; Before = before.Select(c => c.Clone()).ToArray();
             After = after.Select(c => c.Clone()).ToArray();
             Cells = cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>();
@@ -142,13 +153,26 @@ namespace Rotation.Battle
             Combo = combo; ScoreAfter = scoreAfter; ScoreBefore = scoreAfter - points;
             Lives = lives; Effect = effect;
             Target = target == null ? Array.Empty<RotationCell>() : (RotationCell[])target.Clone();
-            ColorTargets = colorTargets == null ? Array.Empty<RotationColorTarget>() : (RotationColorTarget[])colorTargets.Clone();
             Steps = steps?.ToArray() ?? Array.Empty<RotationCompactStep>();
         }
     }
 
     public static class RotationShapes
     {
+        public const int MaxPieceCells = 16;
+        public const int GiantUnlockLevelIndex = 5;
+        public const int CementUnlockLevelIndex = 10;
+        public const int WaterUnlockLevelIndex = 15;
+        public const int GiantChanceDenominator = 14;
+        public const int CementChanceDenominator = 14;
+        public const int WaterChanceDenominator = 14;
+        public const string CementColor = "cement";
+        public const string WaterColor = "water";
+        public static bool IsGiantLevel(int levelIndex) => levelIndex >= GiantUnlockLevelIndex && levelIndex < CementUnlockLevelIndex;
+        public static bool IsCementLevel(int levelIndex) => levelIndex >= CementUnlockLevelIndex && levelIndex < WaterUnlockLevelIndex;
+        public static bool IsWaterLevel(int levelIndex) => levelIndex >= WaterUnlockLevelIndex;
+        public static bool IsCement(string color) => color == CementColor;
+        public static bool IsWater(string color) => color == WaterColor;
         // This order is part of the v5 seeded seven-bag protocol.
         public static readonly string[] Types = { "I", "O", "T", "L", "J", "S", "Z" };
         private static readonly RotationCell[][] Cells =
@@ -158,12 +182,28 @@ namespace Rotation.Battle
             Make(-1,0, 0,0, 1,0, -1,-1), Make(-1,0, 0,0, 0,1, 1,1),
             Make(-1,1, 0,1, 0,0, 1,0)
         };
-        public static bool IsType(string type) => Array.IndexOf(Types, type) >= 0;
-        public static RotationCell[] Get(string type)
-            => (RotationCell[])SharedShape(type).Clone();
-        // Presentation-only lookup. Gameplay pieces always own their mutable shape via Get/Clone.
-        internal static RotationCell[] SharedShape(string type)
+        private static readonly RotationCell[] GiantO = Enlarge(Cells[1]);
+        private static readonly RotationCell[] GiantT = Enlarge(Cells[2]);
+        public static bool CanBeGiant(string type) => type == "T" || type == "O";
+        private static RotationCell[] Enlarge(RotationCell[] shape)
         {
+            var result = new List<RotationCell>(MaxPieceCells);
+            foreach (var cell in shape)
+                for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++)
+                    result.Add(new RotationCell(cell.x * 2 + x, cell.y * 2 + y));
+            return result.ToArray();
+        }
+        public static bool IsType(string type) => Array.IndexOf(Types, type) >= 0;
+        public static RotationCell[] Get(string type, bool giant = false)
+            => (RotationCell[])SharedShape(type, giant).Clone();
+        // Presentation-only lookup. Gameplay pieces always own their mutable shape via Get/Clone.
+        internal static RotationCell[] SharedShape(string type, bool giant = false)
+        {
+            if (giant)
+            {
+                if (!CanBeGiant(type)) throw new ArgumentException("Only T and O can be giant.");
+                return type == "O" ? GiantO : GiantT;
+            }
             int index = Array.IndexOf(Types, type);
             if (index < 0) throw new ArgumentException("Unknown Rotation shape: " + type);
             return Cells[index];

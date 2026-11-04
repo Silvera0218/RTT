@@ -12,8 +12,8 @@ namespace Rotation.Battle
         private readonly RotationCellPool pool;
         private readonly RotationItemCatalog items;
         private readonly RotationAtlasSprites itemSprites;
-        private readonly Vector2[] positions = new Vector2[4];
-        private readonly RotationCell[] lastShape = new RotationCell[4];
+        private Vector2[] positions = new Vector2[4];
+        private RotationCell[] lastShape = new RotationCell[4];
         private readonly RotationPiece nextPiece = new RotationPiece();
         private Vector2 lastArea;
         private float lastPadding, lastGap;
@@ -22,7 +22,7 @@ namespace Rotation.Battle
         public BlockPreviewPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null)
         {
             this.items = items; this.itemSprites = itemSprites; this.root = root; this.settings = settings;
-            pool = new RotationCellPool(template, root); pool.Reserve(8);
+            pool = new RotationCellPool(template, root); pool.Reserve(RotationShapes.MaxPieceCells * 2);
         }
         public static Vector2[] Layout(RotationCell[] shape, Vector2 area, float padding, out float cellSize)
         {
@@ -43,10 +43,10 @@ namespace Rotation.Battle
             for (int i = 0; i < shape.Length; i++)
                 result[i] = new Vector2(shape[i].x - (minX + maxX) * .5f, shape[i].y - (minY + maxY) * .5f) * cellSize;
         }
-        internal void RenderNext(string type)
+        internal void RenderNext(string type, bool giant = false, string color = null)
         {
-            nextPiece.type = nextPiece.color = type;
-            nextPiece.shape = RotationShapes.SharedShape(type);
+            nextPiece.type = type; nextPiece.color = !string.IsNullOrEmpty(color) ? color : type; nextPiece.giant = giant;
+            nextPiece.shape = RotationShapes.SharedShape(type, giant);
             Render(nextPiece);
         }
         public void Render(RotationPiece piece)
@@ -55,12 +55,15 @@ namespace Rotation.Battle
             var area = root.rect.size;
             if (piece != null)
             {
-                if (piece.shape == null || piece.shape.Length != 4) throw new InvalidOperationException("Preview requires a four-cell shape.");
+                if (piece.shape == null || piece.shape.Length == 0 || piece.shape.Length > RotationShapes.MaxPieceCells)
+                    throw new InvalidOperationException("Invalid preview shape.");
+                if (positions.Length != piece.shape.Length)
+                { positions = new Vector2[piece.shape.Length]; lastShape = new RotationCell[piece.shape.Length]; drawn = false; }
                 bool same = drawn && lastColor == piece.color && lastEffect == piece.effectId && lastArea == area
                     && lastPadding == settings.PreviewPadding && lastGap == settings.CellGapRatio;
-                for (int i = 0; i < 4; i++) same &= lastShape[i].Equals(piece.shape[i]);
+                for (int i = 0; i < piece.shape.Length; i++) same &= lastShape[i].Equals(piece.shape[i]);
                 if (same) return;
-                Array.Copy(piece.shape, lastShape, 4);
+                Array.Copy(piece.shape, lastShape, piece.shape.Length);
                 lastColor = piece.color; lastEffect = piece.effectId; lastArea = area;
                 lastPadding = settings.PreviewPadding; lastGap = settings.CellGapRatio;
             }
@@ -68,8 +71,13 @@ namespace Rotation.Battle
             if (piece != null)
             {
                 Layout(piece.shape, area, settings.PreviewPadding, positions, out float size);
-                var sprite = settings.Sprite(piece.color);
-                if (sprite != null) foreach (var position in positions) pool.Draw(position, Vector2.one * size * (1 - settings.CellGapRatio), sprite, Color.white);
+                var sprite = settings.Sprite(piece.color, piece.giant);
+                if (sprite != null) for (int i = 0; i < positions.Length; i += piece.giant ? 4 : 1)
+                {
+                    var position = positions[i];
+                    if (piece.giant) position = (positions[i] + positions[i+1] + positions[i+2] + positions[i+3]) / 4;
+                    pool.Draw(position, Vector2.one * size * (piece.giant ? 2 : 1) * (1 - settings.CellGapRatio), sprite, Color.white);
+                }
                 var item = items?.IsVisible(piece.effectId) == true ? items.Get(piece.effectId) : null; var overlay = item != null ? itemSprites?.Get(item.SpriteName) : null;
                 if (overlay != null) foreach (var position in positions) pool.Draw(position, Vector2.one * size * .72f, overlay, Color.white);
             }

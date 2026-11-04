@@ -50,6 +50,8 @@ namespace Rotation.Battle
             var target = new[] { new RotationCell(-1,-1), new RotationCell(0,-1), new RotationCell(1,-1),
                 new RotationCell(-1,0), new RotationCell(1,0), new RotationCell(-1,1), new RotationCell(0,1), new RotationCell(1,1),
                 new RotationCell(-1,2), new RotationCell(0,2), new RotationCell(1,2), new RotationCell(2,2) };
+            document.levels[stage].axisShape = RotationAxisGeometry.Point;
+            document.levels[stage].axisCells = Array.Empty<RotationCell>();
             document.levels[stage].phases = new[] { new RotationPhaseConfig { id = "pause-demo", name = "效果演示",
                 goal = int.MaxValue / 4, drops = source.levels[stage].Drops, cells = target } };
             var model = new RotationBattleSimulation(document, rules, 1729u, catalog);

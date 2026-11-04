@@ -7,18 +7,20 @@ namespace Rotation.Battle
     /// <summary>Distance-spaced square flecks in board coordinates, independent of the simulation and camera.</summary>
     public sealed class RotationFallParticles
     {
-        public const int Capacity = 320;
+        public const int Capacity = 512;
+        /// <summary>Colour id resolved by <see cref="RotationScoreFeedback.CellColor"/> to the combo gold.</summary>
+        public const string ComboColor = "combo";
         public struct Particle
         {
-            public float X, Y, VelocityX, VelocityY, Gravity, Age, Life, InitialSize, Opacity, Whiten;
+            public float X, Y, VelocityX, VelocityY, Gravity, Drag, Grow, Age, Life, InitialSize, Opacity, Whiten;
             public string Color;
-            public float Size => InitialSize * (1 - .65f * Age / Life);
+            public float Size => Grow > 0 ? InitialSize * (1 + Grow * Age / Life) : InitialSize * (1 - .65f * Age / Life);
             public float Alpha => Opacity * (1 - Age / Life);
         }
         private readonly RotationMotionSettings settings;
         private readonly Particle[] particles = new Particle[Capacity];
-        private readonly RotationCell[] shape = new RotationCell[4];
-        private readonly string[] colors = new string[4];
+        private readonly RotationCell[] shape = new RotationCell[RotationShapes.MaxPieceCells];
+        private readonly string[] colors = new string[RotationShapes.MaxPieceCells];
         private int first, count, serial, anchorX, cellCount;
         private float previousY, remainder;
         private double clock, previousTime;
@@ -43,6 +45,7 @@ namespace Rotation.Battle
                 p.X += p.VelocityX * delta;
                 p.Y += p.VelocityY * delta - .5f * p.Gravity * delta * delta;
                 p.VelocityY -= p.Gravity * delta;
+                if (p.Drag > 0) { float keep = Math.Max(0, 1 - p.Drag * delta); p.VelocityX *= keep; p.VelocityY *= keep; }
                 particles[(first + alive++) % Capacity] = p;
             }
             count = alive;
@@ -50,7 +53,7 @@ namespace Rotation.Battle
         }
         public void Record(int pieceSerial, IReadOnlyList<RotationBoardCell> cells, float offsetY)
         {
-            if (cells.Count == 0 || cells.Count > 4) { Break(); return; }
+            if (cells.Count == 0 || cells.Count > RotationShapes.MaxPieceCells) { Break(); return; }
             float y = cells[0].y + offsetY;
             bool continuous = tracking && serial == pieceSerial && anchorX == cells[0].x && cellCount == cells.Count;
             for (int i = 0; continuous && i < cells.Count; i++)
@@ -101,7 +104,9 @@ namespace Rotation.Battle
                 foreach (var direction in RotationBattleGeometry.Neighbours)
                 {
                     int x = cell.x + direction.x, y = cell.y + direction.y;
-                    bool contact = x == 0 && y == 0;
+                    bool contact = false;
+                    for (int i = 0; !contact && i < entry.Axis.Length; i++)
+                        contact = entry.Axis[i].x == x && entry.Axis[i].y == y;
                     for (int i = 0; !contact && i < entry.Before.Length; i++)
                         contact = entry.Before[i].x == x && entry.Before[i].y == y;
                     if (!contact) continue;
@@ -124,6 +129,94 @@ namespace Rotation.Battle
                     }
                 }
         }
+        public void SplitGiant(RotationBoardFrame frame)
+        {
+            if (frame?.SplitGiants == null) return;
+            foreach (var pair in frame.SplitGiants)
+            {
+                var split = pair.Value;
+                for (int i = 0; i < 20; i++)
+                {
+                    bool horizontal = (i & 1) == 0;
+                    float along = (Random01() - .5f) * 1.6f;
+                    float across = (Random01() - .5f) * .28f;
+                    float dx = horizontal ? along : across;
+                    float dy = horizontal ? across : along;
+                    float speed = 2.4f + Random01() * 3.8f;
+                    if (count == Capacity) { first = (first + 1) % Capacity; count--; }
+                    particles[(first + count++) % Capacity] = new Particle
+                    {
+                        X = split.CenterX + dx * .55f,
+                        Y = split.CenterY + dy * .55f,
+                        VelocityX = dx * speed + (Random01() - .5f) * 1.8f,
+                        VelocityY = dy * speed + 1.4f + Random01() * 1.6f,
+                        Gravity = 9.5f, InitialSize = .11f + Random01() * .13f,
+                        Life = settings.fallParticleLife * (.95f + Random01() * .35f),
+                        Opacity = .88f + Random01() * .12f, Whiten = .35f + Random01() * .45f, Color = split.Color
+                    };
+                }
+            }
+        }
+        private void Add(Particle particle)
+        {
+            if (count == Capacity) { first = (first + 1) % Capacity; count--; }
+            particles[(first + count++) % Capacity] = particle;
+        }
+        /// <summary>
+        /// Pop-art clear burst per cell: a white flash dot that swells, then halftone rays whose dots shrink outward.
+        /// Large clears use fewer rays so the shared mesh stays bounded.
+        /// </summary>
+        public void ClearBurst(RotationBattleEvent entry)
+        {
+            if (entry == null || entry.Kind != RotationBattleEventKind.Clear || entry.Cells.Length == 0) return;
+            int rays = entry.Cells.Length > 24 ? 4 : 6;
+            float life = settings.fallParticleLife;
+            foreach (var cell in entry.Cells)
+            {
+                Add(new Particle { X = cell.x, Y = cell.y, Grow = 1.5f, InitialSize = .5f, Life = .24f,
+                    Opacity = .9f, Whiten = .78f, Color = cell.color });
+                float offset = Random01() * Mathf2Pi;
+                for (int r = 0; r < rays; r++)
+                {
+                    float angle = offset + r * Mathf2Pi / rays, cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+                    for (int k = 0; k < 2; k++)
+                    {
+                        float speed = (k == 0 ? 3.4f : 5.6f) * (.85f + Random01() * .3f);
+                        Add(new Particle
+                        {
+                            X = cell.x + cos * .18f, Y = cell.y + sin * .18f, VelocityX = cos * speed, VelocityY = sin * speed,
+                            Drag = 4.5f, InitialSize = k == 0 ? .24f : .14f, Life = life * (.55f + Random01() * .15f),
+                            Opacity = 1, Whiten = k == 0 ? .08f : .3f, Color = cell.color
+                        });
+                    }
+                }
+            }
+        }
+        /// <summary>Combo halftone ripple: concentric dot rings from the clear centroid; one ring per combo step, max three.</summary>
+        public void ComboRipple(RotationBattleEvent entry)
+        {
+            if (entry == null || entry.Kind != RotationBattleEventKind.Clear || entry.Combo < 2 || entry.Cells.Length == 0) return;
+            float cx = 0, cy = 0;
+            foreach (var cell in entry.Cells) { cx += cell.x; cy += cell.y; }
+            cx /= entry.Cells.Length; cy /= entry.Cells.Length;
+            int rings = Math.Min(3, entry.Combo - 1);
+            for (int ring = 0; ring < rings; ring++)
+            {
+                int dots = 16 + ring * 4;
+                float speed = 6.2f - ring * 1.3f, offset = ring * Mathf2Pi / (2 * dots);
+                for (int i = 0; i < dots; i++)
+                {
+                    float angle = offset + i * Mathf2Pi / dots, cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
+                    Add(new Particle
+                    {
+                        X = cx + cos * .4f, Y = cy + sin * .4f, VelocityX = cos * speed, VelocityY = sin * speed,
+                        Drag = 1.8f, InitialSize = (i & 1) == 0 ? .2f - ring * .03f : .13f - ring * .02f,
+                        Life = .6f + ring * .1f, Opacity = .95f, Whiten = (i & 1) == 0 ? .05f : .45f, Color = ComboColor
+                    });
+                }
+            }
+        }
+        private const float Mathf2Pi = (float)(Math.PI * 2);
         public void Break() { tracking = false; remainder = 0; }
         public void Clear() { first = count = 0; Break(); }
     }

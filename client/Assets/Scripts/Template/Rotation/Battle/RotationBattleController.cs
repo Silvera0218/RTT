@@ -87,6 +87,8 @@ namespace Rotation.Battle
         {
             var previous = model.Snapshot;
             string next = model.PresentationState.next;
+            bool nextGiant = model.PresentationState.nextGiant;
+            string nextColor = model.PresentationState.nextColor;
             if (!model.TryApplyItem(id, consumeFree)) return false;
             if (!saves.Save(model.Snapshot))
             {
@@ -96,7 +98,7 @@ namespace Rotation.Battle
             }
             RotationAudioService.Play(RotationSound.Item);
             if (model.Items.Get(id)?.Effect == RotationItemEffect.Swap) RotationAudioService.Play(RotationSound.Collect);
-            fall.Reset(); ClearInput(); fallTime = 0; QueueAnimations(next); Render();
+            fall.Reset(); ClearInput(); fallTime = 0; QueueAnimations(next, nextGiant, nextColor); Render();
             view.PlayItemUsed(id);
             if (!Busy) NotifySettlement();
             return true;
@@ -276,6 +278,8 @@ namespace Rotation.Battle
         private void ExecuteCommand(RotationBattleCommand command, bool playDownSound, int distance)
         {
             string next = model.PresentationState.next;
+            bool nextGiant = model.PresentationState.nextGiant;
+            string nextColor = model.PresentationState.nextColor;
             int serial = model.PieceSerial;
             if (!model.Execute(command)) return;
             if (command == RotationBattleCommand.Left || command == RotationBattleCommand.Right)
@@ -292,7 +296,7 @@ namespace Rotation.Battle
                     landing.Begin(entry.Cells, distance);
                     view.PlayLandingParticles(entry, distance);
                 }
-                QueueAnimations(next);
+                QueueAnimations(next, nextGiant, nextColor);
             }
             else if (command == RotationBattleCommand.Down)
             {
@@ -301,11 +305,12 @@ namespace Rotation.Battle
             Render();
             if (settled && !Busy) NotifySettlement();
         }
-        private void QueueAnimations(string nextPreview)
+        private void QueueAnimations(string nextPreview, bool giant, string color)
         {
             foreach (var entry in model.Events) animationQueue.Enqueue(entry);
             if (animationQueue.Count == 0) return;
-            visual.Resolving = true; visual.NextPreview = nextPreview; BeginNextAnimation();
+            visual.Resolving = true; visual.NextPreview = nextPreview;
+            visual.NextPreviewGiant = giant; visual.NextPreviewColor = color; BeginNextAnimation();
         }
         private void BeginNextAnimation()
         {
@@ -442,7 +447,7 @@ namespace Rotation.Battle
             view.ScoreFeedback.ResetDisplay(displayScore, model.Goal);
             RotationAudioService.Play(RotationSound.Revive);
             Save();
-            QueueAnimations(model.PresentationState.next);
+            QueueAnimations(model.PresentationState.next, model.PresentationState.nextGiant, model.PresentationState.nextColor);
             // Flow closes the old settlement page before resuming and delivering a new settlement.
             Paused = true; Render(); return true;
         }

@@ -19,6 +19,8 @@ namespace Rotation.Battle
         [SerializeField] private Slider progress;
         [SerializeField] private Image progressFill;
         [SerializeField] private Image[] hearts;
+        [Tooltip("Legacy per-cell Spine burst. Off: clears use the board's pop-art dot burst (one shared mesh).")]
+        [SerializeField] private bool spineClearBurst;
         private UIEffectHandle score;
         private readonly Vector3[] corners = new Vector3[4];
         public IUIEffectService Service { get; private set; }
@@ -36,44 +38,15 @@ namespace Rotation.Battle
         public void Bind(bool showScore = true)
         {
             Service?.ReturnOwner(this);
-            if (Service == null || !showScore) return;
-            // Preserve the authored 32-pixel size instead of enlarging it to the progress bar height.
-            var size = Vector2.one * 32f;
-            Service.TryPlay(RotationEffects.ScoreBar, new UIEffectRequest(overlay, ScorePosition(), size, this), out score);
+            score = default;
         }
-        private Vector2 ScorePosition()
+        public void RefreshScore()
         {
-            progress.fillRect.GetWorldCorners(corners);
-            Vector3 world;
-            // Filled Images keep a full-width RectTransform; its corners do not track fillAmount.
-            if (progressFill.type == Image.Type.Filled)
-            {
-                float amount = Mathf.Clamp01(progressFill.fillAmount);
-                if (progressFill.fillMethod == Image.FillMethod.Vertical)
-                {
-                    var bottom = (corners[0] + corners[3]) * .5f; var top = (corners[1] + corners[2]) * .5f;
-                    world = Vector3.Lerp(bottom, top, progressFill.fillOrigin == 0 ? amount : 1 - amount);
-                }
-                else
-                {
-                    var left = (corners[0] + corners[1]) * .5f; var right = (corners[2] + corners[3]) * .5f;
-                    world = Vector3.Lerp(left, right, progressFill.fillOrigin == 0 ? amount : 1 - amount);
-                }
-                return overlay.InverseTransformPoint(world);
-            }
-            switch (progress.direction)
-            {
-                case Slider.Direction.RightToLeft: world = (corners[0] + corners[1]) * .5f; break;
-                case Slider.Direction.BottomToTop: world = (corners[1] + corners[2]) * .5f; break;
-                case Slider.Direction.TopToBottom: world = (corners[0] + corners[3]) * .5f; break;
-                default: world = (corners[2] + corners[3]) * .5f; break;
-            }
-            return overlay.InverseTransformPoint(world);
+            Service?.Stop(score); score = default;
         }
-        public void RefreshScore() { Service?.SetPosition(score, ScorePosition()); }
         public void Clear(RotationBattleEvent entry, BoardPresenter board)
         {
-            if (Service == null || entry.Kind != RotationBattleEventKind.Clear) return;
+            if (!spineClearBurst || Service == null || entry.Kind != RotationBattleEventKind.Clear) return;
             for (int i = 0; i < entry.Cells.Length; i++)
             {
                 var cell = entry.Cells[i];

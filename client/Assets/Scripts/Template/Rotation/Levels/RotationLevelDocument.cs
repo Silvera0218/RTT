@@ -16,18 +16,6 @@ namespace Rotation.Levels
     }
 
     [Serializable]
-    public struct RotationColorTarget
-    {
-        public int x;
-        public int y;
-        public string color;
-        public RotationColorTarget(int x, int y, string color) { this.x = x; this.y = y; this.color = color; }
-        public RotationCell Position => new RotationCell(x, y);
-        public static bool IsValidColor(string value) => value == "I" || value == "J" || value == "L"
-            || value == "O" || value == "S" || value == "T" || value == "Z";
-    }
-
-    [Serializable]
     public sealed class RotationPhaseConfig
     {
         public string id;
@@ -36,11 +24,8 @@ namespace Rotation.Levels
         public int goal;
         public int drops;
         public RotationCell[] cells = Array.Empty<RotationCell>();
-        // Missing entries are unrestricted. Targets stay at their outline coordinates when the board rotates.
-        public RotationColorTarget[] colorTargets = Array.Empty<RotationColorTarget>();
         public RotationPhaseConfig Clone() => new RotationPhaseConfig
-        { id = id, name = name, style = style, goal = goal, drops = drops, cells = cells == null ? null : (RotationCell[])cells.Clone(),
-            colorTargets = colorTargets == null ? Array.Empty<RotationColorTarget>() : (RotationColorTarget[])colorTargets.Clone() };
+        { id = id, name = name, style = style, goal = goal, drops = drops, cells = cells == null ? null : (RotationCell[])cells.Clone() };
     }
 
     [Serializable]
@@ -48,11 +33,34 @@ namespace Rotation.Levels
     {
         public string id;
         public string name;
+        public string axisShape = RotationAxisGeometry.Point;
+        // Initial-orientation shaft cells, used only when axisShape is "custom".
+        public RotationCell[] axisCells = Array.Empty<RotationCell>();
         public RotationPhaseConfig[] phases = Array.Empty<RotationPhaseConfig>();
         public int Goal => phases[0].goal;
         public int Drops => phases[0].drops;
         public RotationLevelConfig Clone() => new RotationLevelConfig
-        { id = id, name = name, phases = phases?.Select(p => p?.Clone()).ToArray() };
+        { id = id, name = name, axisShape = axisShape, axisCells = axisCells == null ? Array.Empty<RotationCell>() : (RotationCell[])axisCells.Clone(),
+            phases = phases?.Select(p => p?.Clone()).ToArray() };
+        public bool HasCustomAxis => axisShape == RotationAxisGeometry.Custom;
+        // Cached by shape name and axisCells (reference, plus contents for custom shafts edited in place by Undo).
+        [NonSerialized] private string cachedAxisShape;
+        [NonSerialized] private RotationCell[] cachedAxisSource, cachedAxisCopy;
+        [NonSerialized] private RotationCell[][] cachedAxisTurns;
+        [NonSerialized] private RotationCell[] cachedAxisFootprint;
+        /// <summary>Shaft cells for a saved orientation. Shared arrays: never mutate.</summary>
+        public RotationCell[] AxisCells(int turns = 0) { EnsureAxis(); return cachedAxisTurns[(turns % 4 + 4) % 4]; }
+        /// <summary>Union of the four shaft orientations; outlines cannot use these cells.</summary>
+        public RotationCell[] AxisFootprint() { EnsureAxis(); return cachedAxisFootprint; }
+        private void EnsureAxis()
+        {
+            if (cachedAxisTurns != null && cachedAxisShape == axisShape && ReferenceEquals(cachedAxisSource, axisCells)
+                && (!HasCustomAxis || axisCells == null || axisCells.SequenceEqual(cachedAxisCopy))) return;
+            cachedAxisShape = axisShape; cachedAxisSource = axisCells;
+            cachedAxisCopy = axisCells == null ? Array.Empty<RotationCell>() : (RotationCell[])axisCells.Clone();
+            cachedAxisTurns = HasCustomAxis ? RotationAxisGeometry.BuildTurns(axisCells ?? Array.Empty<RotationCell>()) : RotationAxisGeometry.PresetTurns(axisShape);
+            cachedAxisFootprint = RotationAxisGeometry.Footprint(cachedAxisTurns);
+        }
         public void SetBudget(int goal, int drops)
         {
             foreach (var phase in phases) { phase.goal = goal; phase.drops = drops; }
@@ -68,6 +76,67 @@ namespace Rotation.Levels
         public RotationLevelConfig[] levels = Array.Empty<RotationLevelConfig>();
         public RotationLevelDocument Clone() => new RotationLevelDocument
         { version = version, levels = levels?.Select(l => l?.Clone()).ToArray() };
+    }
+
+    /// <summary>
+    /// Solid shaft shapes centred on the origin. The shaft turns with the board (one counter-clockwise turn per
+    /// positive board rotation), while outlines stay fixed, so outlines must avoid every orientation's cells.
+    /// Returned arrays are shared and must never be mutated.
+    /// </summary>
+    public static class RotationAxisGeometry
+    {
+        public const string Point = "point";
+        public const string Custom = "custom";
+        /// <summary>Custom shaft cells must stay within -CustomRadius..CustomRadius on both axes.</summary>
+        public const int CustomRadius = 3;
+        // Preset order is also the Level Editor popup order; "custom" is listed after them.
+        public static readonly string[] Shapes = { Point, "bar", "T", "cross", "L", "Z", "C" };
+        public static readonly string[] DisplayNames = { "单点", "一字", "T形", "十字", "L形", "Z形", "C形" };
+        private static readonly RotationCell[][][] Orientations =
+        {
+            Turns(0,0),
+            Turns(-1,0, 0,0, 1,0),
+            Turns(-1,0, 0,0, 1,0, 0,-1),
+            Turns(0,0, -1,0, 1,0, 0,-1, 0,1),
+            Turns(0,1, 0,0, 0,-1, 1,-1),
+            Turns(-1,1, 0,1, 0,0, 0,-1, 1,-1),
+            // Hollow 3x3 C opening to +x; the free centre is reachable only through the opening.
+            Turns(1,1, 0,1, -1,1, -1,0, -1,-1, 0,-1, 1,-1)
+        };
+        private static readonly RotationCell[][] Footprints = Orientations.Select(Footprint).ToArray();
+        private static RotationCell[][] Turns(params int[] values)
+            => BuildTurns(Enumerable.Range(0, values.Length / 2).Select(i => new RotationCell(values[i * 2], values[i * 2 + 1])).ToArray());
+        /// <summary>Builds the four counter-clockwise orientations of initial-orientation shaft cells.</summary>
+        public static RotationCell[][] BuildTurns(RotationCell[] cells)
+        {
+            var turns = new RotationCell[4][];
+            turns[0] = (RotationCell[])cells.Clone();
+            for (int i = 1; i < 4; i++) turns[i] = turns[i - 1].Select(c => new RotationCell(-c.y, c.x)).ToArray();
+            return turns;
+        }
+        public static RotationCell[] Footprint(RotationCell[][] turns) => turns.SelectMany(c => c).Distinct().ToArray();
+        private static int Index(string shape) => Math.Max(0, Array.IndexOf(Shapes, shape));
+        public static bool IsPreset(string shape) => Array.IndexOf(Shapes, shape) >= 0;
+        public static bool IsValid(string shape) => shape == Custom || IsPreset(shape);
+        public static string DisplayName(string shape) => shape == Custom ? "自定义" : DisplayNames[Index(shape)];
+        /// <summary>Preset orientations. Unknown, empty or custom names fall back to the single-point shaft.</summary>
+        public static RotationCell[][] PresetTurns(string shape) => Orientations[Index(shape)];
+        /// <summary>Preset cells for a saved orientation. Custom shafts are read through RotationLevelConfig.AxisCells.</summary>
+        public static RotationCell[] Cells(string shape, int turns = 0) => Orientations[Index(shape)][(turns % 4 + 4) % 4];
+        /// <summary>True when every cell is 4-connected to the others.</summary>
+        public static bool IsConnected(RotationCell[] cells)
+        {
+            if (cells == null || cells.Length <= 1) return true;
+            var remaining = new HashSet<RotationCell>(cells); var queue = new Queue<RotationCell>();
+            queue.Enqueue(cells[0]); remaining.Remove(cells[0]);
+            while (queue.Count > 0)
+            {
+                var c = queue.Dequeue();
+                foreach (var n in new[] { new RotationCell(c.x + 1, c.y), new RotationCell(c.x - 1, c.y), new RotationCell(c.x, c.y + 1), new RotationCell(c.x, c.y - 1) })
+                    if (remaining.Remove(n)) queue.Enqueue(n);
+            }
+            return remaining.Count == 0;
+        }
     }
 
     public sealed class RotationLevelValidation
@@ -96,6 +165,17 @@ namespace Rotation.Levels
                 if (level == null) { result.Errors.Add(lp + "为空"); continue; }
                 if (string.IsNullOrWhiteSpace(level.id) || !levels.Add(level.id)) result.Errors.Add(lp + " ID为空或重复");
                 if (string.IsNullOrWhiteSpace(level.name)) result.Errors.Add(lp + "名称为空");
+                if (!string.IsNullOrEmpty(level.axisShape) && !RotationAxisGeometry.IsValid(level.axisShape)) result.Errors.Add(lp + "转轴形状无效：" + level.axisShape);
+                else if (level.HasCustomAxis)
+                {
+                    var shaft = level.axisCells ?? Array.Empty<RotationCell>();
+                    int r = RotationAxisGeometry.CustomRadius;
+                    if (shaft.Length == 0) result.Errors.Add(lp + "自定义转轴为空");
+                    if (shaft.Any(c => Math.Abs((long)c.x) > r || Math.Abs((long)c.y) > r)) result.Errors.Add(lp + "自定义转轴超出-" + r + "～" + r);
+                    if (shaft.Distinct().Count() != shaft.Length) result.Errors.Add(lp + "自定义转轴有重复格子");
+                    if (!RotationAxisGeometry.IsConnected(shaft)) result.Warnings.Add(lp + "自定义转轴不连通");
+                }
+                var axisCells = new HashSet<RotationCell>(level.AxisCells(0));
                 if (level.phases == null || level.phases.Length == 0) { result.Errors.Add(lp + "至少需要一阶段"); continue; }
                 int standard = i < 2 ? 2 : i < 5 ? 3 : i < 10 ? 4 : 5;
                 if (level.phases.Length != standard) result.Warnings.Add(lp + "阶段数为" + level.phases.Length + "，生成默认值为" + standard);
@@ -114,14 +194,8 @@ namespace Rotation.Levels
                     {
                         if (Math.Abs((long)c.x) > 6 || Math.Abs((long)c.y) > 6) result.Errors.Add(pp + "坐标超出-6～6");
                         if (c.x == 0 && c.y == 0) result.Errors.Add(pp + "占用了轴心");
+                        else if (axisCells.Contains(c)) result.Errors.Add(pp + "占用了转轴格(" + c.x + "," + c.y + ")");
                         if (!occupied.Add(c)) result.Errors.Add(pp + "有重复格子");
-                    }
-                    var colored = new HashSet<RotationCell>();
-                    foreach (var target in phase.colorTargets ?? Array.Empty<RotationColorTarget>())
-                    {
-                        if (!occupied.Contains(target.Position)) result.Errors.Add(pp + "颜色要求不在轮廓内");
-                        if (!colored.Add(target.Position)) result.Errors.Add(pp + "有重复颜色要求");
-                        if (!RotationColorTarget.IsValidColor(target.color)) result.Errors.Add(pp + "颜色要求无效：" + target.color);
                     }
                     var previous = j > 0 ? level.phases[j - 1]?.cells : null;
                     if (previous != null && previous.Length > 0)

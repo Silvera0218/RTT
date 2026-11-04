@@ -27,7 +27,25 @@ MonoBehaviour:
     sprite: {fileID: 21300000, guid: b7af8cef3e6c5aa418444fcb58d121fa, type: 3}
   - id: Z
     sprite: {fileID: 21300000, guid: 8f97f9759b0ab394198ea7f1cea7d45a, type: 3}
+  giantColors:
+  - id: I
+    sprite: {fileID: 21300000, guid: 7f3d277cf2644431942ffa0ef4942440, type: 3}
+  - id: O
+    sprite: {fileID: 21300000, guid: 912ee4a632764797af251b53a68f6f9d, type: 3}
+  - id: T
+    sprite: {fileID: 21300000, guid: 107b95adb3b04772af61856ca8825dfb, type: 3}
+  - id: L
+    sprite: {fileID: 21300000, guid: c0145e073134429f8544f99bdfb0a32d, type: 3}
+  - id: J
+    sprite: {fileID: 21300000, guid: b09e2e1ed0b244399a94da0ecedd540d, type: 3}
+  - id: S
+    sprite: {fileID: 21300000, guid: ea3e35322a9a4b3db8584697295102b7, type: 3}
+  - id: Z
+    sprite: {fileID: 21300000, guid: 769d047bd3c64cc78965fe83ce829e26, type: 3}
   axisSprite: {fileID: 21300000, guid: 6ac07265cf528524fbf01e654c44d30e, type: 3}
+  pivotSprite: {fileID: 21300000, guid: a4c87265cf528524fbf01e654c44d30e, type: 3}
+  pivotInnerSprite: {fileID: 21300000, guid: b5d97265cf528524fbf01e654c44d30e, type: 3}
+  waterSprite: {fileID: 21300000, guid: c6ea7265cf528524fbf01e654c44d30e, type: 3}
   ghostSprite: {fileID: 21300000, guid: 7638cb64bee11784884c82411eb76058, type: 3}
   outlineSprite: {fileID: 21300000, guid: fdc939220966d1b4db3109aac7714f23, type: 3}
   scoreStyle: {fileID: 11400000, guid: c47d6648bc74485aba31327c42134dc4, type: 2}

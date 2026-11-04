@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>control_pause</title>
+  <g id="base">
+    <circle cx="128" cy="128" r="112" fill="#dceaf4" fill-opacity="0.48"/>
+  </g>
+  <g id="outline" fill="none" stroke="#ffffff" stroke-opacity="0.94" stroke-width="3">
+    <circle cx="128" cy="128" r="124"/>
+  </g>
+  <g id="icon" fill="#ffffff">
+    <circle cx="88" cy="78" r="7"/>
+    <circle cx="88" cy="98" r="7"/>
+    <circle cx="88" cy="118" r="7"/>
+    <circle cx="88" cy="138" r="7"/>
+    <circle cx="88" cy="158" r="7"/>
+    <circle cx="88" cy="178" r="7"/>
+    <circle cx="108" cy="78" r="7"/>
+    <circle cx="108" cy="98" r="7"/>
+    <circle cx="108" cy="118" r="7"/>
+    <circle cx="108" cy="138" r="7"/>
+    <circle cx="108" cy="158" r="7"/>
+    <circle cx="108" cy="178" r="7"/>
+    <circle cx="148" cy="78" r="7"/>
+    <circle cx="148" cy="98" r="7"/>
+    <circle cx="148" cy="118" r="7"/>
+    <circle cx="148" cy="138" r="7"/>
+    <circle cx="148" cy="158" r="7"/>
+    <circle cx="148" cy="178" r="7"/>
+    <circle cx="168" cy="78" r="7"/>
+    <circle cx="168" cy="98" r="7"/>
+    <circle cx="168" cy="118" r="7"/>
+    <circle cx="168" cy="138" r="7"/>
+    <circle cx="168" cy="158" r="7"/>
+    <circle cx="168" cy="178" r="7"/>
+  </g>
+</svg>

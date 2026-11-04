@@ -8,7 +8,8 @@ namespace Rotation.Battle
     [DisallowMultipleComponent]
     public sealed class RotationScoreFeedback : MonoBehaviour
     {
-        private const int ParticleCapacity = 1024, DecorationCapacity = 64, WaveLimit = 6;
+        private const int ParticleCapacity = 1024, DecorationCapacity = 160, WaveLimit = 6;
+        private const float JetRate = 60f, JetSeconds = 1.5f, BowInterval = .09f;
         private const float WaveInterval = .26f;
         [SerializeField] private RotationScoreParticleGraphic particleGraphic;
         [SerializeField] private RotationScorePopup popup;
@@ -31,7 +32,9 @@ namespace Rotation.Battle
         private float elapsed, unit, cellSize;
         private double credited;
         private uint random = 0x81734a21u;
-        private bool fullPlayed, prepared, burst;
+        private bool fullPlayed, prepared, burst, overflowHit;
+        private float jetAge = -1, jetSeconds, jetPower, jetEmit, jetRing;
+        private RotationScoreFlowGraphic flow;
         public bool IsBusy { get; private set; }
 
         public void ValidateBindings()
@@ -48,20 +51,41 @@ namespace Rotation.Battle
             int capacity = checked(boardCapacity + 4);
             if (starts == null || starts.Length < capacity)
             { starts = new Vector2[capacity]; cellColors = new Color32[capacity]; diamondIndices = new int[capacity]; colorIndices = new int[capacity]; }
-            if (!prepared) { particleGraphic.Prepare(particles); popup.Prewarm(); prepared = true; }
+            if (!prepared)
+            {
+                particleGraphic.Prepare(particles); popup.Prewarm();
+                flow = CreateFlow(); prepared = true;
+            }
             ResetDisplay(score, scoreGoal);
+        }
+        /// <summary>The flowing procedural fill replaces the Image's pixels; the Image still drives fillAmount via the Slider.</summary>
+        private RotationScoreFlowGraphic CreateFlow()
+        {
+            var graphic = progressFill.GetComponentInChildren<RotationScoreFlowGraphic>(true);
+            if (graphic == null)
+            {
+                var node = new GameObject("FlowFill", typeof(RectTransform), typeof(CanvasRenderer));
+                node.layer = progressFill.gameObject.layer;
+                var rect = (RectTransform)node.transform; rect.SetParent(progressFill.transform, false);
+                rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
+                graphic = node.AddComponent<RotationScoreFlowGraphic>();
+            }
+            graphic.Bind(progressFill);
+            var hidden = progressFill.color; hidden.a = 0; progressFill.color = hidden;
+            return graphic;
         }
         public void ResetDisplay(int score, int scoreGoal)
         {
             Cancel(); goal = Mathf.Max(1, scoreGoal); fullPlayed = score >= goal;
             progress.minValue = 0; progress.maxValue = goal;
             progress.SetValueWithoutNotify(Mathf.Clamp(score, 0, goal));
+            flow?.SetFlowing(score >= goal);
         }
         public void BeginClear(RotationBattleEvent entry, BoardPresenter board, RotationBattlePresentation presentation)
         {
             if (entry.Points <= 0) return;
             Cancel();
-            beforeScore = entry.ScoreBefore; afterScore = entry.ScoreAfter; credited = 0;
+            beforeScore = entry.ScoreBefore; afterScore = entry.ScoreAfter; credited = 0; overflowHit = false;
             progress.SetValueWithoutNotify(Mathf.Clamp(beforeScore, 0, goal));
             unit = Mathf.Max(.01f, overlay.rect.width / 480f);
             cellSize = board.CellWorldSize / Mathf.Max(.001f, overlay.lossyScale.x);
@@ -144,7 +168,7 @@ namespace Rotation.Battle
                     {
                         Start = starts[source] + new Vector2(Random01() - .5f, Random01() - .5f) * (cellSize * .6f),
                         Velocity = new Vector2(Mathf.Cos(angle) * speed, Mathf.Sin(angle) * speed + cellSize * .65f),
-                        InitialSize = (.19f + Random01() * .17f) * cellSize,
+                        InitialSize = (.19f + Random01() * .17f) * cellSize, Angle = (Random01() - .5f) * 36f, // pop-tile confetti tilt
                         Life = .92f + Random01() * .16f, Age = Mathf.Max(0, elapsed - index * WaveInterval), Wave = index, Color = tint
                     };
                     wave.Count++; scoreCount++;
@@ -159,6 +183,7 @@ namespace Rotation.Battle
             unit = Mathf.Max(.01f, overlay.rect.width / 480f);
             popup.SetBounds(SafeBounds(), unit); popup.Tick(delta);
             particleGraphic.TickImpacts(delta);
+            TickJet(delta);
             if (!IsBusy && count == 0) return;
             elapsed += delta;
             Vector2 target = Target();
@@ -208,7 +233,76 @@ namespace Rotation.Battle
             RotationAudioService.Play(RotationSound.Absorb);
             if (index == 0) RotationAudioService.Play(RotationSound.Score);
         }
-        private void DisplayCredit() => progress.SetValueWithoutNotify((float)Math.Min(goal, beforeScore + credited));
+        private void DisplayCredit()
+        {
+            progress.SetValueWithoutNotify((float)Math.Min(goal, beforeScore + credited));
+            if (!overflowHit && afterScore >= goal && beforeScore + credited >= goal) Overflow();
+        }
+        /// <summary>
+        /// The award fills/spills past the goal: for 1.5s the score keeps ramming out of the bar's right end. A bow wave
+        /// (apex at the end, arms swept back left along the bar) streams leftwards like the score is forcing its way out,
+        /// while pop tiles jet out to the right and the bar's colours stream rightwards. The bar itself never moves.
+        /// Weaker when the bar was already full before this clear.
+        /// </summary>
+        private void Overflow()
+        {
+            overflowHit = true;
+            bool first = beforeScore < goal;
+            jetPower = first ? 1f : .6f; jetSeconds = JetSeconds;
+            jetAge = 0; jetEmit = 0; jetRing = BowInterval;
+            Vector2 end = Target();
+            EmitBow(end, first ? 1.6f : 1.1f);
+            for (int i = 0, opening = first ? 14 : 8; i < opening; i++) EmitJet(end, 1.25f);
+            flow?.Impact(jetPower, jetSeconds);
+            if (!fullPlayed) { fullPlayed = true; RotationAudioService.Play(RotationSound.Full); }
+        }
+        private void TickJet(float delta)
+        {
+            if (jetAge < 0) return;
+            jetAge += delta;
+            if (jetAge >= jetSeconds) { jetAge = -1; return; }
+            // Full strength, then the last 30% tapers off instead of stopping dead.
+            float taper = Mathf.Clamp01((jetSeconds - jetAge) / (jetSeconds * .3f));
+            Vector2 end = Target();
+            jetEmit += delta * JetRate * jetPower * taper;
+            while (jetEmit >= 1) { jetEmit -= 1; EmitJet(end, 1f); }
+            if ((jetRing -= delta) <= 0) { jetRing += BowInterval; EmitBow(end, (.45f + .55f * taper) * jetPower); }
+        }
+        /// <summary>
+        /// One bow-wave front: tiles on a parabola opening to the left (apex at the bar end), each streaming back left
+        /// and slightly outward, so successive fronts read as pressure pushing right against the end of the bar.
+        /// </summary>
+        private void EmitBow(Vector2 end, float strength)
+        {
+            const int Arms = 7;
+            for (int i = 0; i < Arms; i++)
+            {
+                if (decorationCount >= DecorationCapacity || count >= particles.Length) return;
+                float s = i / (Arms - 1f) * 2 - 1, edge = Mathf.Abs(s);
+                var start = end + new Vector2((-s * s * 14 + 3) * unit * strength, s * 18 * unit * Mathf.Min(1.3f, strength));
+                var sweep = new Vector2(-(85 + Random01() * 55) * (.45f + .55f * edge) * unit * strength, s * 7 * unit * strength);
+                float size = (8 + Random01() * 4) * (1.2f - .4f * edge) * unit * Mathf.Min(1.2f, .7f + .3f * strength);
+                var color = edge < .2f ? Ivory : edge < .7f ? Gold : WaveColor(RotationScoreKind.Base);
+                particles[count++] = new RotationScoreParticle { Start = start, Position = start, Velocity = sweep,
+                    InitialSize = size, Size = size, Angle = 45 + s * 30, Color = color, Life = .4f + Random01() * .12f, Wave = -1 };
+                decorationCount++;
+            }
+        }
+        private void EmitJet(Vector2 end, float force)
+        {
+            if (decorationCount >= DecorationCapacity || count >= particles.Length) return;
+            // Narrow rightward cone with a slight upward bias, so the burst streams out of the bar and off the board.
+            float angle = (Random01() - .35f) * .45f * Mathf.PI;
+            float reach = (60 + Random01() * 110) * unit * force * (.6f + .4f * jetPower);
+            float pick = Random01();
+            var color = pick < .34f ? Ivory : pick < .67f ? Gold : WaveColor(RotationScoreKind.Base);
+            float size = (6 + Random01() * 8) * unit;
+            var start = end + new Vector2(0, (Random01() - .5f) * 14 * unit);
+            particles[count++] = new RotationScoreParticle { Start = start, Position = start,
+                Velocity = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * reach, InitialSize = size, Size = size,
+                Angle = (Random01() - .5f) * 90f, Color = color, Life = .45f + Random01() * .3f, Wave = -1 };
+            decorationCount++;
+        }
         private void SpawnSparks(Vector2 position, Color32 color, int amount, float life, float x, float y)
         {
             for (int i = 0; i < amount && decorationCount < DecorationCapacity && count < particles.Length; i++)
@@ -221,6 +315,7 @@ namespace Rotation.Battle
             }
         }
         private float Random01() { random ^= random << 13; random ^= random >> 17; random ^= random << 5; return (random >> 8) * (1f / 16777216f); }
+        private static readonly Color32 Gold = new Color32(255, 214, 60, 255), Ivory = new Color32(255, 250, 222, 255);
         private static Color32 WaveColor(RotationScoreKind kind)
         {
             switch (kind)
@@ -243,6 +338,8 @@ namespace Rotation.Battle
                 case "J": return new Color32(65, 110, 255, 255);
                 case "S": return new Color32(139, 255, 57, 255);
                 case "Z": return new Color32(255, 70, 159, 255);
+                case RotationShapes.CementColor: return new Color32(180, 188, 198, 255);
+                case RotationShapes.WaterColor: return new Color32(72, 224, 255, 255);
                 default: return new Color32(255, 220, 54, 255);
             }
         }
@@ -251,6 +348,7 @@ namespace Rotation.Battle
             if (IsBusy && progress != null) progress.SetValueWithoutNotify(Mathf.Clamp(afterScore, 0, goal));
             count = scoreCount = decorationCount = sourceCount = diamondCount = colorCount = waveCount = launched = 0;
             elapsed = 0; credited = 0; IsBusy = false;
+            jetAge = -1;
             particleGraphic?.Clear(); popup?.Hide();
         }
         private void OnDisable() => Cancel();

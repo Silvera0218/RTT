@@ -26,18 +26,13 @@ namespace Rotation.Battle
         internal static readonly RotationCell[] SpreadDirections =
         { new RotationCell(1,0), new RotationCell(-1,0), new RotationCell(0,1), new RotationCell(0,-1),
             new RotationCell(1,1), new RotationCell(1,-1), new RotationCell(-1,1), new RotationCell(-1,-1) };
-        internal static HashSet<RotationCell> Occupied(IEnumerable<RotationBoardCell> board)
-        {
-            var set = new HashSet<RotationCell>(board.Select(c => c.Position));
-            set.Add(new RotationCell(0, 0)); return set;
-        }
         internal static List<List<RotationBoardCell>> ColorGroups(IEnumerable<RotationBoardCell> cells)
         {
-            var remaining = cells.ToDictionary(c => c.Position);
+            var remaining = cells.Where(c => !c.IsCement).ToDictionary(c => c.Position);
             var groups = new List<List<RotationBoardCell>>();
             foreach (var start in cells)
             {
-                if (!remaining.Remove(start.Position)) continue;
+                if (start.IsCement || !remaining.Remove(start.Position)) continue;
                 var group = new List<RotationBoardCell> { start };
                 for (int i = 0; i < group.Count; i++)
                     foreach (var d in Neighbours)
@@ -52,9 +47,11 @@ namespace Rotation.Battle
         }
         internal static List<List<RotationBoardCell>> Lines(IEnumerable<RotationBoardCell> cells, int minimum)
         {
-            var map = cells.ToDictionary(c => c.Position);
+            var map = cells.Where(c => !c.IsCement).ToDictionary(c => c.Position);
             var result = new List<List<RotationBoardCell>>();
             foreach (var c in cells)
+            {
+                if (c.IsCement) continue;
                 foreach (var d in LineDirections)
                 {
                     if (map.TryGetValue(new RotationCell(c.x - d.x, c.y - d.y), out var previous) && previous.color == c.color) continue;
@@ -62,9 +59,21 @@ namespace Rotation.Battle
                     var p = c.Position;
                     while (map.TryGetValue(p, out var next) && next.color == c.color)
                     { line.Add(next); p = new RotationCell(p.x + d.x, p.y + d.y); }
-                    if (line.Count >= minimum) result.Add(line);
+                    if (LogicalBlockCount(line) >= minimum) result.Add(line);
                 }
+            }
             return result;
+        }
+        internal static int LogicalBlockCount(IEnumerable<RotationBoardCell> cells)
+        {
+            int count = 0;
+            HashSet<int> groups = null;
+            foreach (var cell in cells)
+            {
+                if (cell.giantGroup == 0) count++;
+                else if ((groups ?? (groups = new HashSet<int>())).Add(cell.giantGroup)) count++;
+            }
+            return count;
         }
     }
 }

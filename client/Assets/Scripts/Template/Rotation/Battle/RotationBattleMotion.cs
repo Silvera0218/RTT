@@ -145,7 +145,7 @@ namespace Rotation.Battle
     /// <summary>Grid-space history of one falling piece. Projection changes cannot generate a trail.</summary>
     public sealed class RotationFallTrail
     {
-        public const int Copies = 4, MaxImages = Copies * 4;
+        public const int Copies = 4, MaxImages = Copies * RotationShapes.MaxPieceCells;
         private const int Capacity = 32;
         private readonly struct Sample
         {
@@ -155,8 +155,8 @@ namespace Rotation.Battle
         }
         private readonly RotationMotionSettings settings;
         private readonly Sample[] history = new Sample[Capacity];
-        private readonly RotationCell[] shape = new RotationCell[4];
-        private readonly string[] colors = new string[4];
+        private readonly RotationCell[] shape = new RotationCell[RotationShapes.MaxPieceCells];
+        private readonly string[] colors = new string[RotationShapes.MaxPieceCells];
         private int first, count, serial, anchorX, cellCount;
         private float currentY;
         private double clock, motionStart, lastMovement = double.NegativeInfinity;
@@ -172,7 +172,7 @@ namespace Rotation.Battle
         }
         public void Record(int pieceSerial, IReadOnlyList<RotationBoardCell> cells, float offsetY)
         {
-            if (cells.Count == 0 || cells.Count > 4) { Clear(); return; }
+            if (cells.Count == 0 || cells.Count > RotationShapes.MaxPieceCells) { Clear(); return; }
             float y = cells[0].y + offsetY;
             bool continuous = count > 0 && serial == pieceSerial && anchorX == cells[0].x && cellCount == cells.Count;
             for (int i = 0; continuous && i < cells.Count; i++)
@@ -343,7 +343,10 @@ namespace Rotation.Battle
             }
         }
         public void Position(int id, float progress, out float x, out float y)
+            => Sample(id, progress, out x, out y, out _, out _, out _);
+        public void Sample(int id, float progress, out float x, out float y, out float angleDegrees, out float scaleX, out float scaleY)
         {
+            angleDegrees = 0; scaleX = scaleY = 1;
             var path = paths[id]; float at = Ease(progress) * Steps;
             var last = path[0];
             for (int i = 1; i < path.Count; i++)
@@ -352,7 +355,41 @@ namespace Rotation.Battle
                 if (at <= next.At)
                 {
                     float p = next.At == last.At ? 1 : Math.Max(0, Math.Min(1, (at - last.At) / (next.At - last.At)));
-                    x = last.X + (next.X - last.X) * p; y = last.Y + (next.Y - last.Y) * p; return;
+                    float dx = next.X - last.X, dy = next.Y - last.Y;
+                    x = last.X + dx * p; y = last.Y + dy * p;
+                    if (Math.Abs(dx) > .001f || Math.Abs(dy) > .001f)
+                    {
+                        bool finalStep = i == path.Count - 1;
+                        if (finalStep && p > .76f)
+                        {
+                            // Constant-volume jelly settle (Sx * Sy = 1) on reaching the pocket bottom.
+                            float settlePhase = (p - .76f) / .24f;
+                            float squash = 1f - .22f * (float)Math.Sin(settlePhase * Math.PI);
+                            if (Math.Abs(dx) > Math.Abs(dy) && Math.Abs(dy) < .01f) { scaleX = squash; scaleY = 1f / squash; }
+                            else { scaleX = 1f / squash; scaleY = squash; }
+                        }
+                        else
+                        {
+                            float flowWindow = finalStep ? p / .76f : p;
+                            float pulse = (float)Math.Sin(Math.Max(0f, Math.Min(1f, flowWindow)) * Math.PI);
+                            float carry = !finalStep && p > .5f ? .18f : i > 1 && p < .5f ? .18f : 0f;
+                            float stretch = 1f + Math.Max(carry, .40f * pulse);
+                            if (Math.Abs(dx) > .01f && Math.Abs(dy) > .01f)
+                            {
+                                angleDegrees = (dx * dy > 0 ? -42f : 42f) * pulse;
+                                scaleX = 1f / stretch; scaleY = stretch;
+                            }
+                            else if (Math.Abs(dx) > Math.Abs(dy))
+                            {
+                                scaleX = stretch; scaleY = 1f / stretch;
+                            }
+                            else
+                            {
+                                scaleX = 1f / stretch; scaleY = stretch;
+                            }
+                        }
+                    }
+                    return;
                 }
                 last = next;
             }
@@ -378,6 +415,8 @@ namespace Rotation.Battle
         public float ActiveOffsetY, TurnDegrees;
         public bool Resolving, FreezeProjection;
         public string NextPreview;
+        public bool NextPreviewGiant;
+        public string NextPreviewColor;
         public float Radius, MinY, MaxY;
         public RotationCompactTimeline Compact;
         public RotationLandingMotion Landing;
