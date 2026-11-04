@@ -21,7 +21,7 @@ namespace Rotation.Battle
             if (index < 0 || index >= levels.levels.Length) throw new ArgumentOutOfRangeException(nameof(index));
             uint seed = state.randomState;
             state = new RotationRunState { randomState = seed, lives = rules.InitialLives,
-                levelIndex = index, bag = new System.Collections.Generic.List<string> { "L", "L" } };
+                levelIndex = index };
             events.Clear(); settlement = Settlement.None; pendingPhase = -1; resolving = false;
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
             if (allItems) DevelopmentSetAllItems();

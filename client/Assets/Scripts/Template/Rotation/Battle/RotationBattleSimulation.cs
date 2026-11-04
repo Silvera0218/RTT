@@ -71,7 +71,7 @@ namespace Rotation.Battle
             levels = document.Clone(); this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
             collision.EnsureCapacity(BoardCapacity + 1);
             compactOrder.Capacity = BoardCapacity + 32;
-            state = new RotationRunState { randomState = seed, lives = rules.InitialLives, bag = new List<string> { "L", "L" } };
+            state = new RotationRunState { randomState = seed, lives = rules.InitialLives };
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
         }
         public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationRunState saved, RotationItemCatalog catalog = null)
