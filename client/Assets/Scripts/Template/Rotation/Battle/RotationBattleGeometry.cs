@@ -26,6 +26,50 @@ namespace Rotation.Battle
         internal static readonly RotationCell[] SpreadDirections =
         { new RotationCell(1,0), new RotationCell(-1,0), new RotationCell(0,1), new RotationCell(0,-1),
             new RotationCell(1,1), new RotationCell(1,-1), new RotationCell(-1,1), new RotationCell(-1,-1) };
+        // A relaxed single-cell search proves enclosure only; narrow paths are not proof that
+        // every future piece is unusable. Water may also move diagonally while filling gaps.
+        internal static bool HasEnclosedTarget(HashSet<RotationCell> occupied, RotationCell[] target,
+            RotationBattleRules rules, bool water, List<RotationCell> activeCells,
+            ref byte[] marks, ref int[] queue)
+        {
+            int missing = 0;
+            foreach (var cell in target) if (!occupied.Contains(cell)) missing++;
+            if (missing == 0) return false;
+            int width = rules.MaxX - rules.MinX + 1;
+            int capacity = checked(width * (rules.MaxY - rules.MinY + 1));
+            if (marks.Length < capacity) { marks = new byte[capacity]; queue = new int[capacity]; }
+            else Array.Clear(marks, 0, capacity);
+            // Reuse a dense board-sized flood buffer. No hash nodes/iterators per visited cell.
+            var visited = marks; var pending = queue; int count = 0;
+            int Index(int x, int y) => (y - rules.MinY) * width + x - rules.MinX;
+            foreach (var cell in occupied)
+                if (rules.InBounds(cell.x, cell.y)) visited[Index(cell.x, cell.y)] = 1;
+            foreach (var cell in target)
+            {
+                if (!rules.InBounds(cell.x, cell.y)) return true;
+                visited[Index(cell.x, cell.y)] |= 4;
+            }
+            void Visit(int x, int y)
+            {
+                if (!rules.InBounds(x, y)) return;
+                int index = Index(x, y);
+                if ((visited[index] & 3) != 0) return;
+                if ((visited[index] & 4) != 0) missing--;
+                visited[index] |= 2; pending[count++] = index;
+            }
+            // Use every boundary, not just the current inlet: later board turns change entry sides.
+            for (int x = rules.MinX; x <= rules.MaxX; x++) { Visit(x, rules.MinY); Visit(x, rules.MaxY); }
+            for (int y = rules.MinY; y <= rules.MaxY; y++) { Visit(rules.MinX, y); Visit(rules.MaxX, y); }
+            // A saved falling piece or a tool may already have placed a piece inside a cavity.
+            foreach (var cell in activeCells) Visit(cell.x, cell.y);
+            var directions = water ? SpreadDirections : Neighbours;
+            for (int i = 0; i < count && missing > 0; i++)
+            {
+                int x = pending[i] % width + rules.MinX, y = pending[i] / width + rules.MinY;
+                foreach (var direction in directions) Visit(x + direction.x, y + direction.y);
+            }
+            return missing > 0;
+        }
         internal static List<List<RotationBoardCell>> ColorGroups(IEnumerable<RotationBoardCell> cells)
         {
             var remaining = cells.Where(c => !c.IsCement).ToDictionary(c => c.Position);

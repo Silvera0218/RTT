@@ -47,6 +47,7 @@ namespace Rotation.Battle
         private bool loading;
         private bool Busy => loading || fall.Rapid || animation != null || animationQueue.Count > 0 || view.ScoreFeedback.IsBusy || view.ItemReward.IsBusy;
         private int presentationFrame = -1;
+        private int deadlockFrame = -1;
         private bool presentationMoving, presentationWasBusy;
         private float presentationDelta;
         private bool disposed, notified;
@@ -190,6 +191,18 @@ namespace Rotation.Battle
             AdvancePresentation(delta);
             if (disposed) return;
             if (Paused || boundary != inputBoundary) { inputBlocker.Capture(input, false); return; }
+            // Only advance once per rendered frame, after outstanding presentation has finished.
+            // Pending analysis does not block input; model mutations invalidate its snapshot.
+            if (!Busy && deadlockFrame != source.FrameId)
+            {
+                deadlockFrame = source.FrameId;
+                if (model.AdvanceDeadlockCheck())
+                {
+                    fall.Reset(); ClearInput(); fallTime = 0; Save();
+                    QueueAnimations(model.PresentationState.next, model.PresentationState.nextGiant, model.PresentationState.nextColor);
+                    Render(); if (!Busy) NotifySettlement(); return;
+                }
+            }
             // Time spent resolving the previous action must not become a repeat/fall step on unlock.
             delta = presentationWasBusy ? 0 : presentationDelta;
             bool moving = presentationMoving;
@@ -526,6 +539,7 @@ namespace Rotation.Battle
             if (disposed) return;
             itemLifetime.Cancel();
             if (!loading) Save();
+            model.CancelDeadlockCheck();
             ClearInput(); disposed = true; ResetMotion();
             itemLifetime.Dispose();
             input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; TutorialCompleted = null;

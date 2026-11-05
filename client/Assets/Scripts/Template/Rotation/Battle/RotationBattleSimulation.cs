@@ -21,6 +21,19 @@ namespace Rotation.Battle
         private static readonly Comparison<RotationBoardCell> CompactComparison = CompareCompact;
         private RotationRunState state;
         private bool resolving;
+        private bool deadlockProbe;
+        private byte[] enclosureMarks = Array.Empty<byte>();
+        private int[] enclosureQueue = Array.Empty<int>();
+        private readonly List<RotationCell> enclosureActive = new List<RotationCell>(RotationShapes.MaxPieceCells);
+        private RotationBattleSimulation deadlockWorker;
+        private enum DeadlockResult { Pending, Open, Closed }
+        private IEnumerator<DeadlockResult> deadlockSearch;
+        private HashSet<RotationRunState> closedWaterCache;
+        private bool deadlockDirty;
+        // A slice is bounded by both work units and elapsed time; unfinished iterators resume.
+        private const int DeadlockStepsPerFrame = 32;
+        private const double DeadlockMillisecondsPerFrame = 0.5;
+        internal bool HasPendingDeadlock => deadlockDirty || deadlockSearch != null;
         private int pendingPhase = -1;
         private enum Settlement { None, Clear, Rotate }
         private Settlement settlement;
@@ -77,7 +90,7 @@ namespace Rotation.Battle
         public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationRunState saved, RotationItemCatalog catalog = null)
             : this(document, rules, saved?.randomState ?? 0, catalog)
         {
-            ValidateState(saved); state = saved.Clone(); InitializeItems(); events.Clear();
+            ValidateState(saved); state = saved.Clone(); InitializeItems(); events.Clear(); CheckClosedDeadlock();
         }
         // Save validation borrows the save service's immutable config; it does not create a game, spawn a piece or copy levels.
         private RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationItemCatalog catalog)
@@ -111,7 +124,7 @@ namespace Rotation.Battle
                     Lock(); break;
                 default: throw new ArgumentOutOfRangeException(nameof(command));
             }
-            Resolve(); return true;
+            Resolve(); CheckClosedDeadlock(); return true;
         }
         /// <summary>Moves one collision-checked row without locking, spawning, spending a drop or settling.</summary>
         public bool TryMoveActiveDown()
@@ -134,7 +147,7 @@ namespace Rotation.Battle
             state.board.Clear(); state.current = state.failedPiece = null; state.extraDrops = 0;
             state.dropsUsed = state.levelScore = state.chain = state.clearStreak = 0;
             state.fallbackUsed = false; state.reason = null; state.status = RotationRunStatus.Playing;
-            UpdateIds(); Spawn(); Resolve(); return true;
+            UpdateIds(); Spawn(); Resolve(); CheckClosedDeadlock(); return true;
         }
         public RotationBoardCell[] ActiveCells() => Cells(state.current);
         public bool TryRevive()
@@ -156,7 +169,7 @@ namespace Rotation.Battle
             }
             if (!Valid(state.board, true)) RepackRadially();
             var restored = state.failedPiece?.Clone();
-            if (restored != null) { restored.x = 0; restored.y = Math.Min(SpawnHeight, rules.MaxY - restored.shape.Max(c => c.y)); }
+            if (restored != null) { restored.x = 0; restored.y = EntryHeight(restored.shape); }
             var entry = restored ?? CreateNextPiece();
             var entryCells = new HashSet<RotationCell>(Cells(entry).Select(c => c.Position));
             if (state.board.Any(c => entryCells.Contains(c.Position)))
@@ -171,7 +184,7 @@ namespace Rotation.Battle
                 if (restored != null) { state.current = restored; state.pieceSerial++; }
                 else Spawn();
             }
-            Resolve(); return true;
+            Resolve(); CheckClosedDeadlock(); return true;
         }
         // v5 On: assign nearest old cells to the innermost positions with stable tie breaking.
         private void RepackRadially()
@@ -253,7 +266,7 @@ namespace Rotation.Battle
         {
             PrepareCollision();
             if (!Fits(state.current.shape, state.current.x + x, state.current.y + y)) return false;
-            state.current.x += x; state.current.y += y; return true;
+            state.current.x += x; state.current.y += y; InvalidateDeadlock(); return true;
         }
         private bool RotatePiece()
         {
@@ -272,6 +285,7 @@ namespace Rotation.Battle
                 if (!fits) continue;
                 piece.x += kick;
                 for (int i = 0; i < piece.shape.Length; i++) piece.shape[i] = new RotationCell(piece.shape[i].y, -piece.shape[i].x);
+                InvalidateDeadlock();
                 return true;
             }
             return false;
@@ -317,12 +331,13 @@ namespace Rotation.Battle
             }
             string type = state.bag[0]; state.bag.RemoveAt(0); return type;
         }
+        private int EntryHeight(RotationCell[] shape) => Math.Min(SpawnHeight, rules.MaxY - shape.Max(c => c.y));
         private RotationPiece CreateNextPiece()
         {
             var shape = RotationShapes.Get(state.next, state.nextGiant);
             return new RotationPiece { type = state.next, giant = state.nextGiant,
                 color = !string.IsNullOrEmpty(state.nextColor) ? state.nextColor : state.next, shape = shape,
-                y = Math.Min(SpawnHeight, rules.MaxY - shape.Max(c => c.y)) };
+                y = EntryHeight(shape) };
         }
         private void Spawn()
         {
@@ -443,7 +458,7 @@ namespace Rotation.Battle
                         if (state.current == null) Spawn();
                         else if (!Valid(Cells(state.current)))
                         {
-                            state.current.x = 0; state.current.y = SpawnHeight;
+                            state.current.x = 0; state.current.y = EntryHeight(state.current.shape);
                             if (!Valid(Cells(state.current))) Fail("落位后的结构堵住了进料口");
                         }
                     }
@@ -512,7 +527,7 @@ namespace Rotation.Battle
                             if (!rules.InBounds(p.x, p.y) || occupied.Contains(p)) continue;
                         }
                         else if (!CanCompactGroup(head, d, radius, occupied)) continue;
-                        if (before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
+                        if (!deadlockProbe && before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
                         if (head < 0)
                         {
                             occupied.Remove(c.Position); RecordCompactMove(c, p, occupied);
@@ -531,9 +546,9 @@ namespace Rotation.Battle
                     }
                     if (!stepMoved && c.IsWater && TryStepWater(c, occupied, compactContour, out var waterDest))
                     {
-                        if (before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
+                        if (!deadlockProbe && before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
                         occupied.Remove(c.Position);
-                        compactSteps.Add(new RotationCompactStep(c.id, c.Position, waterDest));
+                        if (!deadlockProbe) compactSteps.Add(new RotationCompactStep(c.id, c.Position, waterDest));
                         c.x = waterDest.x; c.y = waterDest.y; occupied.Add(waterDest);
                         pass = moved = true;
                     }
@@ -576,7 +591,7 @@ namespace Rotation.Battle
         }
         private void RecordCompactMove(RotationBoardCell cell, RotationCell destination, HashSet<RotationCell> occupied)
         {
-            compactSteps.Add(new RotationCompactStep(cell.id, cell.Position, destination));
+            if (!deadlockProbe) compactSteps.Add(new RotationCompactStep(cell.id, cell.Position, destination));
             cell.x = destination.x; cell.y = destination.y; occupied.Add(destination);
         }
         private bool TryStepWater(RotationBoardCell c, HashSet<RotationCell> occupied, HashSet<RotationCell> contour, out RotationCell best)
@@ -621,6 +636,10 @@ namespace Rotation.Battle
         private bool CheckDropLimit()
         {
             if (state.status != RotationRunStatus.Playing || DropsRemaining > 0) return false;
+            // The last drop may itself seal a cavity. Check before the automatic refill,
+            // even though that piece has already landed and there is no next active piece.
+            CheckClosedDeadlock(true);
+            if (state.status == RotationRunStatus.Lost) return true;
             if (!state.fallbackUsed)
             {
                 state.fallbackUsed = true;
@@ -654,11 +673,237 @@ namespace Rotation.Battle
             state.status = state.levelIndex == levels.levels.Length - 1 ? RotationRunStatus.Won : RotationRunStatus.LevelComplete;
             Emit(RotationBattleEventKind.Complete, state.board); return true;
         }
-        // Geometry alone cannot prove defeat: later torque rotates the board against a fixed
-        // target, and tools or the drop-limit fallback can still rescue it. Fail only at the
-        // actual spawn, bounds, life and exhausted-budget checks in the settlement pipeline.
+        // Run once after a complete command/settlement, never during falling or animation.
+        // Closed runs do not wait for the drop-limit fallback or unearned advertisement tools.
+        private void CheckClosedDeadlock(bool withoutActivePiece = false)
+        {
+            if (deadlockProbe) return;
+            CancelDeadlockCheck();
+            if (IsTutorial || state.status != RotationRunStatus.Playing
+                || state.current == null && !withoutActivePiece) return;
+            bool water = RotationShapes.IsWaterLevel(state.levelIndex);
+            for (int turn = 0; turn < 4; turn++)
+                if (!EnclosedAtOrientation(turn, water, out bool valid) && valid) return;
+            if (HasLandingRescue()) return;
+            bool tools = DropsRemaining > 0 && state.current != null && (ItemCount(RotationItemCatalog.BombId) > 0
+                || ItemCount(RotationItemCatalog.RefillId) > 0);
+            if ((!water || state.board.Count == 0 || DropsRemaining == 0) && !tools)
+            { Fail("轮廓空格已封闭，旋转和现有道具无法解围"); return; }
+            // Only the worker's immutable source snapshot is captured, never the live board.
+            closedWaterCache = new HashSet<RotationRunState>(DeadlockStateComparer.Water);
+            deadlockSearch = CreateDeadlockProbe(state).SearchClosedDeadlock().GetEnumerator();
+        }
+        internal void CancelDeadlockCheck()
+        {
+            deadlockSearch?.Dispose(); deadlockSearch = null; deadlockDirty = false;
+            if (!deadlockProbe) { closedWaterCache?.Clear(); closedWaterCache = null; }
+        }
+        private void InvalidateDeadlock()
+        {
+            if (!HasPendingDeadlock) return;
+            CancelDeadlockCheck(); deadlockDirty = true;
+        }
+        // Returns true only when a fresh Lose event must be saved and presented by the controller.
+        internal bool AdvanceDeadlockCheck()
+        {
+            if (!HasPendingDeadlock) return false;
+            if (state.status != RotationRunStatus.Playing) { CancelDeadlockCheck(); return false; }
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (deadlockDirty)
+            {
+                events.Clear(); CheckClosedDeadlock();
+                if (state.status == RotationRunStatus.Lost) return true;
+                // Restarting also costs work; leave the new search for the next frame.
+                return false;
+            }
+            for (int step = 0; step < DeadlockStepsPerFrame && deadlockSearch != null; step++)
+            {
+                if (!deadlockSearch.MoveNext()) { CancelDeadlockCheck(); return false; }
+                var result = deadlockSearch.Current;
+                if (result != DeadlockResult.Pending)
+                {
+                    CancelDeadlockCheck();
+                    if (result == DeadlockResult.Open) return false;
+                    events.Clear(); Fail("轮廓空格已封闭，旋转和现有道具无法解围"); return true;
+                }
+                if ((System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0
+                    >= System.Diagnostics.Stopwatch.Frequency * DeadlockMillisecondsPerFrame) break;
+            }
+            return false;
+        }
+        private IEnumerable<DeadlockResult> SearchClosedDeadlock()
+        {
+            foreach (var result in ClosedInEveryOrientation())
+            {
+                if (result == DeadlockResult.Open) { yield return result; yield break; }
+                if (result == DeadlockResult.Pending) yield return result;
+            }
+            foreach (var result in CanRescueClosedBoard()) yield return result;
+        }
+        private static RotationCell TurnCell(RotationCell cell, int turns)
+        {
+            for (int i = 0; i < turns; i++) cell = new RotationCell(-cell.y, cell.x);
+            return cell;
+        }
+        private bool EnclosedAtOrientation(int turn, bool water, out bool inBounds)
+        {
+            collision.Clear(); inBounds = true;
+            foreach (var cell in state.board)
+            {
+                var rotated = TurnCell(cell.Position, turn);
+                if (!rules.InBounds(rotated.x, rotated.y)) inBounds = false;
+                collision.Add(rotated);
+            }
+            foreach (var cell in PresentationAxis) collision.Add(TurnCell(cell, turn));
+            enclosureActive.Clear();
+            if (state.current != null)
+                foreach (var cell in state.current.shape)
+                    enclosureActive.Add(TurnCell(new RotationCell(cell.x + state.current.x, cell.y + state.current.y), turn));
+            return inBounds && RotationBattleGeometry.HasEnclosedTarget(collision, CurrentPhase.cells,
+                rules, water, enclosureActive, ref enclosureMarks, ref enclosureQueue);
+        }
+        private IEnumerable<DeadlockResult> ClosedInEveryOrientation()
+        {
+            bool water = RotationShapes.IsWaterLevel(state.levelIndex);
+            for (int turn = 0; turn < 4; turn++)
+            {
+                if (!EnclosedAtOrientation(turn, water, out bool valid) && valid)
+                { yield return DeadlockResult.Open; yield break; }
+                yield return DeadlockResult.Pending;
+            }
+            if (!water || state.board.Count == 0 || DropsRemaining == 0)
+            { yield return DeadlockResult.Closed; yield break; }
+            if (closedWaterCache != null && closedWaterCache.Contains(state))
+            { yield return DeadlockResult.Closed; yield break; }
+
+            // Future water landings can compact ordinary cells too. Explore repeated turns and
+            // compaction on isolated snapshots. Each branch yields without losing its progress.
+            var queue = new Queue<RotationRunState>();
+            var seen = new HashSet<RotationRunState>(DeadlockStateComparer.Geometry) { state };
+            queue.Enqueue(state);
+            while (queue.Count > 0)
+            {
+                var candidate = queue.Dequeue();
+                for (int turn = 0; turn < 4; turn++)
+                {
+                    var probe = CreateDeadlockProbe(candidate);
+                    if (!probe.EnclosedAtOrientation(turn, true, out bool valid))
+                    {
+                        if (valid) { yield return DeadlockResult.Open; yield break; }
+                        yield return DeadlockResult.Pending; continue;
+                    }
+                    probe.TurnDeadlockBoard(turn);
+                    probe.Compact();
+                    yield return DeadlockResult.Pending;
+                    if (!probe.EnclosedAtOrientation(0, true, out _))
+                    { yield return DeadlockResult.Open; yield break; }
+                    if (seen.Add(probe.state)) queue.Enqueue(probe.state);
+                    yield return DeadlockResult.Pending;
+                }
+            }
+            // Colours do not affect water compaction. Reuse a completed geometric proof across
+            // tool branches that only differ in colour; never cache a partial/unknown result.
+            if (closedWaterCache != null)
+                foreach (var candidate in seen)
+                {
+                    if (closedWaterCache.Count >= 256) closedWaterCache.Clear();
+                    closedWaterCache.Add(candidate);
+                    yield return DeadlockResult.Pending;
+                }
+            yield return DeadlockResult.Closed;
+        }
+        private static bool SameClosure(RotationRunState a, RotationRunState b)
+        {
+            // Compaction preserves cell order and properties; only positions/orientation change.
+            if (a.axisTurns != b.axisTurns || a.board.Count != b.board.Count) return false;
+            for (int i = 0; i < a.board.Count; i++)
+                if (a.board[i].x != b.board[i].x || a.board[i].y != b.board[i].y) return false;
+            return true;
+        }
+        // Queued states are immutable. Hash collisions are resolved by exact comparison.
+        private sealed class DeadlockStateComparer : IEqualityComparer<RotationRunState>
+        {
+            internal static readonly DeadlockStateComparer Geometry = new DeadlockStateComparer(true);
+            internal static readonly DeadlockStateComparer Water = new DeadlockStateComparer(true, true);
+            internal static readonly DeadlockStateComparer Full = new DeadlockStateComparer(false);
+            private readonly bool geometryOnly;
+            private readonly bool waterOnly;
+            private DeadlockStateComparer(bool geometryOnly, bool waterOnly = false)
+            { this.geometryOnly = geometryOnly; this.waterOnly = waterOnly; }
+            public int GetHashCode(RotationRunState value)
+            {
+                unchecked
+                {
+                    int hash = value.axisTurns;
+                    foreach (var cell in value.board) hash = (hash * 31 + cell.x) * 31 + cell.y;
+                    if (geometryOnly) return hash;
+                    hash = hash * 31 + value.levelScore;
+                    hash = hash * 31 + (int)value.itemRandomState;
+                    foreach (var entry in value.inventory) hash = (hash * 31 + entry.id.GetHashCode()) * 31 + entry.count;
+                    return hash;
+                }
+            }
+            public bool Equals(RotationRunState a, RotationRunState b)
+            {
+                if (ReferenceEquals(a, b)) return true;
+                if (a == null || b == null || !SameClosure(a, b)) return false;
+                if (waterOnly)
+                {
+                    if (a.levelIndex != b.levelIndex || a.phaseIndex != b.phaseIndex || !SamePiece(a.current, b.current)) return false;
+                    for (int i = 0; i < a.board.Count; i++)
+                        if (a.board[i].IsCement != b.board[i].IsCement || a.board[i].IsWater != b.board[i].IsWater
+                            || a.board[i].giantGroup != b.board[i].giantGroup) return false;
+                    return true;
+                }
+                if (geometryOnly) return true;
+                if (a.levelIndex != b.levelIndex || a.phaseIndex != b.phaseIndex || a.status != b.status
+                    || a.randomState != b.randomState || a.itemRandomState != b.itemRandomState
+                    || a.levelScore != b.levelScore || a.totalScore != b.totalScore || a.lives != b.lives
+                    || a.dropsUsed != b.dropsUsed || a.extraDrops != b.extraDrops || a.fallbackUsed != b.fallbackUsed
+                    || a.chain != b.chain || a.clearStreak != b.clearStreak || a.nextCellId != b.nextCellId
+                    || a.pieceSerial != b.pieceSerial || a.next != b.next || a.nextGiant != b.nextGiant || a.nextColor != b.nextColor
+                    || a.inventory.Count != b.inventory.Count || a.bag.Count != b.bag.Count || !SamePiece(a.current, b.current)) return false;
+                for (int i = 0; i < a.board.Count; i++)
+                {
+                    var x = a.board[i]; var y = b.board[i];
+                    if (x.id != y.id || x.color != y.color || x.giantGroup != y.giantGroup || x.effectId != y.effectId
+                        || x.mirror != y.mirror || x.diamondMultiplier != y.diamondMultiplier) return false;
+                }
+                for (int i = 0; i < a.inventory.Count; i++)
+                    if (a.inventory[i].id != b.inventory[i].id || a.inventory[i].count != b.inventory[i].count) return false;
+                for (int i = 0; i < a.bag.Count; i++) if (a.bag[i] != b.bag[i]) return false;
+                return true;
+            }
+            private static bool SamePiece(RotationPiece a, RotationPiece b)
+            {
+                if (ReferenceEquals(a, b)) return true;
+                if (a == null || b == null || a.x != b.x || a.y != b.y || a.type != b.type || a.color != b.color
+                    || a.giant != b.giant || a.effectId != b.effectId || a.shape.Length != b.shape.Length) return false;
+                for (int i = 0; i < a.shape.Length; i++) if (!a.shape[i].Equals(b.shape[i])) return false;
+                return true;
+            }
+        }
+        private void TurnDeadlockBoard(int turn)
+        {
+            foreach (var cell in state.board)
+            {
+                var rotated = TurnCell(cell.Position, turn); cell.x = rotated.x; cell.y = rotated.y;
+            }
+            state.axisTurns = CurrentLevel.AxisNeedsOrientation ? (state.axisTurns + turn) % 4 : 0;
+        }
+        private RotationBattleSimulation CreateDeadlockProbe(RotationRunState snapshot)
+        {
+            if (deadlockWorker == null)
+                deadlockWorker = new RotationBattleSimulation(levels, rules, catalog) { deadlockProbe = true };
+            deadlockWorker.state = snapshot.Clone();
+            deadlockWorker.closedWaterCache = closedWaterCache;
+            deadlockWorker.events.Clear(); deadlockWorker.settlement = Settlement.None;
+            deadlockWorker.pendingPhase = -1; deadlockWorker.resolving = false;
+            return deadlockWorker;
+        }
+
         private void Fail(string reason)
-        { state.failedPiece = state.current?.Clone(); state.status = RotationRunStatus.Lost; state.current = null; state.reason = reason; Emit(RotationBattleEventKind.Lose, state.board); }
+        { CancelDeadlockCheck(); state.failedPiece = state.current?.Clone(); state.status = RotationRunStatus.Lost; state.current = null; state.reason = reason; Emit(RotationBattleEventKind.Lose, state.board); }
         private void RotateBoard(int direction)
         {
             var before = state.board.Select(c => c.Clone()).ToArray();
@@ -678,6 +923,7 @@ namespace Rotation.Battle
             RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect)
         {
+            if (deadlockProbe) return;
             events.Add(RotationBattleEvent.FromOwnedBeforeSnapshot(kind, beforeSnapshot, state.board, cells, direction, points, CurrentPhase.cells, steps,
                 Math.Max(state.chain, state.clearStreak), state.levelScore, state.lives, effect, scoreBreakdown, clearSource,
                 kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null,
@@ -689,6 +935,7 @@ namespace Rotation.Battle
             RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect)
         {
+            if (deadlockProbe) return;
             events.Add(new RotationBattleEvent(kind, before, state.board, cells, direction, points, CurrentPhase.cells, steps,
                 Math.Max(state.chain, state.clearStreak), state.levelScore, state.lives, effect, scoreBreakdown, clearSource,
                 kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null,

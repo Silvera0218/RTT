@@ -21,6 +21,7 @@ namespace Rotation.Battle
         {
             state = previous;
             events.Clear(); settlement = Settlement.None; pendingPhase = -1;
+            CancelDeadlockCheck(); deadlockDirty = true;
         }
 
         private void InitializeItems()
@@ -38,16 +39,18 @@ namespace Rotation.Battle
             var entry = state.inventory.FirstOrDefault(i => i.id == id);
             if (entry == null) state.inventory.Add(new RotationInventoryEntry { id = id, count = count });
             else entry.count = checked(entry.count + count);
+            InvalidateDeadlock();
             return true;
         }
-        private string DominantColor()
+        private string DominantColor() => DominantColor(state.board);
+        private static string DominantColor(IReadOnlyList<RotationBoardCell> board)
         {
             string best = null;
             int maximum = 0;
             foreach (var color in RotationShapes.Types)
             {
                 int count = 0;
-                foreach (var cell in state.board) if (cell.color == color) count++;
+                for (int i = 0; i < board.Count; i++) if (board[i].color == color) count++;
                 if (count > maximum || count > 0 && count == maximum && string.CompareOrdinal(color, best) < 0)
                 { best = color; maximum = count; }
             }
@@ -138,6 +141,7 @@ namespace Rotation.Battle
                 settlement = Settlement.Clear;
                 Resolve();
             }
+            CheckClosedDeadlock();
             return true;
         }
         private void Bomb()
@@ -214,8 +218,74 @@ namespace Rotation.Battle
         private void EnsureActiveSpace()
         {
             if (state.current == null || Valid(Cells(state.current))) return;
-            state.current.x = 0; state.current.y = SpawnHeight;
+            state.current.x = 0; state.current.y = EntryHeight(state.current.shape);
             if (!Valid(Cells(state.current))) Fail("道具效果后的结构堵住了进料口");
+        }
+
+        private bool HasLandingRescue()
+        {
+            // Developer-only landing powers must be allowed to finish their real effect first.
+            bool LandingRescue(RotationItemDefinition item) => item != null && (item.Effect == RotationItemEffect.Pack
+                || item.Effect == RotationItemEffect.Heavy || item.Effect == RotationItemEffect.Blast
+                || item.Effect == RotationItemEffect.Mirror);
+            var active = catalog.Get(state.current?.effectId);
+            if (LandingRescue(active) && DropsRemaining >= 1 + active.Cost) return true;
+            foreach (var entry in state.inventory)
+                if (entry.count > 0 && LandingRescue(catalog.Get(entry.id)) && CanApplyItem(entry.id)) return true;
+            return false;
+        }
+
+        private IEnumerable<DeadlockResult> CanRescueClosedBoard()
+        {
+            // Only owned, usable geometry-changing tools count. Colour alone and an ad button
+            // cannot open an enclosure. Replay actual effects, including multiple owned tools.
+            if (HasLandingRescue()) { yield return DeadlockResult.Open; yield break; }
+            if (state.current == null || ItemCount(RotationItemCatalog.BombId) == 0 && ItemCount(RotationItemCatalog.RefillId) == 0)
+            { yield return DeadlockResult.Closed; yield break; }
+            // Depth first avoids retaining a breadth-wide frontier of tool combinations.
+            // The exact-state cache is only an optimization: eviction never ends the search.
+            var pending = new Stack<RotationRunState>(); pending.Push(state);
+            var seen = new HashSet<RotationRunState>(DeadlockStateComparer.Full) { state };
+            while (pending.Count > 0)
+            {
+                var candidate = pending.Pop();
+                for (int tool = 0; tool < 2; tool++)
+                {
+                    string id = tool == 0 ? RotationItemCatalog.BombId : RotationItemCatalog.RefillId;
+                    bool owned = false;
+                    foreach (var entry in candidate.inventory)
+                        if (entry.id == id && entry.count > 0) { owned = true; break; }
+                    if (!owned) continue;
+                    // Rotation cannot make cement/water bombable. Do not spend the search
+                    // budget on unusable leftover bombs and mistake exhaustion for a rescue.
+                    if (id == RotationItemCatalog.BombId && DominantColor(candidate.board) == null) continue;
+                    for (int turn = 0; turn < 4; turn++)
+                    {
+                        var probe = CreateDeadlockProbe(candidate);
+                        probe.TurnDeadlockBoard(turn);
+                        if (!probe.Valid(probe.state.board, true) || !probe.CanUseItem(id))
+                        { yield return DeadlockResult.Pending; continue; }
+                        // A future turn occurs between falling pieces; allow the legal entry height.
+                        if (turn != 0) { probe.state.current.x = 0; probe.state.current.y = probe.EntryHeight(probe.state.current.shape); }
+                        bool used = probe.TryUseItem(id);
+                        yield return DeadlockResult.Pending;
+                        if (!used || probe.Status == RotationRunStatus.Lost) continue;
+                        if (probe.Status != RotationRunStatus.Playing) { yield return DeadlockResult.Open; yield break; }
+                        if (!seen.Add(probe.state)) continue;
+                        // Every tool edge consumes inventory, so eviction cannot introduce cycles.
+                        if (seen.Count > 256) { seen.Clear(); seen.Add(probe.state); }
+                        foreach (var result in probe.ClosedInEveryOrientation())
+                        {
+                            if (result == DeadlockResult.Open) { yield return result; yield break; }
+                            if (result == DeadlockResult.Pending) yield return result;
+                        }
+                        pending.Push(probe.state);
+                    }
+                }
+                // Even candidates with no remaining usable tools consume a work unit.
+                yield return DeadlockResult.Pending;
+            }
+            yield return DeadlockResult.Closed;
         }
 
         // Returns whether the standard clear/compaction pipeline must run before spawning.
