@@ -44,7 +44,8 @@ namespace Rotation.Battle
         private readonly RotationTurnMotion turn;
         private readonly RotationBattleVisualFrame visual = new RotationBattleVisualFrame();
         private readonly Func<bool> moveDown;
-        private bool Busy => fall.Rapid || animation != null || animationQueue.Count > 0 || view.ScoreFeedback.IsBusy || view.ItemReward.IsBusy;
+        private bool loading;
+        private bool Busy => loading || fall.Rapid || animation != null || animationQueue.Count > 0 || view.ScoreFeedback.IsBusy || view.ItemReward.IsBusy;
         private bool disposed, notified;
         private readonly CancellationTokenSource itemLifetime = new CancellationTokenSource();
         private readonly RotationReviveAdAdapter itemAds;
@@ -141,8 +142,10 @@ namespace Rotation.Battle
         }
         public RotationBattleController(BattleView view, EventSystem eventSystem, RotationBattleSimulation model,
             RotationBattleRules rules, RotationBattleSaveService saves, BattleLayout layout = BattleLayout.A,
-            RotationReviveAdAdapter itemAds = null)
+            RotationReviveAdAdapter itemAds = null,
+            bool prepareForLoading = false)
         {
+            loading = prepareForLoading;
             this.view = view; this.model = model; this.rules = rules; this.saves = saves; this.itemAds = itemAds;
             lastTutorialStep = model.TutorialStep;
             moveDown = model.TryMoveActiveDown;
@@ -155,12 +158,30 @@ namespace Rotation.Battle
             source = new RotationBattleInputSource(new UnityInputSource(new[] { KeyCode.LeftArrow, KeyCode.RightArrow, KeyCode.DownArrow, KeyCode.UpArrow, KeyCode.Space },
                 gestures.EnableTouch, gestures.EnableMouse), inputBlocker, view.Presentation.WheelZoomStep);
             input = new InputService(source, inputBlocker, gestures.CreateSettings(gesturePixelScale));
-            view.Bind(this, layout); view.Prewarm(model); Render(); ClearInput();
+            try
+            {
+                using (var measurement = MiniGameKit.Core.LoadingOperation.Measure("BattleBind"))
+                { view.Bind(this, layout); measurement.Complete(); }
+                using (var measurement = MiniGameKit.Core.LoadingOperation.Measure("BattlePrewarm"))
+                { view.Prewarm(model); measurement.Complete(); }
+                using (var measurement = MiniGameKit.Core.LoadingOperation.Measure("BattleFirstRender"))
+                { Render(); measurement.Complete(); }
+                ClearInput();
+            }
+            catch
+            {
+                // Construction failure must release bindings without saving an unpresented run.
+                disposed = true;
+                itemLifetime.Cancel(); itemLifetime.Dispose();
+                input.Dispose(); view.Unbind();
+                throw;
+            }
             if (IsTutorial) SetApplicationFocus(Application.isFocused);
         }
         public void Tick(float delta)
         {
             if (disposed) return;
+            if (loading) { if (layoutDirty) Render(); return; }
             if (skipTutorialResumeDelta) { skipTutorialResumeDelta = false; delta = 0; }
             int boundary = inputBoundary;
             bool playing = model.Status == RotationRunStatus.Playing;
@@ -256,6 +277,17 @@ namespace Rotation.Battle
             }
             if ((moving || layoutDirty) && renderedFrame != source.FrameId) Render();
             else view.RefreshParticles();
+        }
+        internal void SetLoading(bool value)
+        {
+            loading = value;
+            ClearInput();
+            fallTime = 0;
+            if (!value)
+            {
+                SynchronizeApplicationState();
+                if (!Paused) Render();
+            }
         }
         public void Press(RotationBattleCommandButton button, int pointerId)
         {
@@ -406,7 +438,7 @@ namespace Rotation.Battle
         }
         public void Pause(bool showDialog)
         {
-            if (disposed || IsTutorial && showDialog) return;
+            if (disposed || loading || IsTutorial && showDialog) return;
             bool changed = !Paused;
             source.CancelZoomGesture();
             Paused = true; ClearInput(); fallTime = 0;
@@ -418,7 +450,7 @@ namespace Rotation.Battle
         public void SetApplicationPaused(bool paused) { applicationPaused = paused; SynchronizeApplicationState(); }
         private void SynchronizeApplicationState()
         {
-            if (disposed) return;
+            if (disposed || loading) return;
             bool active = applicationFocused && !applicationPaused;
             if (!IsTutorial) { if (!active) Pause(true); return; }
             if (!active && !Paused) { applicationSuspended = true; Pause(false); }
@@ -472,7 +504,8 @@ namespace Rotation.Battle
         {
             if (disposed) return;
             itemLifetime.Cancel();
-            Save(); ClearInput(); disposed = true; ResetMotion();
+            if (!loading) Save();
+            ClearInput(); disposed = true; ResetMotion();
             itemLifetime.Dispose();
             input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; TutorialCompleted = null;
             ItemUsed = null; AdvertisementPlayed = null; TutorialStepChanged = null; LevelAdvanced = null;

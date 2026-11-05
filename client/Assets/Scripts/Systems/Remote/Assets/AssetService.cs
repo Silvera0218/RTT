@@ -16,6 +16,7 @@ namespace MiniGameKit.Assets.YooAsset
         private readonly Dictionary<IDisposable, IDisposable> clientOwnedOperations =
             new Dictionary<IDisposable, IDisposable>();
         private Task initializeTask;
+        private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private bool isInitialized;
         private bool isDisposed;
 
@@ -36,7 +37,7 @@ namespace MiniGameKit.Assets.YooAsset
             if (isInitialized)
                 return Task.CompletedTask;
 
-            if (initializeTask == null)
+            if (initializeTask == null || initializeTask.IsCanceled || initializeTask.IsFaulted)
                 initializeTask = InitializeCoreAsync(cancellationToken);
             return initializeTask;
         }
@@ -72,11 +73,13 @@ namespace MiniGameKit.Assets.YooAsset
             RequireInitialized();
             string normalizedAddress = AssetAddress.Validate(address);
             cancellationToken.ThrowIfCancellationRequested();
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
             IAssetPackageOperation operation = adapter.LoadAsset(normalizedAddress, typeof(T), false);
 
             try
             {
-                await operation.Completion;
+                await LoadingOperation.RunAsync("Asset/" + normalizedAddress,
+                    () => LoadingOperation.WaitAsync(operation.Completion, "Asset/" + normalizedAddress, request.Token));
                 cancellationToken.ThrowIfCancellationRequested();
                 ThrowIfDisposed();
                 EnsureSucceeded(operation.Succeeded, "load async", normalizedAddress, operation.Error);
@@ -101,11 +104,13 @@ namespace MiniGameKit.Assets.YooAsset
             RequireInitialized();
             string normalizedAddress = AssetAddress.Validate(sceneAddress);
             cancellationToken.ThrowIfCancellationRequested();
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
             IScenePackageOperation operation = adapter.LoadScene(normalizedAddress, mode, false);
 
             try
             {
-                await operation.Completion;
+                await LoadingOperation.RunAsync("Scene/" + normalizedAddress,
+                    () => LoadingOperation.WaitAsync(operation.Completion, "Scene/" + normalizedAddress, request.Token));
                 cancellationToken.ThrowIfCancellationRequested();
                 ThrowIfDisposed();
                 EnsureSucceeded(operation.Succeeded, "load scene", normalizedAddress, operation.Error);
@@ -136,6 +141,7 @@ namespace MiniGameKit.Assets.YooAsset
                 return;
 
             isDisposed = true;
+            lifetime.Cancel();
             foreach (IDisposable operation in clientOwnedOperations.Values)
                 operation.Dispose();
             clientOwnedOperations.Clear();
@@ -144,12 +150,15 @@ namespace MiniGameKit.Assets.YooAsset
                 operation.Dispose();
             serviceOwnedAssets.Clear();
             adapter.Dispose();
+            lifetime.Dispose();
         }
 
         private async Task InitializeCoreAsync(CancellationToken cancellationToken)
         {
             settings.ValidateForStartup();
-            await adapter.InitializeAsync(settings, cancellationToken);
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime.Token);
+            await LoadingOperation.WaitAsync(adapter.InitializeAsync(settings, request.Token),
+                "PackageInitialization", request.Token);
             cancellationToken.ThrowIfCancellationRequested();
             ThrowIfDisposed();
             isInitialized = true;

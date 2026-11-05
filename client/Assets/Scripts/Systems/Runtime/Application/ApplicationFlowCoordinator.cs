@@ -171,7 +171,8 @@ namespace MiniGameKit.Application
                             loadingOverlay.SetProgress(completedWeight / totalWeight, currentStep.DisplayName);
                         }
 
-                        await currentStep.ExecuteAsync(applicationScope, token);
+                        await LoadingOperation.RunAsync("Startup/" + currentStep.GetType().Name,
+                            () => currentStep.ExecuteAsync(applicationScope, token));
                         token.ThrowIfCancellationRequested();
                         completedSteps.Add(currentStep);
                         completedWeight += currentStep.ProgressWeight;
@@ -180,7 +181,6 @@ namespace MiniGameKit.Application
 
                     if (overlayShown)
                     {
-                        loadingOverlay.SetProgress(1f, "READY");
                         await loadingOverlay.HideAfterPresentationAsync(token);
                         loadingOverlay = null;
                     }
@@ -420,11 +420,15 @@ namespace MiniGameKit.Application
             IAssetService assetService = applicationScope.Resolve<IAssetService>();
             ISceneHandle loadedHandle = await assetService.LoadSceneAsync(
                 context.MainSceneAddress,
-                LoadSceneMode.Single,
+                // Keep the empty bootstrap scene as a rollback destination. A late Single load
+                // would otherwise replace a retried scene, and the only loaded scene cannot unload.
+                LoadSceneMode.Additive,
                 cancellationToken);
             IGameSceneInstaller loadedInstaller = null;
             try
             {
+                if (!SceneManager.SetActiveScene(loadedHandle.Scene))
+                    throw new InvalidOperationException("Loaded main scene could not be activated.");
                 loadedInstaller = installerResolver(loadedHandle.Scene);
                 await loadedInstaller.InstallAsync(
                     applicationScope,

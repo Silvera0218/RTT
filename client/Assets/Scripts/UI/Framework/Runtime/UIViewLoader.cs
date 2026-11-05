@@ -45,9 +45,13 @@ namespace MiniGameKit.UI
                 cancellationToken);
             try
             {
-                ILoadedUIViewHandle<TView> loadedHandle = CreateLoadedView<TView>(assetHandle, viewKey);
-                assetHandle = null;
-                return loadedHandle;
+                using (var measurement = LoadingOperation.Measure("Instantiate/" + viewKey))
+                {
+                    ILoadedUIViewHandle<TView> loadedHandle = CreateLoadedView<TView>(assetHandle, viewKey);
+                    assetHandle = null;
+                    measurement.Complete();
+                    return loadedHandle;
+                }
             }
             catch
             {

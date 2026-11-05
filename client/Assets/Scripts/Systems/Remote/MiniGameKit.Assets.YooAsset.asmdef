@@ -3,6 +3,7 @@
   "rootNamespace": "MiniGameKit.Assets.YooAsset",
   "references": [
     "MiniGameKit.Core.Contracts",
+    "MiniGameKit.Core",
     "YooAsset"
   ],
   "includePlatforms": [],

@@ -56,30 +56,42 @@ namespace Rotation
                     State = LoginFlowState.Initializing;
                     if (!manual) telemetry.RecordSignupTransform(RotationRegistrationStep.LoginPageEntered);
                     SpriteAtlas mainAtlas = null;
-                    foreach (string atlas in new[] { "MainUI", "CommonUI" })
-                    {
-                        var handle = await resources.LoadOptionalAtlasAsync(atlases, atlas, token);
-                        if (handle == null) continue;
-                        atlasHandles.Add(handle);
-                        if (atlas == "MainUI") mainAtlas = handle.Asset;
-                    }
                     while (true)
                     {
                         token.ThrowIfCancellationRequested();
-                        if (askAccount)
-                        {
-                            if (login == null) login = await loader.LoadAsync<LoginView>(RotationViews.Login, token);
-                            login.View.gameObject.SetActive(true);
-                            await loading.HideAfterPresentationAsync(token);
-                            State = LoginFlowState.WaitingForAccount;
-                            telemetry.RecordSignupTransform(RotationRegistrationStep.LoginPageEntered);
-                            account = await login.View.WaitForAccountAsync(account, token);
-                            askAccount = false;
-                        }
                         try
                         {
                             await loading.ShowAsync(token);
                             if (login != null) login.View.gameObject.SetActive(false);
+                            if (mainAtlas == null)
+                            {
+                                State = LoginFlowState.Initializing;
+                                loading.SetProgress(.55f, "正在准备界面资源");
+                                try
+                                {
+                                    foreach (string atlas in new[] { "MainUI", "CommonUI" })
+                                        atlasHandles.Add(await resources.LoadRequiredAtlasAsync(atlases, atlas, token));
+                                    mainAtlas = atlasHandles[0].Asset;
+                                }
+                                catch
+                                {
+                                    foreach (var handle in atlasHandles) handle.Dispose();
+                                    atlasHandles.Clear();
+                                    throw;
+                                }
+                            }
+                            if (askAccount)
+                            {
+                                if (login == null) login = await loader.LoadAsync<LoginView>(RotationViews.Login, token);
+                                login.View.gameObject.SetActive(true);
+                                await loading.HideAfterPresentationAsync(token);
+                                State = LoginFlowState.WaitingForAccount;
+                                telemetry.RecordSignupTransform(RotationRegistrationStep.LoginPageEntered);
+                                account = await login.View.WaitForAccountAsync(account, token);
+                                askAccount = false;
+                                await loading.ShowAsync(token);
+                                login.View.gameObject.SetActive(false);
+                            }
                             if (!authenticated)
                             {
                                 State = LoginFlowState.LoggingIn;
@@ -87,8 +99,8 @@ namespace Rotation
                                 // Resolve inside the recoverable operation so missing host APIs also show the retry dialog.
                                 MiniGameKitSettings.Instance.apiBaseUrl = RotationPlatform.ResolveApiUrl();
                                 MiniGameKitSettings.Instance.environmentName = MiniGameKitSettings.Instance.apiBaseUrl.Contains("api-test-") ? "test" : "production";
-                                BackendSession session = await backend.LoginAsync(new BackendLoginRequest(RotationPlatform.AccountPlatform,
-                                    manual ? account : null), token);
+                                BackendSession session = await LoadingOperation.RunAsync("Login", () => backend.LoginAsync(
+                                    new BackendLoginRequest(RotationPlatform.AccountPlatform, manual ? account : null), token));
                                 token.ThrowIfCancellationRequested();
                                 if (session == null || !session.IsValid || session.GameId != 1003)
                                     throw new InvalidOperationException("服务器返回的登录会话无效。");
@@ -108,28 +120,34 @@ namespace Rotation
                                 telemetry.RecordRoleLogin(session.IpAddress);
                             }
                             State = LoginFlowState.PreparingMain;
-                            loading.SetProgress(.9f, "正在准备游戏");
-                            main = await loader.LoadAsync<MainView>(RotationViews.Main, token);
+                            loading.SetProgress(.75f, "正在准备游戏");
+                            main = await LoadingOperation.RunAsync("MainView", () => loader.LoadAsync<MainView>(RotationViews.Main, token));
                             token.ThrowIfCancellationRequested();
                             battles.BindMain(main.View, mainAtlas);
+                            main.View.SetBusy(true);
                             telemetry.RecordSignupTransform(RotationRegistrationStep.TutorialEntered);
                             await battles.EnterInitialTutorialAsync(token);
                             token.ThrowIfCancellationRequested();
                             login?.Dispose(); login = null;
-                            loading.SetProgress(1f, "加载完成");
+                            loading.SetProgress(.98f, "正在准备画面");
+                            await loading.HideAfterPresentationAsync(token);
+                            battles.CompleteLoading();
+                            main.View.SetBusy(false);
                             State = LoginFlowState.Completed;
                             return;
                         }
                         catch (OperationCanceledException) { throw; }
                         catch (Exception error)
                         {
+                            battles.AbortLoading();
                             main?.Dispose(); main = null;
+                            bool loginFailed = State == LoginFlowState.LoggingIn;
                             State = LoginFlowState.WaitingForRetry;
                             Debug.LogWarning("[Rotation.Login] " + error.Message);
-                            bool retry = await loading.WaitForRetryAsync(authenticated ? "界面加载失败" : "登录失败",
-                                (authenticated ? "界面资源准备失败，请重试。\n" : "连接失败，请稍后重试。\n") + error.Message,
-                                manual && !authenticated, token);
-                            askAccount = !retry;
+                            bool retry = await loading.WaitForRetryAsync(loginFailed ? "登录失败" : "界面加载失败",
+                                loginFailed ? "连接失败，请稍后重试。" : "界面资源准备失败，请重试。",
+                                manual && !authenticated && mainAtlas != null, token);
+                            askAccount = askAccount || !retry;
                         }
                     }
                 }

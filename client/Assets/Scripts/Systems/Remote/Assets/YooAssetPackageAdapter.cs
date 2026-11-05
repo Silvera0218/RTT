@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using MiniGameKit.Core;
 using UnityEngine.SceneManagement;
 using YooAsset;
 
@@ -30,7 +31,8 @@ namespace MiniGameKit.Assets.YooAsset
             ResourcePackage target = YooAssets.TryGetPackage(settings.PackageName)
                 ?? YooAssets.CreatePackage(settings.PackageName);
             PackageStartup startup = StartupStates.GetValue(target, _ => new PackageStartup());
-            await startup.Gate.WaitAsync(cancellationToken);
+            // Poll on Unity's context instead of queuing a SemaphoreSlim continuation on WebGL.
+            await LoadingOperation.RunAsync("PackageGate", () => WaitForPackageGateAsync(startup, cancellationToken));
             try
             {
                 CheckAvailable(cancellationToken);
@@ -48,8 +50,28 @@ namespace MiniGameKit.Assets.YooAsset
             }
             finally
             {
-                startup.Gate.Release();
+                startup.GateHeld = false;
             }
+        }
+
+        private static async Task WaitForPackageGateAsync(PackageStartup startup, CancellationToken token)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double nextWarning = 5;
+            while (startup.GateHeld)
+            {
+                token.ThrowIfCancellationRequested();
+                if (clock.Elapsed.TotalSeconds >= LoadingOperation.ResourceTimeoutSeconds)
+                    throw new TimeoutException("资源初始化仍在进行，请稍后重试。");
+                if (clock.Elapsed.TotalSeconds >= nextWarning)
+                {
+                    UnityEngine.Debug.LogWarning("[Rotation.Startup] stage=PackageGate status=waiting elapsedMs=" + clock.ElapsedMilliseconds);
+                    nextWarning += 5;
+                }
+                await Task.Yield();
+            }
+            token.ThrowIfCancellationRequested();
+            startup.GateHeld = true;
         }
 
         private async Task PreparePackageAsync(ResourcePackage target, PackageStartup startup, string configuration,
@@ -193,6 +215,15 @@ namespace MiniGameKit.Assets.YooAsset
             RequirePackage();
             if (waitForCompletion)
                 throw new NotSupportedException("YooAsset scene loading is asynchronous only.");
+            if (packageState.SceneCleanup != null)
+            {
+                if (!packageState.SceneCleanup.IsCompleted)
+                    throw new InvalidOperationException(packageState.SceneCleanupClock.Elapsed.TotalSeconds >= LoadingOperation.ResourceTimeoutSeconds
+                        ? "场景清理未能完成，请重新启动游戏。" : "上一次场景加载正在清理，请稍后重试。");
+                if (packageState.SceneCleanup.IsFaulted || packageState.SceneCleanup.IsCanceled)
+                    throw new InvalidOperationException("场景清理失败，请重新启动游戏。", packageState.SceneCleanup.Exception);
+                packageState.SceneCleanup = null;
+            }
             packageState.PrepareLoad(package, address);
             SceneHandle handle = package.LoadSceneAsync(address, mode);
             return new YooScenePackageOperation(handle, package, packageState, address);
@@ -213,7 +244,9 @@ namespace MiniGameKit.Assets.YooAsset
 
         private sealed class PackageStartup
         {
-            public readonly SemaphoreSlim Gate = new SemaphoreSlim(1, 1);
+            public bool GateHeld;
+            public Task SceneCleanup;
+            public System.Diagnostics.Stopwatch SceneCleanupClock;
             public string Configuration;
             private Dictionary<string, AssetInfo> failedAssets;
             private bool cleanupPending;
@@ -392,7 +425,15 @@ namespace MiniGameKit.Assets.YooAsset
                     return;
                 AssetHandle released = handle;
                 handle = null;
-                state.ReleaseHandle(owner, released, address);
+                if (released.IsDone) state.ReleaseHandle(owner, released, address);
+                else _ = ReleaseWhenCompleteAsync(released);
+            }
+
+            private async Task ReleaseWhenCompleteAsync(AssetHandle released)
+            {
+                try { await released.Task; }
+                catch (Exception error) { UnityEngine.Debug.LogWarning("[Rotation.Startup] lateAsset=" + address + " error=" + error.Message); }
+                finally { state.ReleaseHandle(owner, released, address); }
             }
         }
 
@@ -423,10 +464,29 @@ namespace MiniGameKit.Assets.YooAsset
 
                 SceneHandle released = handle;
                 handle = null;
-                if (released.SceneObject.IsValid() && released.SceneObject.isLoaded)
-                    released.UnloadAsync();
-                else
-                    state.ReleaseHandle(owner, released, address);
+                state.SceneCleanupClock = System.Diagnostics.Stopwatch.StartNew();
+                state.SceneCleanup = ReleaseWhenCompleteAsync(released);
+                _ = ObserveCleanupAsync(state.SceneCleanup);
+            }
+
+            private async Task ReleaseWhenCompleteAsync(SceneHandle released)
+            {
+                // A Single scene request cannot be aborted safely. Drain it before allowing retries.
+                try { await released.Task; }
+                catch { state.ReleaseHandle(owner, released, address); throw; }
+                if (!released.SceneObject.IsValid() || !released.SceneObject.isLoaded)
+                { state.ReleaseHandle(owner, released, address); return; }
+                var unload = released.UnloadAsync();
+                await unload.Task;
+                if (unload.Status != EOperationStatus.Succeed)
+                    throw new InvalidOperationException("Scene cleanup failed: " + address + ": " + unload.Error);
+            }
+
+            private static async Task ObserveCleanupAsync(Task task)
+            {
+                try { await LoadingOperation.RunAsync("SceneCleanup",
+                    () => LoadingOperation.WaitAsync(task, "SceneCleanup", CancellationToken.None, 0)); }
+                catch (Exception error) { UnityEngine.Debug.LogException(error); }
             }
         }
     }

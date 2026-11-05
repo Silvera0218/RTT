@@ -117,9 +117,11 @@ namespace MiniGameKit.UI
             ThrowIfDisposed();
             int version = visibilityVersion;
             LoadingView view = builtInView != null ? builtInView : viewHandle?.View;
-            if (view != null) await view.WaitForPresentationAsync(cancellationToken);
+            if (view != null) await MiniGameKit.Core.LoadingOperation.RunAsync("FirstPresentation",
+                () => view.WaitForPresentationAsync(cancellationToken));
             cancellationToken.ThrowIfCancellationRequested();
-            if (!isDisposed && version == visibilityVersion) Hide();
+            if (!isDisposed && version == visibilityVersion)
+            { SetProgress(1f, "加载完成"); Hide(); }
         }
 
         public async Task<bool> WaitForRetryAsync(string title, string message, bool canEditAccount, CancellationToken cancellationToken)

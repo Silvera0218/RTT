@@ -46,5 +46,20 @@ namespace Rotation
             catch (Exception error) { Error("UI/Sprites/" + name, error.Message + "; failed resource is skipped."); }
             return null;
         }
+
+        public Task<IAssetHandle<SpriteAtlas>> LoadRequiredAtlasAsync(IUISpriteAtlasService service, string name, CancellationToken token)
+            => LoadingOperation.RunAsync("Atlas/" + name, async () =>
+            {
+                token.ThrowIfCancellationRequested();
+                var handle = await service.LoadAsync(name, token);
+                try
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (handle?.Asset == null || handle.Asset.spriteCount == 0)
+                        throw new InvalidOperationException("必需图集缺失或为空：" + name);
+                    return handle;
+                }
+                catch { handle?.Dispose(); throw; }
+            });
     }
 }

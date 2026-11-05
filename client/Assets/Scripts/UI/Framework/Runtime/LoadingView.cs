@@ -71,18 +71,23 @@ namespace MiniGameKit.UI
             Coroutine routine = StartCoroutine(WaitForPresentation(completion));
             try
             {
-                using (token.Register(() => completion.TrySetCanceled())) await completion.Task;
+                using (token.Register(() => completion.TrySetCanceled()))
+                    await MiniGameKit.Core.LoadingOperation.WaitAsync(completion.Task, "FirstPresentation", token, 15);
             }
             finally
             {
                 if (this != null && routine != null) StopCoroutine(routine);
+                completion.TrySetCanceled();
                 presentationWaiters.Remove(completion);
             }
         }
 
         private static IEnumerator WaitForPresentation(TaskCompletionSource<bool> completion)
         {
-            yield return new WaitForEndOfFrame();
+            // EndOfFrame can stop in editor/batch views. Two player-loop turns give Canvas a render
+            // opportunity without making startup depend on that special yield instruction.
+            Canvas.ForceUpdateCanvases();
+            yield return null;
             yield return null;
             completion.TrySetResult(true);
         }

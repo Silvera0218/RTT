@@ -38,6 +38,7 @@ namespace Rotation.Battle
         private RotationAtlasSprites itemSprites;
         private CancellationTokenSource settlementRequest;
         private RotationBattleController controller;
+        private Action completeLoading;
         private RotationBattleSaveService saves;
         private RotationBattleSaveService tutorialSaves;
         private RotationBattleRules rules;
@@ -155,7 +156,17 @@ namespace Rotation.Battle
                 if (restartRun) state = null;
                 else if (!new RotationMainProgress(state, saves.BestTotalScore).HasProgress)
                 { RefreshMain(); return; }
-                await LoadBattleAsync(state, tutorial, token);
+                while (true)
+                {
+                    try { await LoadBattleAsync(state, tutorial, token); break; }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception error)
+                    {
+                        Leave(false);
+                        Debug.LogException(error);
+                        await loading.WaitForRetryAsync("战斗加载失败", "游戏资源准备失败，请重试。", false, token);
+                    }
+                }
             }
             catch (OperationCanceledException) { Leave(); }
             catch (Exception error)
@@ -168,70 +179,76 @@ namespace Rotation.Battle
         }
         private async Task LoadBattleAsync(RotationRunState state, bool tutorial, CancellationToken token, bool hideLoading = true)
         {
-            await loading.ShowAsync(token); loading.SetProgress(.3f, "正在准备战斗");
+            await loading.ShowAsync(token);
+            // Initial tutorial occupies the final part of startup; normal battle entry owns a fresh range.
+            float startProgress = hideLoading ? 0f : .8f;
+            void Report(float value, string message) => loading.SetProgress(startProgress + (.98f - startProgress) * value, message);
+            Report(0, "正在准备战斗");
             string[] atlasNames = { "CommonUI", "Block", "BattleUI", "Float", "Item" };
-            var atlasTasks = new Task<IAssetHandle<SpriteAtlas>>[atlasNames.Length];
-            using (var gate = new SemaphoreSlim(2))
+            var loadedAtlases = new IAssetHandle<SpriteAtlas>[atlasNames.Length];
+            using (var request = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
-                for (int i = 0; i < atlasNames.Length; i++)
+                int next = 0, completed = 0;
+                Exception failure = null;
+                async Task LoadNextAsync()
                 {
-                    atlasTasks[i] = LoadAtlasAsync(atlasNames[i], gate, token);
-                }
-
-                IAssetHandle<SpriteAtlas>[] loadedAtlases;
-                try
-                {
-                    loadedAtlases = await Task.WhenAll(atlasTasks);
-                    token.ThrowIfCancellationRequested();
-                }
-                catch
-                {
-                    for (int i = 0; i < atlasTasks.Length; i++)
+                    try
                     {
-                        if (atlasTasks[i].Status == TaskStatus.RanToCompletion)
+                        while (next < atlasNames.Length)
                         {
-                            atlasTasks[i].Result?.Dispose();
+                            request.Token.ThrowIfCancellationRequested();
+                            int index = next++;
+                            loadedAtlases[index] = await resources.LoadRequiredAtlasAsync(atlases, atlasNames[index], request.Token);
+                            request.Token.ThrowIfCancellationRequested();
+                            Report(.65f * ++completed / atlasNames.Length, "正在加载战斗资源");
                         }
                     }
-                    throw;
+                    catch (Exception error)
+                    {
+                        if (failure == null) failure = error;
+                        request.Cancel();
+                    }
                 }
-
-                for (int i = 0; i < atlasNames.Length; i++)
+                try
                 {
-                    IAssetHandle<SpriteAtlas> handle = loadedAtlases[i];
-                    if (handle != null) handles.Add(handle);
-                    if (atlasNames[i] == "Item") itemSprites = new RotationAtlasSprites(handle?.Asset, "Item");
+                    await Task.WhenAll(LoadNextAsync(), LoadNextAsync());
+                    token.ThrowIfCancellationRequested();
+                    if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                    for (int i = 0; i < loadedAtlases.Length; i++)
+                    {
+                        handles.Add(loadedAtlases[i]);
+                        loadedAtlases[i] = null;
+                    }
+                    itemSprites = new RotationAtlasSprites(handles[handles.Count - 1].Asset, "Item");
+                }
+                finally
+                {
+                    foreach (var handle in loadedAtlases) handle?.Dispose();
                 }
             }
-            battle = await loader.LoadAsync<BattleView>(RotationViews.Battle, token);
+            Report(.7f, "正在准备战斗界面");
+            battle = await LoadingOperation.RunAsync("BattleView", () => loader.LoadAsync<BattleView>(RotationViews.Battle, token));
             token.ThrowIfCancellationRequested();
             battle.View.ItemSprites = itemSprites;
             battle.View.Effects.StartSession();
-            Start(state, tutorial);
+            using (var measurement = LoadingOperation.Measure("BattleInitialize"))
+            { Start(state, tutorial); measurement.Complete(); }
+            Report(1, "正在准备画面");
             main.gameObject.SetActive(false);
-            if (hideLoading) loading.Hide();
+            if (hideLoading)
+            {
+                await loading.HideAfterPresentationAsync(token);
+                CompleteLoading();
+            }
         }
 
-        private async Task<IAssetHandle<SpriteAtlas>> LoadAtlasAsync(
-            string name,
-            SemaphoreSlim gate,
-            CancellationToken token)
+        public void CompleteLoading()
         {
-            bool entered = false;
-            try
-            {
-                await gate.WaitAsync(token);
-                entered = true;
-                return await resources.LoadOptionalAtlasAsync(atlases, name, token);
-            }
-            finally
-            {
-                if (entered)
-                {
-                    gate.Release();
-                }
-            }
+            var completion = completeLoading; completeLoading = null;
+            completion?.Invoke();
+            controller?.SetLoading(false);
         }
+        public void AbortLoading() => Leave(false);
         private void Start(RotationRunState state, bool tutorial = false)
         {
             controller?.Dispose(); controller = null;
@@ -242,7 +259,7 @@ namespace Rotation.Battle
             var itemAds = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(adSettings, false),
                 RotationPlatform.Current == RotationPlatformKind.Wechat, RewardedAdPlacement.ExtraChance);
             controller = new RotationBattleController(battle.View, eventSystem, model, rules, model.IsTutorial ? tutorialSaves : saves,
-                settings.Current.layout, itemAds);
+                settings.Current.layout, itemAds, prepareForLoading: true);
             if (state == null) RotationAudioService.Play(RotationSound.Phase);
             controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled;
             controller.TutorialCompleted += OnTutorialCompleted;
@@ -250,16 +267,21 @@ namespace Rotation.Battle
             controller.AdvertisementPlayed += OnAdvertisementPlayed;
             controller.TutorialStepChanged += OnTutorialStepChanged;
             controller.LevelAdvanced += OnLevelAdvanced;
-            if (model.IsTutorial) telemetry.RecordNewbieGuideStep((int)model.TutorialStep);
-            if (!model.IsTutorial)
+            // Commit entry only after presentation succeeds. A failed first frame must not count
+            // another challenge or overwrite a save when the player presses retry.
+            completeLoading = () =>
             {
-                int totalChallenge = state == null ? saves.BeginChallenge() : saves.TotalChallenges;
-                if (totalChallenge <= 0) totalChallenge = saves.BeginChallenge();
-                telemetry.RecordChallengeStart(totalChallenge, saves.BestTotalScore, saves.BestLevel);
-                telemetry.RecordPveStart(model.Snapshot.levelIndex + 1);
-            }
+                if (model.IsTutorial) telemetry.RecordNewbieGuideStep((int)model.TutorialStep);
+                else
+                {
+                    int totalChallenge = state == null ? saves.BeginChallenge() : saves.TotalChallenges;
+                    if (totalChallenge <= 0) totalChallenge = saves.BeginChallenge();
+                    telemetry.RecordChallengeStart(totalChallenge, saves.BestTotalScore, saves.BestLevel);
+                    telemetry.RecordPveStart(model.Snapshot.levelIndex + 1);
+                }
+                controller.Save();
+            };
             controller.SetApplicationPaused(applicationPaused);
-            controller.Save();
         }
 
         private void OnItemUsed(int itemId) => telemetry.RecordUseItem(itemId);
@@ -511,14 +533,16 @@ namespace Rotation.Battle
         {
             telemetry.RecordRoleLogout(0, saves.BestTotalScore, saves.BestLevel);
         }
-        public void Save() => controller?.Save();
+        public void Save() { if (completeLoading == null) controller?.Save(); }
         private void Leave(bool revealMain = true)
         {
+            bool entryCompleted = completeLoading == null;
+            completeLoading = null;
             var request = settlementRequest; settlementRequest = null;
             var page = settle; settle = null;
             var pausePage = pause; pause = null;
             var owner = controller; controller = null;
-            if (owner != null && !owner.IsTutorial)
+            if (entryCompleted && owner != null && !owner.IsTutorial)
             {
                 var state = owner.Snapshot;
                 RecordPveEnd(owner);
