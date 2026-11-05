@@ -51,7 +51,8 @@ namespace MiniGameKit.Template.Editor
                     if (AssetDatabase.IsValidFolder(collectPath)) Add(package, folder + "Assets", collectPath,
                         folder == "UI" ? nameof(RotationUiAssetFilter)
                             : folder == "Fonts" ? nameof(MiniGameKitFontDependencyFilterRule) : "CollectAll",
-                        folder.ToLowerInvariant());
+                        folder.ToLowerInvariant(), collectorType: folder == "Fonts"
+                            ? Y.ECollectorType.DependAssetCollector : Y.ECollectorType.MainAssetCollector);
                 }
                 ValidateAddresses();
                 EditorUtility.SetDirty(setting);
@@ -66,12 +67,14 @@ namespace MiniGameKit.Template.Editor
             }
         }
 
-        private static void Add(Y.AssetBundleCollectorPackage package, string group, string path, string filter, string tags, string packRule = "PackSeparately")
+        private static void Add(Y.AssetBundleCollectorPackage package, string group, string path, string filter, string tags,
+            string packRule = "PackSeparately", Y.ECollectorType collectorType = Y.ECollectorType.MainAssetCollector)
         {
             YooAssetCollectorService.AddGroup(package, group, new Y.AssetBundleCollector
             {
                 CollectPath = path.StartsWith("Assets/", StringComparison.Ordinal) ? path : Root + path,
-                CollectorType = Y.ECollectorType.MainAssetCollector,
+                // Shared fonts are loaded through prefab references, not package-relative addresses.
+                CollectorType = collectorType,
                 AddressRuleName = nameof(TemplateAddressRule), PackRuleName = packRule,
                 FilterRuleName = filter, AssetTags = tags
             });
