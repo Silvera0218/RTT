@@ -52,6 +52,15 @@ namespace Rotation.Levels
         public RotationCell[] AxisCells(int turns = 0) { EnsureAxis(); return cachedAxisTurns[(turns % 4 + 4) % 4]; }
         /// <summary>Union of the four shaft orientations; outlines cannot use these cells.</summary>
         public RotationCell[] AxisFootprint() { EnsureAxis(); return cachedAxisFootprint; }
+        /// <summary>Only record orientation when rotation changes the shaft's occupied cells.</summary>
+        public bool AxisNeedsOrientation
+        {
+            get
+            {
+                EnsureAxis();
+                return cachedAxisFootprint.Length != cachedAxisTurns[0].Length;
+            }
+        }
         private void EnsureAxis()
         {
             if (cachedAxisTurns != null && cachedAxisShape == axisShape && ReferenceEquals(cachedAxisSource, axisCells)

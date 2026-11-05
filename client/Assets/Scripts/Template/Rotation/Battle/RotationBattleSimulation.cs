@@ -668,7 +668,7 @@ namespace Rotation.Battle
                 cell.x = direction > 0 ? -cell.y : cell.y;
                 cell.y = direction > 0 ? x : -x;
             }
-            state.axisTurns = (state.axisTurns + direction + 4) % 4;
+            state.axisTurns = CurrentLevel.AxisNeedsOrientation ? (state.axisTurns + direction + 4) % 4 : 0;
             Emit(RotationBattleEventKind.Rotate, before, direction: direction);
             settlement = Settlement.Rotate;
         }
@@ -703,8 +703,9 @@ namespace Rotation.Battle
             if (!Enum.IsDefined(typeof(RotationTutorialStep), saved.tutorialStep)) throw new FormatException("新手引导步骤无效");
             ValidateItems(saved);
             bool tutorial = saved.tutorialStep != RotationTutorialStep.None;
-            if (saved.axisTurns < 0 || saved.axisTurns > 3 || tutorial && saved.axisTurns != 0) throw new FormatException("存档转轴方向无效");
-            var savedAxis = new HashSet<RotationCell>(tutorial ? RotationAxisGeometry.Cells(RotationAxisGeometry.Point) : levels.levels[saved.levelIndex].AxisCells(saved.axisTurns));
+            var level = tutorial ? TutorialLevel : levels.levels[saved.levelIndex];
+            if (saved.axisTurns < 0 || saved.axisTurns > 3 || !level.AxisNeedsOrientation && saved.axisTurns != 0) throw new FormatException("存档转轴方向无效");
+            var savedAxis = new HashSet<RotationCell>(level.AxisCells(saved.axisTurns));
             bool giantUnlocked = !tutorial && RotationShapes.IsGiantLevel(saved.levelIndex);
             bool cementUnlocked = !tutorial && RotationShapes.IsCementLevel(saved.levelIndex);
             bool waterUnlocked = !tutorial && RotationShapes.IsWaterLevel(saved.levelIndex);
@@ -718,7 +719,6 @@ namespace Rotation.Battle
                 || !waterUnlocked && (saved.current?.IsWater == true || saved.failedPiece?.IsWater == true
                     || saved.board != null && saved.board.Any(c => c?.IsWater == true)))
                 throw new FormatException("存档巨大方块无效");
-            var level = tutorial ? TutorialLevel : levels.levels[saved.levelIndex];
             if (saved.phaseIndex < 0 || saved.phaseIndex >= level.phases.Length || saved.levelId != level.id || saved.phaseId != level.phases[saved.phaseIndex].id
                 || saved.board == null || saved.bag == null || saved.bag.Count > 7 || saved.bag.Any(t => !RotationShapes.IsType(t))
                 || !RotationShapes.IsType(saved.next) || saved.lives < 0 || saved.lives > rules.InitialLives
