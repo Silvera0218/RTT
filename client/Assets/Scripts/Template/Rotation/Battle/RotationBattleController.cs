@@ -46,6 +46,9 @@ namespace Rotation.Battle
         private readonly Func<bool> moveDown;
         private bool loading;
         private bool Busy => loading || fall.Rapid || animation != null || animationQueue.Count > 0 || view.ScoreFeedback.IsBusy || view.ItemReward.IsBusy;
+        private int presentationFrame = -1;
+        private bool presentationMoving, presentationWasBusy;
+        private float presentationDelta;
         private bool disposed, notified;
         private readonly CancellationTokenSource itemLifetime = new CancellationTokenSource();
         private readonly RotationReviveAdAdapter itemAds;
@@ -182,8 +185,14 @@ namespace Rotation.Battle
         {
             if (disposed) return;
             if (loading) { if (layoutDirty) Render(); return; }
-            if (skipTutorialResumeDelta) { skipTutorialResumeDelta = false; delta = 0; }
             int boundary = inputBoundary;
+            if (Paused) { inputBlocker.Capture(input, false); return; }
+            AdvancePresentation(delta);
+            if (disposed) return;
+            if (Paused || boundary != inputBoundary) { inputBlocker.Capture(input, false); return; }
+            // Time spent resolving the previous action must not become a repeat/fall step on unlock.
+            delta = presentationWasBusy ? 0 : presentationDelta;
+            bool moving = presentationMoving;
             bool playing = model.Status == RotationRunStatus.Playing;
             bool gesturesEnabled = !Paused && !Busy && playing && held == null;
             var frame = inputBlocker.Capture(input, gesturesEnabled);
@@ -193,43 +202,10 @@ namespace Rotation.Battle
                 ClearInput(); frame = inputBlocker.Capture(input, false); boundary = inputBoundary;
                 if (playing && view.AdjustZoom(source.ZoomFactor)) layoutDirty = true;
             }
-            bool rewarding = view.ItemReward.IsBusy;
-            if (view.ItemReward.Tick(delta)) layoutDirty = true;
-            if (rewarding && !view.ItemReward.IsBusy) layoutDirty = true;
-            view.ScoreFeedback.Tick(delta);
-            view.Effects.RefreshScore();
-            bool moving = view.TickProjection(delta) || landing.Active || fall.Soft;
-            landing.Tick(delta); fall.TickSoft(delta);
-            if (rewarding)
+            if (Busy)
             {
-                fallTime = 0;
-                if (moving || layoutDirty) Render();
+                if ((moving || layoutDirty) && renderedFrame != source.FrameId) Render();
                 else view.RefreshParticles();
-                return;
-            }
-            if (fall.Rapid)
-            {
-                int distance = fall.GridDistance;
-                if (fall.TickRapid(delta, moveDown))
-                {
-                    view.CaptureFall(model, fall.OffsetY);
-                    ExecuteCommand(RotationBattleCommand.HardDrop, false, distance);
-                }
-                Render(); return;
-            }
-            if (animation != null || animationQueue.Count > 0)
-            {
-                if (animation == null) BeginNextAnimation();
-                if (animation == null) { Render(); if (!Busy) NotifySettlement(); return; }
-                animationTime += delta;
-                bool done = animation.Kind == RotationBattleEventKind.Rotate ? turn.Tick(delta) : animationTime >= animationDuration;
-                visual.TurnDegrees = turn.Degrees;
-                if (done && (animation.Kind != RotationBattleEventKind.Clear || !view.ScoreFeedback.IsBusy))
-                {
-                    if (animation.Kind == RotationBattleEventKind.Compact) RotationAudioService.Play(RotationSound.Gather);
-                    animation = null; BeginNextAnimation();
-                }
-                Render(); if (!Busy) NotifySettlement();
                 return;
             }
             if (!playing)
@@ -278,6 +254,47 @@ namespace Rotation.Battle
             if ((moving || layoutDirty) && renderedFrame != source.FrameId) Render();
             else view.RefreshParticles();
         }
+        private void AdvancePresentation(float delta)
+        {
+            // UI pointer callbacks may precede BattleView.Update. Both paths share exactly one advance.
+            if (presentationFrame == source.FrameId) return;
+            presentationFrame = source.FrameId;
+            if (skipTutorialResumeDelta) { skipTutorialResumeDelta = false; delta = 0; }
+            presentationDelta = delta;
+            presentationWasBusy = Busy;
+            bool rewarding = view.ItemReward.IsBusy;
+            if (view.ItemReward.Tick(delta)) layoutDirty = true;
+            if (rewarding && !view.ItemReward.IsBusy) layoutDirty = true;
+            view.ScoreFeedback.Tick(delta);
+            view.Effects.RefreshScore();
+            presentationMoving = view.TickProjection(delta) || landing.Active || fall.Soft;
+            landing.Tick(delta); fall.TickSoft(delta);
+            if (rewarding) { fallTime = 0; return; }
+            if (fall.Rapid)
+            {
+                int distance = fall.GridDistance;
+                if (fall.TickRapid(delta, moveDown))
+                {
+                    view.CaptureFall(model, fall.OffsetY);
+                    ExecuteCommand(RotationBattleCommand.HardDrop, false, distance);
+                }
+                Render(); return;
+            }
+            if (animation == null && animationQueue.Count == 0) return;
+            if (animation == null) BeginNextAnimation();
+            if (animation != null)
+            {
+                animationTime += delta;
+                bool done = animation.Kind == RotationBattleEventKind.Rotate ? turn.Tick(delta) : animationTime >= animationDuration;
+                visual.TurnDegrees = turn.Degrees;
+                if (done && (animation.Kind != RotationBattleEventKind.Clear || !view.ScoreFeedback.IsBusy))
+                {
+                    if (animation.Kind == RotationBattleEventKind.Compact) RotationAudioService.Play(RotationSound.Gather);
+                    animation = null; BeginNextAnimation();
+                }
+            }
+            Render();
+        }
         internal void SetLoading(bool value)
         {
             loading = value;
@@ -291,6 +308,10 @@ namespace Rotation.Battle
         }
         public void Press(RotationBattleCommandButton button, int pointerId)
         {
+            if (disposed || loading || Paused) return;
+            int boundary = inputBoundary;
+            AdvancePresentation(Time.unscaledDeltaTime);
+            if (disposed || Paused || boundary != inputBoundary) return;
             if (disposed || Paused || held != null || !source.CanPress(pointerId) || Busy || model.Status != RotationRunStatus.Playing) return;
             ClearInput(false);
             held = button; pressFrame = source.FrameId; repeatTime = view.Presentation.HoldDelay;

@@ -128,11 +128,22 @@ namespace MiniGameKit.Core.Input
                         recognizer.Cancel();
                     bool recognized = recognizer.Advance(pointer, sourceFrame.Time, out gesture);
                     if (pointer.Phase == PointerPhase.Ended || pointer.Phase == PointerPhase.Canceled)
+                    {
                         ownsPointer = false;
+                        // Preserve the old result while arming a fresh contact in this same frame.
+                        // It keeps its actual start position/time; no synthetic press or deferred replay.
+                        BeginPointer(hasTouch);
+                    }
                     return recognized;
                 }
                 CancelPointer();
             }
+            BeginPointer(hasTouch);
+            return false;
+        }
+
+        private void BeginPointer(bool hasTouch)
+        {
             for (int i = 0; i < sourceFrame.PointerCount; i++)
             {
                 PointerSample pointer = sourceFrame.GetPointer(i);
@@ -146,7 +157,6 @@ namespace MiniGameKit.Core.Input
                 recognizer.Begin(pointer, sourceFrame.Time);
                 break;
             }
-            return false;
         }
 
         private void CancelPointer()

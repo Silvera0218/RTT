@@ -36,11 +36,12 @@ namespace Rotation.Battle
     {
         private readonly IInputSource source;
         private readonly RotationViewZoomGesture zoom;
-        private readonly PointerSample[] pointer = new PointerSample[1];
+        // A frame may contain the old contact's release and the new contact's press.
+        private readonly PointerSample[] pointer = new PointerSample[2];
         private KeySample[] keys;
         private InputSourceFrame frame;
         private int capturedFrame;
-        private bool captured, ownsPointer, releaseNextFrame;
+        private bool captured, ownsPointer;
         private int primaryId;
         private PointerDevice primaryDevice;
         public int FrameId => source.FrameId;
@@ -48,7 +49,7 @@ namespace Rotation.Battle
         public bool SuppressSinglePointer => zoom.SuppressPointer;
         public RotationBattleInputSource(IInputSource source, IPointerBlocker blocker = null, float wheelStep = .06f)
         { this.source = source; zoom = new RotationViewZoomGesture(blocker, wheelStep); }
-        public void CancelZoomGesture() { zoom.Cancel(); ownsPointer = releaseNextFrame = false; }
+        public void CancelZoomGesture() { zoom.Cancel(); ownsPointer = false; }
         public bool CanPress(int id) { Capture(); return ownsPointer && primaryId == id; }
         public bool IsKeyHeld(UnityEngine.KeyCode key)
         {
@@ -60,7 +61,6 @@ namespace Rotation.Battle
         public InputSourceFrame Capture()
         {
             if (captured && capturedFrame == FrameId) return frame;
-            if (releaseNextFrame) { ownsPointer = false; releaseNextFrame = false; }
             var raw = source.Capture();
             zoom.Capture(raw);
             if (keys == null || keys.Length != raw.KeyCount) keys = new KeySample[raw.KeyCount];
@@ -68,14 +68,7 @@ namespace Rotation.Battle
             bool touch = false;
             for (int i = 0; i < raw.PointerCount; i++) if (raw.GetPointer(i).Device == PointerDevice.Touch) touch = true;
             if (ownsPointer && primaryDevice == PointerDevice.Mouse && touch) ownsPointer = false;
-            if (zoom.SuppressPointer) ownsPointer = releaseNextFrame = false;
-            if (!ownsPointer && !zoom.SuppressPointer)
-                for (int i = 0; i < raw.PointerCount; i++)
-                {
-                    var sample = raw.GetPointer(i);
-                    if (sample.Phase != PointerPhase.Began || touch && sample.Device == PointerDevice.Mouse) continue;
-                    primaryId = sample.PointerId; primaryDevice = sample.Device; ownsPointer = true; break;
-                }
+            if (zoom.SuppressPointer) ownsPointer = false;
             int count = 0;
             if (ownsPointer)
             {
@@ -84,11 +77,20 @@ namespace Rotation.Battle
                     var sample = raw.GetPointer(i);
                     if (sample.PointerId != primaryId || sample.Device != primaryDevice) continue;
                     pointer[0] = sample; count = 1;
-                    releaseNextFrame = sample.Phase == PointerPhase.Ended || sample.Phase == PointerPhase.Canceled;
+                    if (sample.Phase == PointerPhase.Ended || sample.Phase == PointerPhase.Canceled) ownsPointer = false;
                     break;
                 }
                 if (count == 0) ownsPointer = false;
             }
+            if (!ownsPointer && !zoom.SuppressPointer)
+                for (int i = 0; i < raw.PointerCount; i++)
+                {
+                    var sample = raw.GetPointer(i);
+                    if (sample.Phase != PointerPhase.Began || touch && sample.Device == PointerDevice.Mouse) continue;
+                    primaryId = sample.PointerId; primaryDevice = sample.Device; ownsPointer = true;
+                    pointer[count++] = sample;
+                    break;
+                }
             captured = true; capturedFrame = FrameId;
             return frame = new InputSourceFrame(raw.Time, raw.ScreenWidth, pointer, count, keys, keys.Length, raw.ScrollDelta, raw.ScrollPosition);
         }
