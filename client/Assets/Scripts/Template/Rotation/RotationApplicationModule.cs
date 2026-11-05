@@ -53,12 +53,32 @@ namespace Rotation
         public async Task ExecuteAsync(IServiceScope scope, CancellationToken token)
         {
             telemetry.RecordSignupTransform(RotationRegistrationStep.GameStarted);
-            Task dataInitialization = data.InitializeAsync(token);
-            Task audioInitialization = audio.InitializeAsync(token);
+            Task dataInitialization = InitializeStageAsync("Config", () => data.InitializeAsync(token));
+            Task audioInitialization = InitializeStageAsync("Audio", () => audio.InitializeAsync(token));
             await dataInitialization;
             telemetry.RecordSignupTransform(RotationRegistrationStep.ResourceLoaded);
             await audioInitialization;
             telemetry.RecordSignupTransform(RotationRegistrationStep.Initialized);
+        }
+        private static async Task InitializeStageAsync(string stage, System.Func<Task> initialize)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            UnityEngine.Debug.Log($"[Rotation.Startup] stage={stage} status=start");
+            try
+            {
+                await initialize();
+                UnityEngine.Debug.Log($"[Rotation.Startup] stage={stage} status=completed elapsedMs={clock.ElapsedMilliseconds}");
+            }
+            catch (System.OperationCanceledException)
+            {
+                UnityEngine.Debug.LogWarning($"[Rotation.Startup] stage={stage} status=cancelled elapsedMs={clock.ElapsedMilliseconds}");
+                throw;
+            }
+            catch (System.Exception error)
+            {
+                UnityEngine.Debug.LogError($"[Rotation.Startup] stage={stage} status=failed elapsedMs={clock.ElapsedMilliseconds} error={error}");
+                throw;
+            }
         }
         public Task RollbackAsync(IServiceScope scope, CancellationToken token) { audio.Dispose(); data.UnloadAll(); return Task.CompletedTask; }
         public void OnApplicationPause(bool paused) => battles?.SetApplicationPaused(paused);

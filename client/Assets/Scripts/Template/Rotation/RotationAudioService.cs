@@ -38,38 +38,45 @@ namespace Rotation
                 try
                 {
                     var sounds = (RotationSound[])Enum.GetValues(typeof(RotationSound));
-                    var loadTasks = new Task<IAssetHandle<AudioClip>>[sounds.Length];
-                    using (var gate = new SemaphoreSlim(MaxConcurrentLoads))
-                    {
-                        for (int i = 0; i < sounds.Length; i++)
-                        {
-                            loadTasks[i] = LoadClipAsync(sounds[i], request.Token, gate);
-                        }
+                    var loaded = new IAssetHandle<AudioClip>[sounds.Length];
+                    int nextIndex = 0;
 
-                        IAssetHandle<AudioClip>[] loaded;
-                        try
+                    // Both loops resume on Unity's main thread. No thread-pool wakeup is
+                    // needed to start the next clip when a load slot becomes available.
+                    async Task LoadNextClipsAsync()
+                    {
+                        while (nextIndex < sounds.Length)
                         {
-                            loaded = await Task.WhenAll(loadTasks);
+                            request.Token.ThrowIfCancellationRequested();
+                            int index = nextIndex++;
+                            loaded[index] = await LoadClipAsync(sounds[index], request.Token);
                         }
-                        catch
+                    }
+
+                    try
+                    {
+                        var workers = new Task[MaxConcurrentLoads];
+                        for (int i = 0; i < workers.Length; i++)
                         {
-                            for (int i = 0; i < loadTasks.Length; i++)
-                            {
-                                if (loadTasks[i].Status == TaskStatus.RanToCompletion)
-                                {
-                                    loadTasks[i].Result?.Dispose();
-                                }
-                            }
-                            throw;
+                            workers[i] = LoadNextClipsAsync();
                         }
+                        // Drain both workers before releasing their results on cancellation.
+                        await Task.WhenAll(workers);
+                        request.Token.ThrowIfCancellationRequested();
+                        if (disposed) throw new ObjectDisposedException(nameof(RotationAudioService));
 
                         for (int i = 0; i < sounds.Length; i++)
                         {
                             if (loaded[i] != null)
                             {
                                 clips.Add(sounds[i], loaded[i]);
+                                loaded[i] = null;
                             }
                         }
+                    }
+                    finally
+                    {
+                        for (int i = 0; i < loaded.Length; i++) loaded[i]?.Dispose();
                     }
                     initialized = true;
                 }
@@ -78,50 +85,35 @@ namespace Rotation
         }
         private async Task<IAssetHandle<AudioClip>> LoadClipAsync(
             RotationSound sound,
-            CancellationToken token,
-            SemaphoreSlim gate)
+            CancellationToken token)
         {
-            bool entered = false;
+            token.ThrowIfCancellationRequested();
+            IAssetHandle<AudioClip> handle = null;
             try
             {
-                await gate.WaitAsync(token);
-                entered = true;
+                handle = await assets.LoadAsync<AudioClip>(Address(sound), token);
                 token.ThrowIfCancellationRequested();
+                if (handle?.Asset == null)
+                {
+                    throw new InvalidOperationException("Audio clip is empty.");
+                }
 
-                IAssetHandle<AudioClip> handle = null;
-                try
-                {
-                    handle = await assets.LoadAsync<AudioClip>(Address(sound), token);
-                    token.ThrowIfCancellationRequested();
-                    if (handle?.Asset == null)
-                    {
-                        throw new InvalidOperationException("Audio clip is empty.");
-                    }
-
-                    IAssetHandle<AudioClip> result = handle;
-                    handle = null;
-                    return result;
-                }
-                catch (OperationCanceledException) when (token.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception error)
-                {
-                    diagnostics.Error(Address(sound), error.Message + "; sound is skipped.");
-                    return null;
-                }
-                finally
-                {
-                    handle?.Dispose();
-                }
+                IAssetHandle<AudioClip> result = handle;
+                handle = null;
+                return result;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception error)
+            {
+                diagnostics.Error(Address(sound), error.Message + "; sound is skipped.");
+                return null;
             }
             finally
             {
-                if (entered)
-                {
-                    gate.Release();
-                }
+                handle?.Dispose();
             }
         }
 
