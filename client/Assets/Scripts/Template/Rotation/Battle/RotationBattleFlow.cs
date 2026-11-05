@@ -232,7 +232,7 @@ namespace Rotation.Battle
             battle.View.ItemSprites = itemSprites;
             battle.View.Effects.StartSession();
             using (var measurement = LoadingOperation.Measure("BattleInitialize"))
-            { Start(state, tutorial); measurement.Complete(); }
+            { Start(state, tutorial, waitForPresentation: true); measurement.Complete(); }
             Report(1, "正在准备画面");
             main.gameObject.SetActive(false);
             if (hideLoading)
@@ -249,7 +249,7 @@ namespace Rotation.Battle
             controller?.SetLoading(false);
         }
         public void AbortLoading() => Leave(false);
-        private void Start(RotationRunState state, bool tutorial = false)
+        private void Start(RotationRunState state, bool tutorial = false, bool waitForPresentation = false)
         {
             controller?.Dispose(); controller = null;
             var model = state != null ? new RotationBattleSimulation(levels, rules, state, items)
@@ -282,6 +282,9 @@ namespace Rotation.Battle
                 controller.Save();
             };
             controller.SetApplicationPaused(applicationPaused);
+            // Tutorial exit and settlement restart reuse the prepared view. They have no Loading
+            // completion callback; only LoadBattleAsync keeps entry locked until presentation.
+            if (!waitForPresentation) CompleteLoading();
         }
 
         private void OnItemUsed(int itemId) => telemetry.RecordUseItem(itemId);
