@@ -8,7 +8,7 @@ using UnityEngine.UI;
 
 namespace MiniGameKit.Template.Editor
 {
-    /// <summary>Creates guide controls in assets. Existing authored rectangles are preserved on rebind.</summary>
+    /// <summary>Existing tutorials use serialized references. Creation is a separate, explicit editor action.</summary>
     public static class RotationTutorialSetup
     {
         private static readonly string[] HudPaths = { "Panel/TopArea/TotalScore", "Panel/TopArea/ScoreTitle", "Panel/TopArea/Score",
@@ -16,11 +16,36 @@ namespace MiniGameKit.Template.Editor
             "Panel/LeftArea/NextBlock", "Panel/LeftArea/NextBlockBg", "Panel/LeftArea/BlockCountBg" };
 
         private static readonly (string field, string node, string sprite)[] GuideBindings = {
-            ("rightGuide", "RightGuide", "tutorial_move_guide"), ("leftGuide", "LeftGuide", "tutorial_move_guide"),
-            ("dropGuideA", "DropGuideA", "tutorial_action_guide"), ("dropGuideB", "DropGuideB", "tutorial_action_guide"),
+            ("dropGuideA", "DropGuideA", "tutorial_action_guide"),
             ("blockGuide", "BlockGuide", "黄色方块 拷贝 3"), ("fingerGuide", "FingerGuide", "图层 16") };
 
         public static void BindBattle(GameObject root)
+        {
+            ValidateExisting(root, false);
+        }
+
+        [MenuItem("MiniGameKit/Rotation/Tutorial/Create Initial UI")]
+        public static void CreateInitialUI()
+        {
+            var root = PrefabUtility.LoadPrefabContents(RotationBattleSetup.BattlePath);
+            try
+            {
+                var battleView = root.GetComponent<BattleView>();
+                if (battleView == null) throw new InvalidOperationException("BattleView component is missing; cannot create tutorial UI.");
+                var fields = new SerializedObject(battleView);
+                if (fields.FindProperty("tutorial").objectReferenceValue != null
+                    || root.GetComponentsInChildren<RotationTutorialView>(true).Length != 0
+                    || Node(root.transform, "Panel").Find("Tutorial") != null)
+                    throw new InvalidOperationException("Tutorial UI already exists. Repair its serialized references in the Inspector; initial creation will not replace it.");
+                GenerateInitialUI(root);
+                ValidateExisting(root, true);
+                if (PrefabUtility.SaveAsPrefabAsset(root, RotationBattleSetup.BattlePath) == null)
+                    throw new InvalidOperationException("Failed to save the generated tutorial prefab.");
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+
+        private static void GenerateInitialUI(GameObject root)
         {
             var font = Required<TMP_Text>(root, "Panel/TopArea/Score/Aim");
             var panel = Node(root.transform, "Panel");
@@ -30,30 +55,21 @@ namespace MiniGameKit.Template.Editor
             var fields = new SerializedObject(view);
             Set(fields, "stepText", Label(overlay, "Step", font, new Vector2(.5f, 1), new Vector2(0, -275), new Vector2(900, 60), 48, "第0关 · 01 / 02 · 重心与旋转", autoSize: false));
             Set(fields, "titleText", Label(overlay, "Title", font, new Vector2(.5f, 1), new Vector2(0, -355), new Vector2(900, 100), 60, "把方块放到右边", autoSize: false));
-            Set(fields, "copyText", Label(overlay, "Copy", font, new Vector2(.5f, 1), new Vector2(0, -465), new Vector2(900, 140), 48, "右移一次，再点下落。看看结构会怎么转。", autoSize: false));
+            Set(fields, "copyText", Label(overlay, "Tip", font, new Vector2(.5f, 1), new Vector2(0, -465), new Vector2(900, 140), 48, "右移一次，再点下落。看看结构会怎么转。", autoSize: false));
             var next = GuideButton(overlay, "Next", font, new Vector2(.5f, .22f), Vector2.zero, new Vector2(520, 120), "重试进入第1关", "btn_green");
             next.gameObject.SetActive(false); Set(fields, "nextButton", next);
             foreach (var binding in GuideBindings)
             {
-                var node = Node(overlay, binding.node) as RectTransform;
-                if (node == null) throw new InvalidOperationException("Tutorial guide rectangle missing: " + binding.node);
-                var image = node.GetComponent<Image>();
-                if (image == null) throw new InvalidOperationException("Tutorial guide image missing: " + binding.node);
+                var node = Child(overlay, binding.node, Vector2.one * .5f, Vector2.one * .5f,
+                    Vector2.zero, Vector2.one * (binding.field == "fingerGuide" ? 192 : 204));
+                var image = node.gameObject.AddComponent<Image>();
                 image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/BattleUI/" + binding.sprite + ".png")
                     ?? throw new InvalidOperationException("Tutorial PSD sprite missing: " + binding.sprite);
                 image.color = Color.white;
-                foreach (var selectable in node.GetComponents<Selectable>()) UnityEngine.Object.DestroyImmediate(selectable);
-                var sound = node.GetComponent<RotationButtonSound>();
-                if (sound != null) UnityEngine.Object.DestroyImmediate(sound);
                 image.raycastTarget = false; node.gameObject.SetActive(false);
                 Set(fields, binding.field, node);
             }
             fields.FindProperty("fingerTip").vector2Value = new Vector2(.06f, .96f);
-            foreach (string obsolete in new[] { "TargetMarker", "ControlMarker", "Skip", "DownGuide" })
-            {
-                var node = overlay.Find(obsolete);
-                if (node != null) UnityEngine.Object.DestroyImmediate(node.gameObject);
-            }
             var hud = fields.FindProperty("normalHud"); hud.arraySize = HudPaths.Length;
             for (int i = 0; i < HudPaths.Length; i++) hud.GetArrayElementAtIndex(i).objectReferenceValue = Node(root.transform, HudPaths[i]).gameObject;
             fields.ApplyModifiedPropertiesWithoutUndo();
@@ -66,39 +82,63 @@ namespace MiniGameKit.Template.Editor
         public static void Validate()
         {
             var battle = AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.BattlePath);
-            var view = Required<RotationTutorialView>(battle, "Panel/Tutorial");
-            view.ValidateBindings();
-            if (view.gameObject.activeSelf
-                || new SerializedObject(battle.GetComponent<BattleView>()).FindProperty("tutorial").objectReferenceValue != view)
-                throw new InvalidOperationException("Tutorial overlay binding or default visibility is invalid.");
+            ValidateExisting(battle, true);
+        }
+
+        private static void ValidateExisting(GameObject root, bool checkDefaultVisibility)
+        {
+            if (root == null || root.GetComponent<BattleView>() == null)
+                throw new InvalidOperationException("BattleView prefab or component is missing.");
+            var battle = new SerializedObject(root.GetComponent<BattleView>());
+            var view = Reference<RotationTutorialView>(battle, "tutorial", root.transform);
             var fields = new SerializedObject(view);
-            foreach (var binding in new[] { ("stepText", "Step"), ("titleText", "Title"), ("copyText", "Copy") })
-                if (fields.FindProperty(binding.Item1).objectReferenceValue != Required<TMP_Text>(battle, "Panel/Tutorial/" + binding.Item2))
-                    throw new InvalidOperationException("Tutorial text binding is invalid: " + binding.Item1);
-            var next = Required<Button>(battle, "Panel/Tutorial/Next");
-            if (fields.FindProperty("nextButton").objectReferenceValue != next || next.targetGraphic != next.GetComponent<Image>() || next.gameObject.activeSelf)
+            var boundNodes = new System.Collections.Generic.HashSet<Transform>();
+            foreach (var name in new[] { "stepText", "titleText", "copyText" })
+                if (!boundNodes.Add(Reference<TMP_Text>(fields, name, view.transform).transform))
+                    throw new InvalidOperationException("Tutorial fields must reference distinct nodes: " + name);
+            var next = Reference<Button>(fields, "nextButton", view.transform);
+            if (next.targetGraphic == null || next.targetGraphic != next.GetComponent<Image>() || !boundNodes.Add(next.transform))
                 throw new InvalidOperationException("Tutorial completion retry binding is invalid.");
             foreach (var binding in GuideBindings)
-                if (fields.FindProperty(binding.field).objectReferenceValue != Node(view.transform, binding.node)
-                    || Node(view.transform, binding.node).gameObject.activeSelf
-                    || Required<Image>(battle, "Panel/Tutorial/" + binding.node).sprite?.name != binding.sprite)
-                    throw new InvalidOperationException("Tutorial guide binding or default visibility is invalid: " + binding.field);
-            foreach (string obsolete in new[] { "TargetMarker", "ControlMarker", "Skip", "DownGuide" })
-                if (view.transform.Find(obsolete) != null) throw new InvalidOperationException("Obsolete tutorial node: " + obsolete);
+            {
+                var guide = Reference<RectTransform>(fields, binding.field, view.transform);
+                if (!boundNodes.Add(guide)) throw new InvalidOperationException("Tutorial fields must reference distinct nodes: " + binding.field);
+                var image = guide.GetComponent<Image>();
+                if (image == null || image.sprite == null || image.raycastTarget || guide.GetComponent<Selectable>() != null)
+                    throw new InvalidOperationException("Tutorial guide requires a non-interactive Image with a sprite: " + binding.field);
+                if (checkDefaultVisibility && guide.gameObject.activeSelf)
+                    throw new InvalidOperationException("Tutorial guide must be hidden by default: " + binding.field);
+            }
             var hud = fields.FindProperty("normalHud");
-            if (hud.arraySize != HudPaths.Length) throw new InvalidOperationException("Tutorial HUD bindings are invalid.");
-            for (int i = 0; i < HudPaths.Length; i++)
-                if (hud.GetArrayElementAtIndex(i).objectReferenceValue != Node(battle.transform, HudPaths[i]).gameObject)
-                    throw new InvalidOperationException("Tutorial HUD binding is invalid: " + HudPaths[i]);
+            if (hud.arraySize == 0) throw new InvalidOperationException("Tutorial normalHud references are missing.");
+            for (int i = 0; i < hud.arraySize; i++)
+            {
+                var target = hud.GetArrayElementAtIndex(i).objectReferenceValue as GameObject;
+                if (target == null || target == root || !target.transform.IsChildOf(root.transform)
+                    || target.transform.IsChildOf(view.transform) || view.transform.IsChildOf(target.transform))
+                    throw new InvalidOperationException("Tutorial normalHud[" + i + "] must reference a HUD node in this prefab outside the tutorial hierarchy.");
+            }
+            view.ValidateBindings();
+            if (checkDefaultVisibility && (view.gameObject.activeSelf || next.gameObject.activeSelf))
+                throw new InvalidOperationException("Tutorial overlay and retry button must be hidden by default.");
             foreach (var graphic in view.GetComponentsInChildren<Graphic>(true))
                 if (graphic.raycastTarget && graphic != next.targetGraphic)
                     throw new InvalidOperationException("Tutorial decoration intercepts board input: " + graphic.name);
         }
 
+        private static T Reference<T>(SerializedObject fields, string name, Transform owner) where T : Component
+        {
+            var value = fields.FindProperty(name)?.objectReferenceValue as T;
+            if (value == null || value.transform == owner || !value.transform.IsChildOf(owner))
+                throw new InvalidOperationException(fields.targetObject.GetType().Name + "." + name
+                    + " is missing or outside its owner hierarchy. Assign the existing component in the Inspector; no node was created.");
+            return value;
+        }
+
         private static RectTransform Child(Transform parent, string name, Vector2 min, Vector2 max, Vector2 position, Vector2 size)
         {
             var node = parent.Find(name) as RectTransform;
-            if (node != null) return node;
+            if (node != null) throw new InvalidOperationException("Initial tutorial creation found an existing node: " + name);
             node = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
             node.gameObject.layer = 5; node.SetParent(parent, false);
             node.anchorMin = min; node.anchorMax = max; node.anchoredPosition = position; node.sizeDelta = size;
