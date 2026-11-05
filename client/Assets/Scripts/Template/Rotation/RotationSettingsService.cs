@@ -13,6 +13,8 @@ namespace Rotation
         public const float DefaultSoundVolume = .5f;
         public int version = 1;
         public bool soundEnabled = true;
+        // Missing in legacy JSON => false: vibration is enabled without resetting other settings.
+        public bool vibrationDisabled;
         // Retained while muted; dragging to zero resets the next enable to the default.
         public float soundVolume = DefaultSoundVolume;
         public BattleLayout layout = BattleLayout.A;
@@ -36,6 +38,7 @@ namespace Rotation
         private readonly IStringStore store;
         private RotationLocalSettings current = new RotationLocalSettings();
         public RotationLocalSettings Current => current.Copy();
+        public bool VibrationEnabled => !current.vibrationDisabled;
 
         public RotationSettingsService(IStringStore store)
         {

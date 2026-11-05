@@ -419,6 +419,7 @@ namespace Rotation.Battle
             {
                 case RotationBattleEventKind.Lock: RotationAudioService.Play(RotationSound.Land); break;
                 case RotationBattleEventKind.Miss:
+                    if (applicationFocused && !applicationPaused && !Paused) RotationHapticsService.PlayHpLoss();
                     view.PlayHpLoss(entry.Lives + 1, entry.Lives);
                     RotationAudioService.Play(RotationSound.Miss); break;
                 case RotationBattleEventKind.Rotate: RotationAudioService.Play(RotationSound.Turn); break;

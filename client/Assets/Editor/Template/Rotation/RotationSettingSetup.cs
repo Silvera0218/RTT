@@ -11,8 +11,8 @@ namespace MiniGameKit.Template.Editor
     public static class RotationSettingSetup
     {
         public const string Path = "Assets/YooAssets/DefaultPackage/UIPrefab/SettingView.prefab";
-        private static readonly string[] Buttons = { "SoundBtn", "PlanA", "PlanB", "ComfirmBtn", "CloseBtn" };
-        private static readonly string[] Fields = { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton" };
+        private static readonly string[] Buttons = { "SoundBtn", "PlanA", "PlanB", "ComfirmBtn", "CloseBtn", "VibrationBtn" };
+        private static readonly string[] Fields = { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton", "vibrationButton" };
 
         [MenuItem("MiniGameKit/Rotation/Setting/Rebind Prefabs")]
         public static void Rebind()
@@ -36,6 +36,8 @@ namespace MiniGameKit.Template.Editor
                 slider.SetValueWithoutNotify(RotationLocalSettings.DefaultSoundVolume);
                 Set(fields, "soundSlider", slider);
                 var percent = Get<TMP_Text>(root, "Panel/PercentText"); percent.text = "50%"; Set(fields, "percentText", percent);
+                var vibration = Get<TMP_Text>(root, "Panel/VibrationBtn/Text");
+                vibration.text = "震动：开"; Set(fields, "vibrationText", vibration);
                 Set(fields, "soundOn", Node(root, "Panel/SoundBtn/SoundOn").gameObject);
                 Set(fields, "soundOff", Node(root, "Panel/SoundBtn/SoundOff").gameObject);
                 Node(root, "Panel/SoundBtn/SoundOn").gameObject.SetActive(true);
@@ -74,6 +76,8 @@ namespace MiniGameKit.Template.Editor
                     throw new InvalidOperationException("Settings button binding mismatch: " + Buttons[i]);
             }
             var slider = Get<Slider>(root, "Panel/Slider");
+            if (fields.FindProperty("vibrationText").objectReferenceValue != Get<TMP_Text>(root, "Panel/VibrationBtn/Text"))
+                throw new InvalidOperationException("Settings vibration label binding mismatch.");
             if (slider.fillRect != Get<RectTransform>(root, "Panel/Slider/Fill Area/Fill")
                 || slider.handleRect != Get<RectTransform>(root, "Panel/Slider/Handle/Handle")
                 || !slider.interactable || slider.minValue != 0 || slider.maxValue != 1 || slider.wholeNumbers)

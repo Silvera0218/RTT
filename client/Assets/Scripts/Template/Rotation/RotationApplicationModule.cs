@@ -15,6 +15,7 @@ namespace Rotation
     {
         private DataManager data;
         private RotationAudioService audio;
+        private RotationHapticsService haptics;
         private Battle.RotationBattleFlow battles;
         private RotationTelemetryService telemetry;
         private readonly UnityEngine.EventSystems.EventSystem eventSystem;
@@ -28,6 +29,8 @@ namespace Rotation
         {
             var settings = new RotationSettingsService(new PlayerPrefsStringStore());
             registry.Register(settings);
+            haptics = new RotationHapticsService(settings);
+            registry.Register(haptics);
             telemetry = RotationTelemetryRuntimeFactory.Create();
             registry.Register<IRotationTelemetryService>(telemetry);
             RuntimeAudio.Configure(servicesRoot);
@@ -80,8 +83,8 @@ namespace Rotation
                 throw;
             }
         }
-        public Task RollbackAsync(IServiceScope scope, CancellationToken token) { audio.Dispose(); data.UnloadAll(); return Task.CompletedTask; }
-        public void OnApplicationPause(bool paused) => battles?.SetApplicationPaused(paused);
+        public Task RollbackAsync(IServiceScope scope, CancellationToken token) { haptics?.Dispose(); audio.Dispose(); data.UnloadAll(); return Task.CompletedTask; }
+        public void OnApplicationPause(bool paused) { haptics?.SetPaused(paused); battles?.SetApplicationPaused(paused); }
         public void OnApplicationQuit()
         {
             battles?.Save();
@@ -89,6 +92,6 @@ namespace Rotation
             else telemetry?.RecordRoleLogout(0, 0, 0);
             telemetry?.Flush();
         }
-        public void Shutdown() { battles?.Dispose(); telemetry?.Dispose(); RuntimeAudio.Clear(); audio?.Dispose(); }
+        public void Shutdown() { haptics?.Dispose(); battles?.Dispose(); telemetry?.Dispose(); RuntimeAudio.Clear(); audio?.Dispose(); }
     }
 }

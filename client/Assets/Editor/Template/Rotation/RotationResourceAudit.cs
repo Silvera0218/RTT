@@ -70,7 +70,7 @@ namespace MiniGameKit.Template.Editor
             Check(errors, "Built-in startup Loading", ValidateStartupLoading);
             CheckPage(errors, "LoginView", typeof(LoginView), new[] { "accountInput", "loginButton" });
             CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "settingButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits" });
-            CheckPage(errors, "SettingView", typeof(SettingView), new[] { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton", "soundSlider", "percentText", "soundOn", "soundOff", "planAImage", "planBImage", "mask" });
+            CheckPage(errors, "SettingView", typeof(SettingView), new[] { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton", "vibrationButton", "vibrationText", "soundSlider", "percentText", "soundOn", "soundOff", "planAImage", "planBImage", "mask" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
             CheckPage(errors, "PauseView", typeof(PauseView), new[] { "continueButton", "returnButton", "closeButton", "mask" });
             CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "totalScore", "levelScore", "goalScore", "dropCount", "progress", "hearts", "pauseButton", "sharedCommands", "fastDropA", "fastDropB", "itemGroup", "itemSlots", "tutorial" });
