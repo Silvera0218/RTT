@@ -149,8 +149,9 @@ namespace Rotation.Battle
             rewardId = null;
             events.Clear();
             if (IsTutorial || state.status != RotationRunStatus.LevelComplete) return false;
-            rewardId = GrantStageItem();
             state.levelIndex++; state.phaseIndex = 0; state.axisTurns = 0;
+            InitializeItems();
+            rewardId = GrantStageItem();
             state.levelRevives = 0;
             if (state.nextGiant && !RotationShapes.IsGiantLevel(state.levelIndex)
                 || RotationShapes.IsCement(state.nextColor) && !RotationShapes.IsCementLevel(state.levelIndex)

@@ -67,6 +67,7 @@ namespace Rotation.Battle
         public bool Paused { get; private set; }
         public bool HasPendingMotion => Busy || view.Effects.IsHpLossPlaying;
         public bool IsTutorial => model.IsTutorial;
+        public bool ItemsEnabled => model.ItemsEnabled;
         public bool CanCompleteTutorial => !disposed && IsTutorial && model.TutorialStep == RotationTutorialStep.Done
             && tutorialTransitionStarted && tutorialTransitionTime >= TutorialTransitionSeconds && !Paused && !Busy;
         public RotationRunState Snapshot => model.Snapshot;
@@ -84,8 +85,8 @@ namespace Rotation.Battle
         public event Action<int> LevelAdvanced;
         public void RequestTutorialCompletion() { if (CanCompleteTutorial) { ClearInput(); TutorialCompleted?.Invoke(); } }
         public RotationItemCatalog Items => model.Items;
-        public bool HasItemAdRetry(string id) => itemAdRetry.HasCredit(id);
-        public bool CanUseItem(int index) => !disposed && !Paused && !Busy && !itemAdRetry.Pending
+        public bool HasItemAdRetry(string id) => ItemsEnabled && itemAdRetry.HasCredit(id);
+        public bool CanUseItem(int index) => !disposed && ItemsEnabled && !Paused && !Busy && !itemAdRetry.Pending
             && model.CanApplyItem(model.Items.AtSlot(index)?.Id);
         public void UseItem(int index) => TryUseItem(index);
         public bool TryUseItem(int index)
@@ -217,7 +218,7 @@ namespace Rotation.Battle
         public void Tick(float delta)
         {
             TickBattle(delta);
-            if (!disposed) TickItemHints(delta);
+            if (!disposed && ItemsEnabled) TickItemHints(delta);
         }
         private void TickBattle(float delta)
         {
@@ -313,7 +314,7 @@ namespace Rotation.Battle
             presentationDelta = delta;
             presentationWasBusy = Busy;
             bool rewarding = view.ItemReward.IsBusy;
-            if (view.ItemReward.Tick(delta)) { layoutDirty = true; view.ItemRewardArrived(); }
+            if (ItemsEnabled && view.ItemReward.Tick(delta)) { layoutDirty = true; view.ItemRewardArrived(); }
             if (rewarding && !view.ItemReward.IsBusy) layoutDirty = true;
             view.ScoreFeedback.Tick(delta);
             view.Effects.RefreshScore();

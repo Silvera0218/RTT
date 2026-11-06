@@ -120,7 +120,10 @@ namespace Rotation.Battle
             }
         }
         internal void Prewarm(RotationBattleSimulation model)
-        { board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal, model.BoardCapacity); itemReward.Prewarm(); }
+        {
+            board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal, model.BoardCapacity);
+            if (model.ItemsEnabled) itemReward.Prewarm();
+        }
         public void ValidateRuntimeBindings()
         {
             if (tutorial == null) throw new InvalidOperationException("BattleView.tutorial is missing. Rebind Rotation/Battle prefabs.");
@@ -150,8 +153,8 @@ namespace Rotation.Battle
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float animationProgress = 1, RotationBattleVisualFrame visual = null)
         {
             var state = model.PresentationState;
-            if (itemGroup != null) itemGroup.SetActive(!model.IsTutorial);
-            if (itemSlots != null) for (int i = 0; i < itemSlots.Length; i++) if (itemSlots[i] != null)
+            if (itemGroup != null) itemGroup.SetActive(model.ItemsEnabled);
+            if (model.ItemsEnabled && itemSlots != null) for (int i = 0; i < itemSlots.Length; i++) if (itemSlots[i] != null)
             {
                 var item = model.Items.AtSlot(i);
                 int quantity = item == null ? 0 : model.ItemCount(item.Id);
@@ -185,7 +188,10 @@ namespace Rotation.Battle
         public void PlayItemReward(string id)
         {
             StopItemFeedback(); rewardSlot = -1;
-            if (string.IsNullOrEmpty(id) || controller == null || controller.IsTutorial) return;
+            if (string.IsNullOrEmpty(id) || controller == null || !controller.ItemsEnabled) return;
+            // First unlock happens on entering level 2; prepare the reward only now.
+            if (itemGroup != null) itemGroup.SetActive(true);
+            itemReward.Prewarm();
             for (int i = 0; i < itemSlots.Length; i++)
             {
                 var item = controller.Items.AtSlot(i);
@@ -224,7 +230,7 @@ namespace Rotation.Battle
         public void ShowTutorialInputRetry() => tutorial.ShowInputRetry();
         public void PlayItemUsed(string id)
         {
-            if (string.IsNullOrEmpty(id) || controller == null || controller.IsTutorial) return;
+            if (string.IsNullOrEmpty(id) || controller == null || !controller.ItemsEnabled) return;
             for (int i = 0; i < itemSlots.Length; i++)
             {
                 if (controller.Items.AtSlot(i)?.Id != id || itemSlots[i] == null) continue;

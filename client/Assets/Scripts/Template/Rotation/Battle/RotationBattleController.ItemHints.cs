@@ -27,7 +27,7 @@ namespace Rotation.Battle
             if (itemHintFrame == source.FrameId) return;
             itemHintFrame = source.FrameId;
             bool visible = view.isActiveAndEnabled;
-            bool available = visible && !loading && !Paused && !IsTutorial && applicationFocused && !applicationPaused
+            bool available = visible && !loading && !Paused && ItemsEnabled && applicationFocused && !applicationPaused
                 && !itemAdPending && model.Status == RotationRunStatus.Playing;
             if (!available)
             {

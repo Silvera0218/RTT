@@ -9,9 +9,14 @@ namespace Rotation.Battle
     {
         private readonly RotationItemCatalog catalog;
         public RotationItemCatalog Items => catalog;
-        public RotationInventoryEntry[] Inventory => state.inventory.Where(i => catalog.IsVisible(i.id)).Select(i => i.Clone()).ToArray();
+        // levelIndex is zero-based; tutorial and formal level 1 have no item system.
+        public bool ItemsEnabled => !IsTutorial && state.levelIndex >= 1;
+        public RotationInventoryEntry[] Inventory => ItemsEnabled
+            ? state.inventory.Where(i => catalog.IsVisible(i.id)).Select(i => i.Clone()).ToArray()
+            : Array.Empty<RotationInventoryEntry>();
         public int ItemCount(string id)
         {
+            if (!ItemsEnabled) return 0;
             int count = 0;
             foreach (var entry in state.inventory)
                 if (entry.id == id) count = checked(count + entry.count);
@@ -28,7 +33,7 @@ namespace Rotation.Battle
         private void InitializeItems()
         {
             if (state.inventory == null) state.inventory = new List<RotationInventoryEntry>();
-            if (state.itemsInitialized) return;
+            if (!ItemsEnabled || state.itemsInitialized) return;
             state.itemRandomState = state.randomState ^ 0x9e3779b9u;
             state.itemsInitialized = true;
         }
@@ -36,7 +41,7 @@ namespace Rotation.Battle
         { state.itemRandomState = unchecked(state.itemRandomState * 1664525u + 1013904223u); return state.itemRandomState / 4294967296.0; }
         public bool GrantItem(string id, int count = 1)
         {
-            if (IsTutorial || !catalog.IsVisible(id) || count <= 0) return false;
+            if (!ItemsEnabled || !catalog.IsVisible(id) || count <= 0) return false;
             var entry = state.inventory.FirstOrDefault(i => i.id == id);
             if (entry == null) state.inventory.Add(new RotationInventoryEntry { id = id, count = count });
             else entry.count = checked(entry.count + count);
@@ -89,8 +94,9 @@ namespace Rotation.Battle
         public bool CanUseItemAt(int index) => CanUseItem(catalog.AtSlot(index)?.Id);
         public bool CanApplyItem(string id)
         {
+            if (!ItemsEnabled) return false;
             var item = catalog.Get(id);
-            if (IsTutorial || state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
+            if (state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
             if (!catalog.IsVisible(id) || !catalog.IsUnlocked(item, state.levelIndex)) return false;
             if (item.Special) return !state.current.IsCement && !state.current.IsWater && item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
@@ -225,6 +231,7 @@ namespace Rotation.Battle
 
         private bool HasLandingRescue()
         {
+            if (!ItemsEnabled) return false;
             // Developer-only landing powers must be allowed to finish their real effect first.
             bool LandingRescue(RotationItemDefinition item) => item != null && (item.Effect == RotationItemEffect.Pack
                 || item.Effect == RotationItemEffect.Heavy || item.Effect == RotationItemEffect.Blast
@@ -238,6 +245,7 @@ namespace Rotation.Battle
 
         private IEnumerable<DeadlockResult> CanRescueClosedBoard()
         {
+            if (!ItemsEnabled) { yield return DeadlockResult.Closed; yield break; }
             // Only owned, usable geometry-changing tools count. Colour alone and an ad button
             // cannot open an enclosure. Replay actual effects, including multiple owned tools.
             if (HasLandingRescue()) { yield return DeadlockResult.Open; yield break; }
@@ -380,7 +388,8 @@ namespace Rotation.Battle
 
         private string GrantStageItem()
         {
-            var pool = catalog.Unlocked(state.levelIndex + 1);
+            if (!ItemsEnabled) return null;
+            var pool = catalog.Unlocked(state.levelIndex);
             if (pool.Length == 0) return null;
             string id = pool[(int)(ItemRandom() * pool.Length)].Id;
             return GrantItem(id) ? id : null;

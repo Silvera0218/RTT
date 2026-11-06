@@ -28,7 +28,7 @@ namespace Rotation.Battle
             internal bool Advance(out int candidates)
             {
                 candidates = 0;
-                if (owner.IsTutorial || owner.Status != RotationRunStatus.Playing) { Cancel(); return false; }
+                if (!owner.ItemsEnabled || owner.Status != RotationRunStatus.Playing) { Cancel(); return false; }
                 // A successful downward step preserves the same column, shape and landing.
                 // Keep bounded work across those steps; lock/spawn, manual moves, inventory
                 // and settled-board changes invalidate both pending and cached advice.
