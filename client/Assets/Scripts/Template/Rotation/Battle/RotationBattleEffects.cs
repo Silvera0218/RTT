@@ -22,8 +22,17 @@ namespace Rotation.Battle
         [Tooltip("Legacy per-cell Spine burst. Off: clears use the board's pop-art dot burst (one shared mesh).")]
         [SerializeField] private bool spineClearBurst;
         private UIEffectHandle score;
+        private readonly UIEffectHandle[] hpLoss = new UIEffectHandle[3];
         private readonly Vector3[] corners = new Vector3[4];
         public IUIEffectService Service { get; private set; }
+        public bool IsHpLossPlaying
+        {
+            get
+            {
+                for (int i = 0; i < hpLoss.Length; i++) if (hpLoss[i].IsActive) return true;
+                return false;
+            }
+        }
         public void ValidateBindings()
         {
             if (catalog == null || poolRoot == null || overlay == null || progress == null || progress.fillRect == null || progressFill == null || progressFill.rectTransform != progress.fillRect
@@ -37,6 +46,7 @@ namespace Rotation.Battle
         }
         public void Bind(bool showScore = true)
         {
+            CancelHpLoss();
             Service?.ReturnOwner(this);
             score = default;
         }
@@ -69,7 +79,16 @@ namespace Rotation.Battle
                 Vector2 position = (bottomLeft + topRight) * .5f;
                 // Fit the visible heart to the icon, independently of Canvas scale and parent transforms.
                 Vector2 size = new Vector2(Vector2.Distance(bottomLeft, bottomRight), Vector2.Distance(bottomLeft, topLeft));
-                Service.TryPlay(RotationEffects.Hp, new UIEffectRequest(overlay, position, size, this), out _);
+                Service.Stop(hpLoss[i]);
+                Service.TryPlay(RotationEffects.Hp, new UIEffectRequest(overlay, position, size, this), out hpLoss[i]);
+            }
+        }
+        public void CancelHpLoss()
+        {
+            for (int i = 0; i < hpLoss.Length; i++)
+            {
+                Service?.Stop(hpLoss[i]);
+                hpLoss[i] = default;
             }
         }
         public Vector2 CaptureItemPosition(RectTransform source) => overlay.InverseTransformPoint(source.TransformPoint(source.rect.center));
@@ -78,8 +97,8 @@ namespace Rotation.Battle
             Service?.TryPlay(RotationEffects.ItemClick, new UIEffectRequest(overlay, position, Vector2.one * 140, this), out _);
         }
         public void SetPaused(bool paused) { Service?.SetOwnerPaused(this, paused); }
-        public void Unbind() { Service?.ReturnOwner(this); score = default; }
-        public void StopSession() { Service?.Dispose(); Service = null; }
+        public void Unbind() { CancelHpLoss(); Service?.ReturnOwner(this); score = default; }
+        public void StopSession() { CancelHpLoss(); Service?.Dispose(); Service = null; }
         private void Update() { Service?.Tick(Time.unscaledDeltaTime); }
         private void OnDestroy() { StopSession(); }
     }

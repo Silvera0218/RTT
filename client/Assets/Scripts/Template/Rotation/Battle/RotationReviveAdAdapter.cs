@@ -20,8 +20,15 @@ namespace Rotation.Battle
             if (supportsRealAds)
                 return await service.ShowRewardedAdAsync(placement, token);
 
-            // Preserve the existing preview simulation outside the WeChat host.
-            await Task.Delay(2000, token);
+            // Preserve the two-second preview while gameplay is paused. Unity owns the
+            // clock and continuations; WebGL must not depend on managed thread timers.
+            double deadline = UnityEngine.Time.realtimeSinceStartupAsDouble + 2;
+            while (UnityEngine.Time.realtimeSinceStartupAsDouble < deadline)
+            {
+                token.ThrowIfCancellationRequested();
+                await Task.Yield();
+            }
+            token.ThrowIfCancellationRequested();
             return RewardedAdResult.Completed;
         }
     }

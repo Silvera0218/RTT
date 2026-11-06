@@ -259,7 +259,7 @@ namespace Rotation.Battle
             var itemAds = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(adSettings, false),
                 RotationPlatform.Current == RotationPlatformKind.Wechat, RewardedAdPlacement.ExtraChance);
             controller = new RotationBattleController(battle.View, eventSystem, model, rules, model.IsTutorial ? tutorialSaves : saves,
-                settings.Current.layout, itemAds, prepareForLoading: true);
+                settings.Current.layout, itemAds, ChooseItemAdRetryAsync, prepareForLoading: true);
             if (state == null) RotationAudioService.Play(RotationSound.Phase);
             controller.PauseRequested += OnPauseRequested; controller.Settled += OnSettled;
             controller.TutorialCompleted += OnTutorialCompleted;
@@ -287,6 +287,19 @@ namespace Rotation.Battle
             if (!waitForPresentation) CompleteLoading();
         }
 
+        private async Task<bool> ChooseItemAdRetryAsync(CancellationToken token)
+        {
+            if (disposed || dialog || controller == null) return false;
+            var owner = controller;
+            dialog = true;
+            try
+            {
+                bool retry = await Choice("使用失败", string.Empty, "免广告重试", "稍后重试", token);
+                token.ThrowIfCancellationRequested();
+                return !disposed && controller == owner && retry;
+            }
+            finally { dialog = false; }
+        }
         private void OnItemUsed(int itemId) => telemetry.RecordUseItem(itemId);
         private void OnAdvertisementPlayed(int triggerId, int playResult) => telemetry.RecordAdvertisementPlay(triggerId, playResult);
         private void OnTutorialStepChanged(int guideId) => telemetry.RecordNewbieGuideStep(guideId);

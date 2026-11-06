@@ -6,7 +6,7 @@ using UnityEngine.UI;
 namespace Rotation.Battle
 {
     [DisallowMultipleComponent]
-    public sealed class RotationItemSlot : MonoBehaviour
+    public sealed partial class RotationItemSlot : MonoBehaviour
     {
         [SerializeField] private Image icon;
         [SerializeField] private TMP_Text itemName, count, description;
@@ -22,6 +22,7 @@ namespace Rotation.Battle
         private RotationAtlasSprites renderedSprites;
         private int renderedQuantity = -1;
         private bool renderedUsage;
+        private bool renderedAdRetry;
         private int renderedUsageQuantity = -1;
         private readonly char[] numberBuffer = new char[11];
         private void Awake() { EnsureListener(); }
@@ -37,7 +38,8 @@ namespace Rotation.Battle
                 throw new InvalidOperationException("Item slot bindings missing: " + name);
         }
         public void Render(RotationItemDefinition item, int quantity, RotationAtlasSprites sprites, Action<string> onClick = null,
-            bool enabled = true, bool isSelected = false, bool isNew = false, bool showQuantity = true, bool showUsage = false)
+            bool enabled = true, bool isSelected = false, bool isNew = false, bool showQuantity = true, bool showUsage = false,
+            bool adRetry = false)
         {
             ValidateBindings(onClick != null, requireCount: showQuantity || showUsage, requireUsage: showUsage); id = item?.Id; clicked = onClick;
             gameObject.SetActive(item != null);
@@ -49,16 +51,20 @@ namespace Rotation.Battle
                 itemName.text = item.Name;
                 if (description != null) description.text = item.Description;
             }
-            if (!ReferenceEquals(item, renderedItem) || renderedUsage != showUsage || showUsage && renderedUsageQuantity != quantity)
+            bool retryChanged = renderedAdRetry != adRetry;
+            if (!ReferenceEquals(item, renderedItem) || renderedUsage != showUsage || retryChanged || showUsage && renderedUsageQuantity != quantity)
             {
-                if (freeBadge != null) freeBadge.SetActive(showUsage && quantity > 0);
-                if (adBadge != null) adBadge.SetActive(showUsage && quantity <= 0);
+                if (freeBadge != null) freeBadge.SetActive(showUsage && (quantity > 0 || adRetry));
+                if (adBadge != null) adBadge.SetActive(showUsage && quantity <= 0 && !adRetry);
             }
-            renderedUsage = showUsage; renderedUsageQuantity = quantity;
-            bool displayCount = showQuantity || showUsage && quantity > 0;
+            renderedUsage = showUsage; renderedUsageQuantity = quantity; renderedAdRetry = adRetry;
+            bool displayCount = showQuantity || showUsage && (quantity > 0 || adRetry);
             if (count != null) count.gameObject.SetActive(displayCount);
-            if (displayCount && (renderedQuantity != quantity || !ReferenceEquals(item, renderedItem)))
-                RotationScoreStyle.SetNumber(count, quantity, numberBuffer);
+            if (displayCount && (renderedQuantity != quantity || retryChanged || !ReferenceEquals(item, renderedItem)))
+            {
+                if (adRetry) count.text = "免广告";
+                else RotationScoreStyle.SetNumber(count, quantity, numberBuffer);
+            }
             renderedItem = item; renderedSprites = sprites; renderedQuantity = displayCount ? quantity : -1;
             if (selected != null) selected.SetActive(isSelected);
             if (newTag != null) newTag.SetActive(isNew);
@@ -68,7 +74,8 @@ namespace Rotation.Battle
         private void Click() { if (clicked == null) return; if (SourceClicked != null) SourceClicked(this, id); else clicked(id); }
         public void Clear()
         {
-            clicked = null; renderedItem = null; renderedSprites = null; renderedQuantity = renderedUsageQuantity = -1; renderedUsage = false;
+            StopItemFeedback();
+            clicked = null; renderedItem = null; renderedSprites = null; renderedQuantity = renderedUsageQuantity = -1; renderedUsage = renderedAdRetry = false;
             if (icon != null) { icon.enabled = false; icon.sprite = null; icon.gameObject.SetActive(false); }
             if (freeBadge != null) freeBadge.SetActive(false);
             if (adBadge != null) adBadge.SetActive(false);

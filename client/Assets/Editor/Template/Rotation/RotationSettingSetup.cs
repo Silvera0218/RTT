@@ -49,6 +49,7 @@ namespace MiniGameKit.Template.Editor
                 var rect = mask.rectTransform; rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one;
                 rect.offsetMin = rect.offsetMax = Vector2.zero;
                 fields.ApplyModifiedPropertiesWithoutUndo(); view.ValidateBindings();
+                RotationAudioSetup.Bind(root);
                 PrefabUtility.SaveAsPrefabAsset(root, Path);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
@@ -74,6 +75,9 @@ namespace MiniGameKit.Template.Editor
                 var button = Get<Button>(root, "Panel/" + Buttons[i]);
                 if (fields.FindProperty(Fields[i]).objectReferenceValue != button || button.targetGraphic != Get<Image>(root, "Panel/" + Buttons[i]))
                     throw new InvalidOperationException("Settings button binding mismatch: " + Buttons[i]);
+                var sound = button.GetComponent<RotationButtonSound>();
+                if (sound == null) throw new InvalidOperationException("Settings button sound missing: " + Buttons[i]);
+                sound.ValidateBindings();
             }
             var slider = Get<Slider>(root, "Panel/Slider");
             if (fields.FindProperty("vibrationText").objectReferenceValue != Get<TMP_Text>(root, "Panel/VibrationBtn/Text"))
