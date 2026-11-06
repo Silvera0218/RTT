@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Rotation.Levels;
@@ -12,6 +12,36 @@ namespace Rotation.Battle
         public bool IsTutorial => state.tutorialStep != RotationTutorialStep.None;
         public RotationTutorialStep TutorialStep => state.tutorialStep;
         public int TutorialRetries => state.tutorialRetries;
+
+        // Share the instruction with input feedback, including recovery after overshooting the slot.
+        internal RotationBattleCommand TutorialGuideCommand
+        {
+            get
+            {
+                if (TryGetTutorialCorrection(out var correction)) return correction;
+                int targetX = TutorialStep == RotationTutorialStep.Rotate ? 1 : -1;
+                return state.current.x < targetX ? RotationBattleCommand.Right
+                    : state.current.x > targetX ? RotationBattleCommand.Left : RotationBattleCommand.HardDrop;
+            }
+        }
+
+        internal bool TryGetTutorialCorrection(out RotationBattleCommand command)
+        {
+            command = RotationBattleCommand.HardDrop;
+            var piece = state.current;
+            if (!IsTutorial || Status != RotationRunStatus.Playing || piece == null) return false;
+            // The dashed tutorial contour is smaller than the model's movement bounds.
+            int minX = int.MaxValue, maxX = int.MinValue;
+            foreach (var cell in PresentationTarget)
+            { minX = Math.Min(minX, cell.x); maxX = Math.Max(maxX, cell.x); }
+            int left = int.MaxValue, right = int.MinValue;
+            foreach (var cell in piece.shape)
+            { left = Math.Min(left, piece.x + cell.x); right = Math.Max(right, piece.x + cell.x); }
+            if (right > maxX) { command = RotationBattleCommand.Left; return true; }
+            if (left < minX) { command = RotationBattleCommand.Right; return true; }
+
+            return false;
+        }
 
         private static RotationLevelConfig CreateTutorialLevel()
         {
@@ -53,7 +83,13 @@ namespace Rotation.Battle
         {
             if (!IsTutorial) return false;
             int left = TutorialStep == RotationTutorialStep.Rotate ? 1 : -1;
-            if (state.current.x == left && state.current.y == 1) return false;
+            bool inside = state.current.shape.Length > 0;
+            foreach (var cell in state.current.shape)
+            {
+                int x = state.current.x + cell.x, y = state.current.y + cell.y;
+                if (x < left || x > left + 1 || y < 1 || y > 2) inside = false;
+            }
+            if (inside) return false;
             if (state.tutorialRetries < int.MaxValue) state.tutorialRetries++;
             SpawnTutorialPiece();
             Emit(RotationBattleEventKind.TutorialRetry, state.board);

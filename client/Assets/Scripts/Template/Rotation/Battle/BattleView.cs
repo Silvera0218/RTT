@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using MiniGameKit.UI;
 using TMPro;
 using UnityEngine;
@@ -98,7 +98,7 @@ namespace Rotation.Battle
             controller = owner;
             if (pauseButton != null) pauseButton.gameObject.SetActive(!owner.IsTutorial);
             effects.Bind(!owner.IsTutorial);
-            tutorial.Bind(owner);
+            tutorial.Bind(owner, boardRoot.GetComponentInParent<Canvas>());
             for (int i = 0; i < itemSlots.Length; i++)
             {
                 int index = i;
@@ -174,7 +174,7 @@ namespace Rotation.Battle
             next?.RenderNext(nextType, visual != null && visual.Resolving ? visual.NextPreviewGiant : state.nextGiant,
                 visual != null && visual.Resolving ? visual.NextPreviewColor : state.nextColor);
             board.Render(model, animation, animationProgress, visual);
-            tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, activeLayout);
+            tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, visual?.ActiveOffsetY ?? 0);
         }
         public bool TickProjection(float delta) => board != null && board.TickProjection(delta);
         internal void RefreshParticles() => board?.RefreshParticles();
@@ -221,6 +221,7 @@ namespace Rotation.Battle
         }
         public void PlayHpLoss(int before, int after) => effects.HpLoss(before, after);
         public void ShowTutorialCompletionRetry() => tutorial.ShowCompletionRetry();
+        public void ShowTutorialInputRetry() => tutorial.ShowInputRetry();
         public void PlayItemUsed(string id)
         {
             if (string.IsNullOrEmpty(id) || controller == null || controller.IsTutorial) return;
