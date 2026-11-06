@@ -1291,7 +1291,7 @@
                     "id": "rounded-ring",
                     "name": "皇冠 · 阶段1",
                     "style": "object",
-                    "goal": 650,
+                    "goal": 455,
                     "drops": 45,
                     "cells": [
                         {
@@ -1392,7 +1392,7 @@
                     "id": "rounded-ring-phase-2",
                     "name": "皇冠 · 阶段2",
                     "style": "object",
-                    "goal": 650,
+                    "goal": 455,
                     "drops": 45,
                     "cells": [
                         {
@@ -1601,7 +1601,7 @@
                     "id": "phase-f1891ef342d04b688aac1685b5930ae0",
                     "name": "阶段3",
                     "style": "object",
-                    "goal": 650,
+                    "goal": 455,
                     "drops": 45,
                     "cells": [
                         {
@@ -1835,7 +1835,7 @@
                     "id": "winged-cross",
                     "name": "猫咪 · 阶段1",
                     "style": "object",
-                    "goal": 750,
+                    "goal": 525,
                     "drops": 50,
                     "cells": [
                         {
@@ -1948,7 +1948,7 @@
                     "id": "winged-cross-phase-2",
                     "name": "猫咪 · 阶段2",
                     "style": "object",
-                    "goal": 750,
+                    "goal": 525,
                     "drops": 50,
                     "cells": [
                         {
@@ -2121,7 +2121,7 @@
                     "id": "winged-cross-phase-3",
                     "name": "猫咪 · 阶段3",
                     "style": "object",
-                    "goal": 750,
+                    "goal": 525,
                     "drops": 50,
                     "cells": [
                         {
@@ -2383,7 +2383,7 @@
                     "id": "faceted-diamond",
                     "name": "药水 · 阶段1",
                     "style": "object",
-                    "goal": 800,
+                    "goal": 560,
                     "drops": 52,
                     "cells": [
                         {
@@ -2536,7 +2536,7 @@
                     "id": "faceted-diamond-phase-2",
                     "name": "药水 · 阶段2",
                     "style": "object",
-                    "goal": 800,
+                    "goal": 560,
                     "drops": 52,
                     "cells": [
                         {
@@ -2721,7 +2721,7 @@
                     "id": "faceted-diamond-phase-3",
                     "name": "药水 · 阶段3",
                     "style": "object",
-                    "goal": 800,
+                    "goal": 560,
                     "drops": 52,
                     "cells": [
                         {
@@ -2971,7 +2971,7 @@
                     "id": "christmas-tree",
                     "name": "草莓 · 阶段1",
                     "style": "object",
-                    "goal": 900,
+                    "goal": 630,
                     "drops": 54,
                     "cells": [
                         {
@@ -3084,7 +3084,7 @@
                     "id": "christmas-tree-phase-2",
                     "name": "草莓 · 阶段2",
                     "style": "object",
-                    "goal": 900,
+                    "goal": 630,
                     "drops": 54,
                     "cells": [
                         {
@@ -3233,7 +3233,7 @@
                     "id": "christmas-tree-phase-3",
                     "name": "草莓 · 阶段3",
                     "style": "object",
-                    "goal": 900,
+                    "goal": 630,
                     "drops": 54,
                     "cells": [
                         {
@@ -3463,7 +3463,7 @@
                     "id": "level-mv534bj4-qs8ub",
                     "name": "蝴蝶 · 阶段1",
                     "style": "object",
-                    "goal": 1050,
+                    "goal": 735,
                     "drops": 54,
                     "cells": [
                         {
@@ -3600,7 +3600,7 @@
                     "id": "level-mv534bj4-qs8ub-phase-2",
                     "name": "蝴蝶 · 阶段2",
                     "style": "object",
-                    "goal": 1050,
+                    "goal": 735,
                     "drops": 54,
                     "cells": [
                         {
@@ -3785,7 +3785,7 @@
                     "id": "level-mv534bj4-qs8ub-phase-3",
                     "name": "蝴蝶 · 阶段3",
                     "style": "object",
-                    "goal": 1050,
+                    "goal": 735,
                     "drops": 54,
                     "cells": [
                         {
@@ -4047,7 +4047,7 @@
                     "id": "cat-head",
                     "name": "药水瓶 · 阶段1",
                     "style": "object",
-                    "goal": 500,
+                    "goal": 350,
                     "drops": 35,
                     "cells": [
                         {
@@ -4112,7 +4112,7 @@
                     "id": "phase-1c5447711cd74639aa92fd4b3c5e7741",
                     "name": "阶段2",
                     "style": "object",
-                    "goal": 500,
+                    "goal": 350,
                     "drops": 35,
                     "cells": [
                         {
