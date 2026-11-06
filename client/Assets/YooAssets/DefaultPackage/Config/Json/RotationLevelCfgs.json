@@ -399,7 +399,7 @@
           "id": "wide-rectangle",
           "name": "兔子 · 阶段1",
           "style": "object",
-          "goal": 560,
+          "goal": 392,
           "drops": 36,
           "cells": [
             {
@@ -608,7 +608,7 @@
           "id": "wide-rectangle-phase-2",
           "name": "兔子 · 阶段2",
           "style": "object",
-          "goal": 560,
+          "goal": 392,
           "drops": 36,
           "cells": [
             {
@@ -869,7 +869,7 @@
           "id": "cross-star",
           "name": "小鱼 · 阶段1",
           "style": "object",
-          "goal": 600,
+          "goal": 420,
           "drops": 40,
           "cells": [
             {
@@ -1006,7 +1006,7 @@
           "id": "cross-star-phase-2",
           "name": "小鱼 · 阶段2",
           "style": "object",
-          "goal": 600,
+          "goal": 420,
           "drops": 40,
           "cells": [
             {
