@@ -22,7 +22,7 @@ namespace Rotation
                 // Allocate the options and callback once, never on each health-loss event.
                 var options = new WeChatWASM.VibrateShortOption
                 {
-                    type = "light",
+                    type = "medium",
                     fail = result => ReportFailure(result.errMsg)
                 };
                 this.requestShort = () => WeChatWASM.WX.VibrateShort(options);
