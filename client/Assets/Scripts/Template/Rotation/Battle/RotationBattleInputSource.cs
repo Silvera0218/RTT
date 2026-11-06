@@ -47,6 +47,7 @@ namespace Rotation.Battle
         public int FrameId => source.FrameId;
         public float ZoomFactor => zoom.Factor;
         public bool SuppressSinglePointer => zoom.SuppressPointer;
+        internal bool HasActivity { get; private set; }
         public RotationBattleInputSource(IInputSource source, IPointerBlocker blocker = null, float wheelStep = .06f)
         { this.source = source; zoom = new RotationViewZoomGesture(blocker, wheelStep); }
         public void CancelZoomGesture() { zoom.Cancel(); ownsPointer = false; }
@@ -62,6 +63,8 @@ namespace Rotation.Battle
         {
             if (captured && capturedFrame == FrameId) return frame;
             var raw = source.Capture();
+            HasActivity = raw.PointerCount > 0 || raw.ScrollDelta != 0;
+            for (int i = 0; i < raw.KeyCount; i++) HasActivity |= raw.GetKey(i).IsHeld;
             zoom.Capture(raw);
             if (keys == null || keys.Length != raw.KeyCount) keys = new KeySample[raw.KeyCount];
             for (int i = 0; i < keys.Length; i++) keys[i] = raw.GetKey(i);

@@ -34,6 +34,8 @@ namespace Rotation.Battle
         private const int DeadlockStepsPerFrame = 32;
         private const double DeadlockMillisecondsPerFrame = 0.5;
         internal bool HasPendingDeadlock => deadlockDirty || deadlockSearch != null;
+        internal uint ItemHintRevision { get; private set; }
+        internal uint ItemHintBoardRevision { get; private set; }
         private int pendingPhase = -1;
         private enum Settlement { None, Clear, Rotate }
         private Settlement settlement;
@@ -266,7 +268,7 @@ namespace Rotation.Battle
         {
             PrepareCollision();
             if (!Fits(state.current.shape, state.current.x + x, state.current.y + y)) return false;
-            state.current.x += x; state.current.y += y; InvalidateDeadlock(); return true;
+            state.current.x += x; state.current.y += y; InvalidateDeadlock(x == 0 && y < 0); return true;
         }
         private bool RotatePiece()
         {
@@ -678,6 +680,7 @@ namespace Rotation.Battle
         private void CheckClosedDeadlock(bool withoutActivePiece = false)
         {
             if (deadlockProbe) return;
+            unchecked { ItemHintRevision++; ItemHintBoardRevision++; }
             CancelDeadlockCheck();
             if (IsTutorial || state.status != RotationRunStatus.Playing
                 || state.current == null && !withoutActivePiece) return;
@@ -698,8 +701,9 @@ namespace Rotation.Battle
             deadlockSearch?.Dispose(); deadlockSearch = null; deadlockDirty = false;
             if (!deadlockProbe) { closedWaterCache?.Clear(); closedWaterCache = null; }
         }
-        private void InvalidateDeadlock()
+        private void InvalidateDeadlock(bool falling = false)
         {
+            unchecked { ItemHintRevision++; if (!falling) ItemHintBoardRevision++; }
             if (!HasPendingDeadlock) return;
             CancelDeadlockCheck(); deadlockDirty = true;
         }

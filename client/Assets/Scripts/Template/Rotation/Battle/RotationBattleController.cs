@@ -53,7 +53,9 @@ namespace Rotation.Battle
         private bool disposed, notified;
         private readonly CancellationTokenSource itemLifetime = new CancellationTokenSource();
         private readonly RotationReviveAdAdapter itemAds;
-        private bool itemAdPending;
+        private readonly RotationItemAdRetry itemAdRetry = new RotationItemAdRetry();
+        private bool itemAdPending => itemAdRetry.Pending;
+        private readonly Func<CancellationToken, Task<bool>> chooseItemAdRetry;
         private bool applicationFocused = true, applicationPaused, applicationSuspended, skipTutorialResumeDelta;
         private bool tutorialTransitionStarted;
         private float tutorialTransitionTime;
@@ -84,26 +86,34 @@ namespace Rotation.Battle
         public event Action<int> LevelAdvanced;
         public void RequestTutorialCompletion() { if (CanCompleteTutorial) { ClearInput(); TutorialCompleted?.Invoke(); } }
         public RotationItemCatalog Items => model.Items;
-        public bool CanUseItem(int index) => !disposed && !Paused && !Busy && !itemAdPending
+        public bool HasItemAdRetry(string id) => itemAdRetry.HasCredit(id);
+        public bool CanUseItem(int index) => !disposed && !Paused && !Busy && !itemAdRetry.Pending
             && model.CanApplyItem(model.Items.AtSlot(index)?.Id);
         public void UseItem(int index) => TryUseItem(index);
         public bool TryUseItem(int index)
         {
+            InterruptItemHint();
             if (!CanUseItem(index)) return false;
             string id = model.Items.AtSlot(index).Id;
-            if (model.ItemCount(id) == 0)
+            if (itemAdRetry.HasCredit(id) || model.ItemCount(id) == 0)
             {
-                if (itemAds != null) _ = UseItemAdAsync(id);
+                if (itemAdRetry.HasCredit(id) || itemAds != null) _ = UseItemAdAsync(id);
                 return false;
             }
             return ApplyItem(id, true);
         }
         private bool ApplyItem(string id, bool consumeFree)
         {
-            var previous = model.Snapshot;
             string next = model.PresentationState.next;
             bool nextGiant = model.PresentationState.nextGiant;
             string nextColor = model.PresentationState.nextColor;
+            if (!SaveItemEffect(id, consumeFree)) return false;
+            PresentItemEffect(id, next, nextGiant, nextColor);
+            return true;
+        }
+        private bool SaveItemEffect(string id, bool consumeFree)
+        {
+            var previous = model.Snapshot;
             if (!model.TryApplyItem(id, consumeFree)) return false;
             if (!saves.Save(model.Snapshot))
             {
@@ -111,46 +121,70 @@ namespace Rotation.Battle
                 Debug.LogError("[Rotation.Item.Save] " + saves.LastError);
                 Render(); return false;
             }
+            return true;
+        }
+        private void PresentItemEffect(string id, string next, bool nextGiant, string nextColor)
+        {
             RotationAudioService.Play(RotationSound.Item);
             if (model.Items.Get(id)?.Effect == RotationItemEffect.Swap) RotationAudioService.Play(RotationSound.Collect);
             fall.Reset(); ClearInput(); fallTime = 0; QueueAnimations(next, nextGiant, nextColor); Render();
             view.PlayItemUsed(id);
             if (int.TryParse(id, out int itemId) && itemId > 0) ItemUsed?.Invoke(itemId);
             if (!Busy) NotifySettlement();
-            return true;
         }
         private async Task UseItemAdAsync(string id)
         {
-            itemAdPending = true;
             var token = itemLifetime.Token;
             try
             {
                 Pause(false);
-                var result = await itemAds.ShowAsync(token);
-                adCounts++;
-                AdvertisementPlayed?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance, ToPlayResult(result));
-                while (!applicationFocused || applicationPaused) await Task.Delay(100, token);
-                token.ThrowIfCancellationRequested();
-                if (disposed) return;
-                if (result == RewardedAdResult.Completed && model.CanApplyItem(id))
-                    ApplyItem(id, false);
-                else if (result != RewardedAdResult.Completed) Debug.LogWarning("[Rotation.Item.Ad] " + result);
+                string next = model.PresentationState.next;
+                bool nextGiant = model.PresentationState.nextGiant;
+                string nextColor = model.PresentationState.nextColor;
+                await itemAdRetry.RunAsync(id, WatchItemAdAsync, WaitForItemForegroundAsync,
+                    () => !disposed && model.CanApplyItem(id), () => SaveItemEffect(id, false),
+                    () => PresentItemEffect(id, next, nextGiant, nextColor),
+                    chooseItemAdRetry ?? (_ => Task.FromResult(false)), token);
             }
             catch (OperationCanceledException) { }
             catch (Exception error) { Debug.LogError("[Rotation.Item.Ad] " + error); }
             finally
             {
-                itemAdPending = false;
-                if (!disposed) Resume();
+                if (!disposed)
+                {
+                    if (applicationFocused && !applicationPaused) Resume();
+                    else PauseRequested?.Invoke();
+                }
             }
+        }
+        private async Task<bool> WatchItemAdAsync(CancellationToken token)
+        {
+            var result = await itemAds.ShowAsync(token);
+            adCounts++;
+            // Telemetry must not prevent granting an already completed ad.
+            try { AdvertisementPlayed?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance, ToPlayResult(result)); }
+            catch (Exception error) { Debug.LogError("[Rotation.Item.Ad.Telemetry] " + error); }
+            if (result != RewardedAdResult.Completed) Debug.LogWarning("[Rotation.Item.Ad] " + result);
+            return result == RewardedAdResult.Completed;
+        }
+        private async Task WaitForItemForegroundAsync(CancellationToken token)
+        {
+            // Match SettleView: resume on Unity's loop without a managed thread timer.
+            while (!applicationFocused || applicationPaused)
+            {
+                token.ThrowIfCancellationRequested();
+                await Task.Yield();
+            }
+            token.ThrowIfCancellationRequested();
         }
         public RotationBattleController(BattleView view, EventSystem eventSystem, RotationBattleSimulation model,
             RotationBattleRules rules, RotationBattleSaveService saves, BattleLayout layout = BattleLayout.A,
-            RotationReviveAdAdapter itemAds = null,
+            RotationReviveAdAdapter itemAds = null, Func<CancellationToken, Task<bool>> chooseItemAdRetry = null,
             bool prepareForLoading = false)
         {
             loading = prepareForLoading;
             this.view = view; this.model = model; this.rules = rules; this.saves = saves; this.itemAds = itemAds;
+            this.chooseItemAdRetry = chooseItemAdRetry;
             lastTutorialStep = model.TutorialStep;
             moveDown = model.TryMoveActiveDown;
             view.ValidateRuntimeBindings(); var gestures = view.Presentation.Gestures;
@@ -183,6 +217,11 @@ namespace Rotation.Battle
             if (IsTutorial) SetApplicationFocus(Application.isFocused);
         }
         public void Tick(float delta)
+        {
+            TickBattle(delta);
+            if (!disposed) TickItemHints(delta);
+        }
+        private void TickBattle(float delta)
         {
             if (disposed) return;
             if (loading) { if (layoutDirty) Render(); return; }
@@ -276,7 +315,7 @@ namespace Rotation.Battle
             presentationDelta = delta;
             presentationWasBusy = Busy;
             bool rewarding = view.ItemReward.IsBusy;
-            if (view.ItemReward.Tick(delta)) layoutDirty = true;
+            if (view.ItemReward.Tick(delta)) { layoutDirty = true; view.ItemRewardArrived(); }
             if (rewarding && !view.ItemReward.IsBusy) layoutDirty = true;
             view.ScoreFeedback.Tick(delta);
             view.Effects.RefreshScore();
@@ -362,7 +401,7 @@ namespace Rotation.Battle
             bool settled = serial != model.PieceSerial || model.Events.Count > 0;
             if (settled)
             {
-                fall.Reset(); ClearInput(); Save(); fallTime = 0;
+                fall.Reset(); ClearInput(resetItemHintIdle: command != RotationBattleCommand.Down || playDownSound); Save(); fallTime = 0;
                 foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Lock)
                 {
                     landing.Begin(entry.Cells, distance);
@@ -448,6 +487,7 @@ namespace Rotation.Battle
         }
         private void ResetMotion()
         {
+            ResetItemHints();
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
             view.Effects.CancelHpLoss();
             view.ResetFallEffects();
@@ -476,6 +516,7 @@ namespace Rotation.Battle
         public void Pause(bool showDialog)
         {
             if (disposed || loading || IsTutorial && showDialog) return;
+            ResetItemHints();
             bool changed = !Paused;
             source.CancelZoomGesture();
             Paused = true; ClearInput(); fallTime = 0;
@@ -495,7 +536,7 @@ namespace Rotation.Battle
         }
         public void Resume()
         {
-            if (disposed) return;
+            if (disposed || itemAdPending) return;
             if (IsTutorial && (!applicationFocused || applicationPaused)) { applicationSuspended = true; return; }
             if (IsTutorial) skipTutorialResumeDelta = true;
             source.CancelZoomGesture();
@@ -503,6 +544,7 @@ namespace Rotation.Battle
         }
         public void AdvanceLevel(bool pauseAfterAdvance = false)
         {
+            if (itemAdRetry.Pending) return;
             var previous = model.Snapshot;
             if (!model.AdvanceLevel(out string rewardId)) return;
             if (!saves.Save(model.Snapshot))
@@ -511,6 +553,7 @@ namespace Rotation.Battle
                 Debug.LogError("[Rotation.Item.Reward.Save] " + saves.LastError);
                 throw new InvalidOperationException("下一关及道具奖励未能保存，请继续原轮重试。");
             }
+            itemAdRetry.Clear();
             ResetMotion(); view.ScoreFeedback.ResetDisplay(model.PresentationState.levelScore, model.Goal);
             RotationAudioService.Play(RotationSound.Phase);
             notified = false; Paused = pauseAfterAdvance; fallTime = 0; ClearInput();
@@ -535,15 +578,17 @@ namespace Rotation.Battle
         }
         public void Save()
         { if (!saves.Save(model.Snapshot)) Debug.LogError("[Rotation.Battle.Save] " + saves.LastError); }
-        private void ClearInput(bool resetButtons = true)
-        { inputBoundary++; held = null; heldKey = null; pressFrame = -1; repeatTime = 0; input.Reset(); if (resetButtons) view.ResetPresses(); }
+        private void ClearInput(bool resetButtons = true, bool resetItemHintIdle = true)
+        { InterruptItemHint(resetItemHintIdle); inputBoundary++; held = null; heldKey = null; pressFrame = -1; repeatTime = 0; input.Reset(); if (resetButtons) view.ResetPresses(); }
         public void Dispose()
         {
             if (disposed) return;
+            disposed = true;
             itemLifetime.Cancel();
+            itemAdRetry.Clear();
             if (!loading) Save();
             model.CancelDeadlockCheck();
-            ClearInput(); disposed = true; ResetMotion();
+            ClearInput(); ResetMotion();
             itemLifetime.Dispose();
             input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; TutorialCompleted = null;
             ItemUsed = null; AdvertisementPlayed = null; TutorialStepChanged = null; LevelAdvanced = null;

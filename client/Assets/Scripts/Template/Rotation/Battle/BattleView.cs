@@ -38,6 +38,7 @@ namespace Rotation.Battle
         private BlockPreviewPresenter current, next;
         private bool styledScore;
         private bool hudReady;
+        private int rewardSlot = -1;
         private int renderedTotal, renderedLevel, renderedGoal, renderedDrops, renderedLives;
         private readonly char[] scoreBuffer = new char[240];
         private readonly char[] numberBuffer = new char[11];
@@ -155,7 +156,8 @@ namespace Rotation.Battle
                 var item = model.Items.AtSlot(i);
                 int quantity = item == null ? 0 : model.ItemCount(item.Id);
                 if (item != null) quantity = itemReward.DisplayCount(item.Id, quantity);
-                itemSlots[i].Render(item, quantity, ItemSprites, useItems[i], controller.CanUseItem(i), showQuantity: false, showUsage: true);
+                itemSlots[i].Render(item, quantity, ItemSprites, useItems[i], controller.CanUseItem(i),
+                    showQuantity: false, showUsage: true, adRetry: controller.HasItemAdRetry(item?.Id));
             }
             if (totalScore != null && styledScore && (!hudReady || renderedTotal != state.totalScore))
                 totalScore.SetCharArray(scoreBuffer, 0, presentation.ScoreStyle.Format(state.totalScore, scoreBuffer));
@@ -182,13 +184,35 @@ namespace Rotation.Battle
         public bool AdjustZoom(float factor) => board != null && board.AdjustZoom(factor);
         public void PlayItemReward(string id)
         {
+            StopItemFeedback(); rewardSlot = -1;
             if (string.IsNullOrEmpty(id) || controller == null || controller.IsTutorial) return;
             for (int i = 0; i < itemSlots.Length; i++)
             {
                 var item = controller.Items.AtSlot(i);
-                if (item?.Id == id) { itemReward.Begin(id, ItemSprites?.Get(item.SpriteName), itemSlots[i].IconTransform); return; }
+                if (item?.Id == id)
+                {
+                    if (itemReward.Begin(id, ItemSprites?.Get(item.SpriteName), itemSlots[i].IconTransform)) rewardSlot = i;
+                    return;
+                }
             }
         }
+        internal void ItemRewardArrived()
+        {
+            // Only the committed reward flight can trigger a pop: binding, restoring a save,
+            // ad retry credit and failed-save rollback must never masquerade as acquisition.
+            if (rewardSlot >= 0 && itemSlots != null && rewardSlot < itemSlots.Length)
+                itemSlots[rewardSlot]?.PlayQuantityReward();
+            rewardSlot = -1;
+        }
+        internal void SetItemHint(int slot, float scale)
+        {
+            if (itemSlots == null) return;
+            for (int i = 0; i < itemSlots.Length; i++) itemSlots[i]?.SetHintScale(i == slot ? scale : 1);
+        }
+        internal void TickItemFeedback(float delta)
+        { if (itemSlots != null) foreach (var slot in itemSlots) slot?.TickItemFeedback(delta); }
+        internal void StopItemFeedback()
+        { if (itemSlots != null) foreach (var slot in itemSlots) slot?.StopItemFeedback(); }
         public void ResetPresses() { if (commandButtons != null) foreach (var button in commandButtons) if (button != null) button.ResetPress(); }
         public void PlayClearEffects(RotationBattleEvent entry)
         {
@@ -214,6 +238,7 @@ namespace Rotation.Battle
         private void Release(RotationBattleCommandButton button) => controller?.Release(button);
         public void Unbind()
         {
+            rewardSlot = -1;
             pauseButton?.onClick.RemoveListener(Pause);
             if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.Clear();
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
@@ -227,6 +252,7 @@ namespace Rotation.Battle
             Array.Clear(commandButtons, 0, commandButtons.Length);
         }
         private void OnDestroy() => Unbind();
+        private void OnDisable() { rewardSlot = -1; controller?.SuspendItemHints(); }
         private void OnApplicationFocus(bool focused) => controller?.SetApplicationFocus(focused);
         private void OnApplicationPause(bool paused) => controller?.SetApplicationPaused(paused);
     }
