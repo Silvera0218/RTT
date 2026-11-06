@@ -15,6 +15,7 @@ namespace MiniGameKit.Effects
     /// <summary>Service identity plus slot generation prevents a returned lease from controlling a later playback.</summary>
     public readonly struct UIEffectHandle
     {
+        public bool IsActive => Service != null && Service.IsActive(this);
         internal readonly UIEffectService Service;
         internal readonly int Slot;
         internal readonly ulong Generation;

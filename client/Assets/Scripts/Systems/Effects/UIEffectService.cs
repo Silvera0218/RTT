@@ -95,6 +95,7 @@ namespace MiniGameKit.Effects
         }
         private bool Valid(UIEffectHandle handle) => !disposed && ReferenceEquals(handle.Service, this) && handle.Slot >= 0 && handle.Slot < leases.Length
             && leases[handle.Slot].Instance != null && leases[handle.Slot].Generation == handle.Generation;
+        internal bool IsActive(UIEffectHandle handle) => Valid(handle);
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
         public bool Stop(UIEffectHandle handle) { if (!Valid(handle)) return false; Return(handle.Slot); return true; }
         public bool SetPosition(UIEffectHandle handle, Vector2 position)

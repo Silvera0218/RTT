@@ -65,7 +65,7 @@ namespace Rotation.Battle
         private int renderedFrame = -1;
         internal void InvalidateLayout() => layoutDirty = true;
         public bool Paused { get; private set; }
-        public bool HasPendingMotion => Busy;
+        public bool HasPendingMotion => Busy || view.Effects.IsHpLossPlaying;
         public bool IsTutorial => model.IsTutorial;
         public bool CanCompleteTutorial => !disposed && IsTutorial && model.TutorialStep == RotationTutorialStep.Done
             && tutorialTransitionStarted && tutorialTransitionTime >= TutorialTransitionSeconds && !Paused && !Busy;
@@ -449,6 +449,7 @@ namespace Rotation.Battle
         private void ResetMotion()
         {
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
+            view.Effects.CancelHpLoss();
             view.ResetFallEffects();
             pendingClearEffect = null;
             view.ScoreFeedback.Cancel();
@@ -457,7 +458,8 @@ namespace Rotation.Battle
         }
         private void NotifySettlement()
         {
-            if (model.Status == RotationRunStatus.Playing || notified || Busy) return;
+            // A loss must finish its heart feedback before the settlement page pauses battle effects.
+            if (model.Status == RotationRunStatus.Playing || notified || Busy || view.Effects.IsHpLossPlaying) return;
             if (IsTutorial)
             {
                 if (Paused || model.TutorialStep != RotationTutorialStep.Done) return;
