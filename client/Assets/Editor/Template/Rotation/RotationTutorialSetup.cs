@@ -17,7 +17,10 @@ namespace MiniGameKit.Template.Editor
 
         private static readonly (string field, string node, string sprite)[] GuideBindings = {
             ("dropGuideA", "DropGuideA", "tutorial_action_guide"),
-            ("blockGuide", "BlockGuide", "黄色方块 拷贝 3"), ("fingerGuide", "FingerGuide", "图层 16") };
+            ("blockGuide", "BlockGuide", "黄色方块 拷贝 3"), ("fingerGuide", "FingerGuide", "图层 16"),
+            ("swipeLeftGuide", "SwipeLeftGuide", "tutorial_swipe_left"),
+            ("swipeRightGuide", "SwipeRightGuide", "tutorial_swipe_right"),
+            ("swipeDownGuide", "SwipeDownGuide", "tutorial_swipe_down") };
 
         public static void BindBattle(GameObject root)
         {
@@ -53,10 +56,18 @@ namespace MiniGameKit.Template.Editor
             overlay.SetAsLastSibling();
             var view = overlay.GetComponent<RotationTutorialView>() ?? overlay.gameObject.AddComponent<RotationTutorialView>();
             var fields = new SerializedObject(view);
-            Set(fields, "stepText", Label(overlay, "Step", font, new Vector2(.5f, 1), new Vector2(0, -275), new Vector2(900, 60), 48, "第0关 · 01 / 02 · 重心与旋转", autoSize: false));
-            Set(fields, "titleText", Label(overlay, "Title", font, new Vector2(.5f, 1), new Vector2(0, -355), new Vector2(900, 100), 60, "把方块放到右边", autoSize: false));
-            Set(fields, "copyText", Label(overlay, "Tip", font, new Vector2(.5f, 1), new Vector2(0, -465), new Vector2(900, 140), 48, "右移一次，再点下落。看看结构会怎么转。", autoSize: false));
-            var next = GuideButton(overlay, "Next", font, new Vector2(.5f, .22f), Vector2.zero, new Vector2(520, 120), "重试进入第1关", "btn_green");
+            Set(fields, "stepText", Label(overlay, "Step", font, new Vector2(.5f, 1), new Vector2(0, -275), new Vector2(900, 60), 48, string.Empty, autoSize: false));
+            Set(fields, "titleText", Label(overlay, "Title", font, new Vector2(.5f, 1), new Vector2(0, -355), new Vector2(900, 100), 60, string.Empty, autoSize: false));
+            var banner = Child(overlay, "RetryTipBackground", new Vector2(.125f, .76f), new Vector2(.875f, .76f), Vector2.zero, new Vector2(0, 80));
+            var background = banner.gameObject.AddComponent<Image>();
+            background.color = new Color(.05f, .22f, .4f, .75f); background.raycastTarget = false;
+            Set(fields, "retryTipBackground", background); banner.gameObject.SetActive(false);
+            var tip = Label(overlay, "Tip", font, new Vector2(.5f, .76f), Vector2.zero, new Vector2(0, 80), 32, string.Empty, autoSize: false);
+            tip.rectTransform.anchorMin = new Vector2(.125f, .76f);
+            tip.rectTransform.anchorMax = new Vector2(.875f, .76f);
+            Set(fields, "copyText", tip);
+            foreach (var name in new[] { "Step", "Title", "Tip" }) overlay.Find(name).gameObject.SetActive(false);
+            var next = GuideButton(overlay, "Next", font, new Vector2(.5f, .22f), Vector2.zero, new Vector2(520, 120), "重试", "btn_green");
             next.gameObject.SetActive(false); Set(fields, "nextButton", next);
             foreach (var binding in GuideBindings)
             {
@@ -66,6 +77,7 @@ namespace MiniGameKit.Template.Editor
                 image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/BattleUI/" + binding.sprite + ".png")
                     ?? throw new InvalidOperationException("Tutorial PSD sprite missing: " + binding.sprite);
                 image.color = Color.white;
+                if (binding.field.StartsWith("swipe", StringComparison.Ordinal)) image.preserveAspect = true;
                 image.raycastTarget = false; node.gameObject.SetActive(false);
                 Set(fields, binding.field, node);
             }
@@ -97,6 +109,10 @@ namespace MiniGameKit.Template.Editor
                 if (!boundNodes.Add(Reference<TMP_Text>(fields, name, view.transform).transform))
                     throw new InvalidOperationException("Tutorial fields must reference distinct nodes: " + name);
             var next = Reference<Button>(fields, "nextButton", view.transform);
+            var background = Reference<Image>(fields, "retryTipBackground", view.transform);
+            if (background.raycastTarget || !boundNodes.Add(background.transform)
+                || checkDefaultVisibility && background.gameObject.activeSelf)
+                throw new InvalidOperationException("Tutorial retry banner must be distinct, non-interactive and hidden by default.");
             if (next.targetGraphic == null || next.targetGraphic != next.GetComponent<Image>() || !boundNodes.Add(next.transform))
                 throw new InvalidOperationException("Tutorial completion retry binding is invalid.");
             foreach (var binding in GuideBindings)
@@ -119,6 +135,9 @@ namespace MiniGameKit.Template.Editor
                     throw new InvalidOperationException("Tutorial normalHud[" + i + "] must reference a HUD node in this prefab outside the tutorial hierarchy.");
             }
             view.ValidateBindings();
+            if (checkDefaultVisibility && (Reference<TMP_Text>(fields, "stepText", view.transform).gameObject.activeSelf
+                || Reference<TMP_Text>(fields, "copyText", view.transform).gameObject.activeSelf))
+                throw new InvalidOperationException("Tutorial step line and body copy must be hidden by default.");
             if (checkDefaultVisibility && (view.gameObject.activeSelf || next.gameObject.activeSelf))
                 throw new InvalidOperationException("Tutorial overlay and retry button must be hidden by default.");
             foreach (var graphic in view.GetComponentsInChildren<Graphic>(true))

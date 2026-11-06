@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -335,7 +335,10 @@ namespace Rotation.Battle
         private void Command(RotationBattleCommand command, bool playDownSound = true)
         {
             if (Paused || Busy || model.Status != RotationRunStatus.Playing) return;
-            if (IsTutorial && (command == RotationBattleCommand.Down || command == RotationBattleCommand.Rotate)) return;
+            if (IsTutorial)
+            {
+                if (command == RotationBattleCommand.Down || command == RotationBattleCommand.Rotate) return;
+            }
             if (command == RotationBattleCommand.Left || command == RotationBattleCommand.Right || command == RotationBattleCommand.Rotate) fall.Reset();
             if (command == RotationBattleCommand.HardDrop)
             {
@@ -354,6 +357,9 @@ namespace Rotation.Battle
             string nextColor = model.PresentationState.nextColor;
             int serial = model.PieceSerial;
             if (!model.Execute(command)) return;
+            if (IsTutorial && command == RotationBattleCommand.HardDrop)
+                foreach (var entry in model.Events)
+                    if (entry.Kind == RotationBattleEventKind.TutorialRetry) view.ShowTutorialInputRetry();
             if (command == RotationBattleCommand.Left || command == RotationBattleCommand.Right)
                 RotationAudioService.Play(RotationSound.Move);
             else if (command == RotationBattleCommand.Rotate) RotationAudioService.Play(RotationSound.Rotate);

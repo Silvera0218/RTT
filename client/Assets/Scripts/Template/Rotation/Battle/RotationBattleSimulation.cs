@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using Rotation.Levels;
@@ -121,7 +121,10 @@ namespace Rotation.Battle
                     Lock(); break;
                 case RotationBattleCommand.HardDrop:
                     while (Move(0, -1)) { }
-                    Lock(); break;
+                    tutorialHardDropLock = true;
+                    try { Lock(); }
+                    finally { tutorialHardDropLock = false; }
+                    break;
                 default: throw new ArgumentOutOfRangeException(nameof(command));
             }
             Resolve(); CheckClosedDeadlock(); return true;
@@ -348,9 +351,10 @@ namespace Rotation.Battle
             state.next = Take(); state.pieceSerial++;
             if (!Valid(Cells(state.current))) Fail("进料口被堵住了");
         }
+        private bool tutorialHardDropLock;
         private void Lock()
         {
-            if (RetryTutorialPlacement()) return;
+            if (tutorialHardDropLock && RetryTutorialPlacement()) return;
             if (CheckDropLimit()) return;
             var piece = state.current;
             var definition = catalog.Get(piece.effectId);
