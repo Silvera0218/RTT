@@ -13,5 +13,3 @@ MonoBehaviour:
   m_Name: RotationTelemetrySettings
   m_EditorClassIdentifier:
   channelCpId: 1
-  clientVersion: 1
-  systemClient: 3

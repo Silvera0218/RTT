@@ -13,7 +13,9 @@ namespace Rotation.Telemetry
             {
                 diagnostic("RotationTelemetrySettings is missing; telemetry output is disabled.");
                 return new RotationTelemetryService(new RotationDisabledTelemetrySink(),
-                    new RotationTelemetryContextProvider(new RotationTelemetryStaticContext(Application.version, 1, 1, 3)), diagnostic);
+                    new RotationTelemetryContextProvider(new RotationTelemetryStaticContext(Application.version, 1,
+                        RotationTelemetrySettings.EncodeClientVersion(Application.version),
+                        RotationTelemetrySettings.ResolveSystemClient())), diagnostic);
             }
             settings.Validate();
             RotationTelemetryGatewaySettings gatewaySettings = RotationTelemetryGatewaySettings.LoadOptional();
@@ -24,7 +26,16 @@ namespace Rotation.Telemetry
             }
             else if (gatewaySettings.TryCreateConfiguration(out RotationTelemetryGatewayConfiguration configuration, out string error))
             {
-                if (configuration.IsEnabled) sink = new RotationTelemetryGatewaySink(configuration, diagnostic);
+                if (configuration.IsEnabled)
+                {
+                    try { sink = new RotationTelemetryGatewaySink(configuration, diagnostic); }
+                    catch (Exception exception)
+                    {
+                        // Preserve unreadable/temporarily unavailable local data for diagnosis;
+                        // telemetry initialization must not prevent the player entering the game.
+                        diagnostic("Telemetry outbox could not be opened; stored data retained: " + exception.GetType().Name);
+                    }
+                }
             }
             else
             {

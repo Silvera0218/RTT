@@ -18,6 +18,7 @@ namespace Rotation
         private RotationHapticsService haptics;
         private Battle.RotationBattleFlow battles;
         private RotationTelemetryService telemetry;
+        private RotationTelemetryLifecycle telemetryLifecycle;
         private readonly UnityEngine.EventSystems.EventSystem eventSystem;
         private readonly UnityEngine.Transform servicesRoot;
         public RotationApplicationModule(UnityEngine.EventSystems.EventSystem eventSystem, UnityEngine.Transform servicesRoot)
@@ -49,6 +50,10 @@ namespace Rotation
             battles = new Battle.RotationBattleFlow(registry.Resolve<IUIViewLoader>(), registry.Resolve<IUISpriteAtlasService>(),
                 registry.Resolve<ILoadingOverlayService>(), data, eventSystem, settings, telemetry);
             registry.Register(battles);
+            var telemetryObject = new UnityEngine.GameObject("RotationTelemetryLifecycle");
+            telemetryObject.transform.SetParent(servicesRoot, false);
+            telemetryLifecycle = telemetryObject.AddComponent<RotationTelemetryLifecycle>();
+            telemetryLifecycle.Initialize(CheckpointTelemetry, OnApplicationPause);
             registry.Register(new LoginFlowController(registry.Resolve<IUIViewLoader>(),
                 registry.Resolve<ILoadingOverlayService>(), registry.Resolve<IUISpriteAtlasService>(), backend, battles, telemetry));
         }
@@ -84,14 +89,32 @@ namespace Rotation
             }
         }
         public Task RollbackAsync(IServiceScope scope, CancellationToken token) { haptics?.Dispose(); audio.Dispose(); data.UnloadAll(); return Task.CompletedTask; }
-        public void OnApplicationPause(bool paused) { haptics?.SetPaused(paused); battles?.SetApplicationPaused(paused); }
+        private void CheckpointTelemetry()
+        {
+            battles?.CheckpointTelemetrySession();
+            telemetry?.Flush();
+        }
+        public void OnApplicationPause(bool paused)
+        {
+            telemetry?.SetApplicationPaused(paused);
+            haptics?.SetPaused(paused); battles?.SetApplicationPaused(paused);
+            if (paused) battles?.Save();
+            CheckpointTelemetry();
+        }
         public void OnApplicationQuit()
         {
+            telemetryLifecycle?.Stop();
             battles?.Save();
             if (battles != null) battles.RecordTelemetryLogout();
             else telemetry?.RecordRoleLogout(0, 0, 0);
             telemetry?.Flush();
         }
-        public void Shutdown() { haptics?.Dispose(); battles?.Dispose(); telemetry?.Dispose(); RuntimeAudio.Clear(); audio?.Dispose(); }
+        public void Shutdown()
+        {
+            telemetryLifecycle?.Stop();
+            if (telemetryLifecycle != null) UnityEngine.Object.Destroy(telemetryLifecycle.gameObject);
+            battles?.Save(); battles?.CheckpointTelemetrySession();
+            haptics?.Dispose(); battles?.Dispose(); telemetry?.Dispose(); RuntimeAudio.Clear(); audio?.Dispose();
+        }
     }
 }

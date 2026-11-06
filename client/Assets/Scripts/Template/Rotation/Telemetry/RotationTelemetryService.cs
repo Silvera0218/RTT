@@ -16,6 +16,7 @@ namespace Rotation.Telemetry
         private readonly IRotationTelemetrySink sink;
         private readonly IRotationTelemetryContextProvider context;
         private readonly Action<string> diagnostic;
+        private readonly Func<DateTime> utcNow;
         private readonly List<PendingSignup> pendingSignup = new List<PendingSignup>();
         private readonly HashSet<int> signupSteps = new HashSet<int>();
         private string roleId = string.Empty;
@@ -24,25 +25,34 @@ namespace Rotation.Telemetry
         private bool challengeActive;
         private int challengeCount;
         private int activePveLevel;
-        private double accountSessionStart;
         private bool disposed;
+        private string sessionLogId;
+        private bool sessionEnded;
+        private bool applicationPaused;
+        private int sessionBestPoints, sessionBestLevel;
 
-        public RotationTelemetryService(IRotationTelemetrySink sink, IRotationTelemetryContextProvider context, Action<string> diagnostic)
+        public RotationTelemetryService(IRotationTelemetrySink sink, IRotationTelemetryContextProvider context, Action<string> diagnostic,
+            Func<DateTime> utcNow = null)
         {
             this.sink = sink ?? throw new ArgumentNullException(nameof(sink));
             this.context = context ?? throw new ArgumentNullException(nameof(context));
             this.diagnostic = diagnostic ?? throw new ArgumentNullException(nameof(diagnostic));
+            this.utcNow = utcNow ?? (() => DateTime.UtcNow);
         }
 
         public bool SetAccount(RotationTelemetryAccountContext account)
         {
             if (disposed) return false;
+            if (accountReady) RecordRoleLogout(0, sessionBestPoints, sessionBestLevel);
             bool first = context.SetAccount(account);
             roleId = account.RoleCpId;
             roleName = account.RoleName;
-            accountSessionStart = Time.realtimeSinceStartupAsDouble;
             accountReady = true;
+            sessionLogId = Guid.NewGuid().ToString("N");
+            sessionEnded = false;
+            sessionBestPoints = sessionBestLevel = 0;
             try { sink.SetAccount(account.PlayerId); } catch (Exception e) { diagnostic("Telemetry account binding failed: " + e.GetType().Name); }
+            CheckpointSession(0, 0, true);
             for (int i = 0; i < pendingSignup.Count; i++) RecordSignupEvent(pendingSignup[i]);
             pendingSignup.Clear();
             return first;
@@ -51,7 +61,8 @@ namespace Rotation.Telemetry
         public void ClearAccount()
         {
             if (disposed) return;
-            accountReady = false; roleId = string.Empty; roleName = string.Empty; challengeActive = false; activePveLevel = 0; accountSessionStart = 0;
+            RecordRoleLogout(0, sessionBestPoints, sessionBestLevel);
+            accountReady = false; roleId = string.Empty; roleName = string.Empty; challengeActive = false; activePveLevel = 0;
             context.ClearAccount();
             try { sink.ClearAccount(); } catch (Exception e) { diagnostic("Telemetry account clearing failed: " + e.GetType().Name); }
         }
@@ -59,7 +70,9 @@ namespace Rotation.Telemetry
         public void RecordSignupTransform(RotationRegistrationStep step)
         {
             if (disposed || !signupSteps.Add((int)step)) return;
-            var pending = new PendingSignup((int)step, RegistrationStepName(step));
+            // Capture occurrence time before account binding; login/queue delays must not
+            // move the startup funnel timestamps to the moment the events are uploaded.
+            var pending = new PendingSignup((int)step, RegistrationStepName(step), utcNow().ToUniversalTime(), Guid.NewGuid().ToString("N"));
             if (accountReady) RecordSignupEvent(pending); else pendingSignup.Add(pending);
         }
 
@@ -83,14 +96,49 @@ namespace Rotation.Telemetry
 
         public void RecordRoleLogout(int onlineDurationSeconds, int bestPoints, int bestLevel)
         {
-            if (onlineDurationSeconds <= 0 && accountSessionStart > 0)
-                onlineDurationSeconds = Math.Max(0, (int)Math.Round(Time.realtimeSinceStartupAsDouble - accountSessionStart));
-            Record(RotationTelemetryEventCatalog.RoleLogout, new Dictionary<string, object>
+            if (disposed || !accountReady || sessionEnded) return;
+            if (context is IRotationTelemetryOnlineTime onlineTime)
             {
-                { "online_duration", Math.Max(0, onlineDurationSeconds) },
-                { "best_points", Math.Max(0, bestPoints) },
-                { "best_level", Math.Max(0, bestLevel) },
-            });
+                onlineTime.EndOnlineSession();
+                onlineDurationSeconds = onlineTime.SessionOnlineSeconds;
+            }
+            UpdateSessionBest(bestPoints, bestLevel);
+            if (!TryCreateEvent(RotationTelemetryEventCatalog.RoleLogout, LogoutProperties(onlineDurationSeconds), out var value, sessionLogId)) return;
+            try
+            {
+                if (sink is IRotationTelemetrySessionSink sessions) sessions.EndSession(value);
+                else sink.Track(value);
+                sessionEnded = true;
+            }
+            catch (Exception error) { diagnostic("Telemetry logout retained in session checkpoint: " + error.GetType().Name); }
+        }
+
+        private void UpdateSessionBest(int points, int level)
+        {
+            sessionBestPoints = Math.Max(sessionBestPoints, points);
+            sessionBestLevel = Math.Max(sessionBestLevel, level);
+        }
+        private Dictionary<string, object> LogoutProperties(int duration) => new Dictionary<string, object>
+        {
+            { "online_duration", Math.Max(0, duration) },
+            { "best_points", sessionBestPoints }, { "best_level", sessionBestLevel },
+        };
+        public void CheckpointSession(int bestPoints, int bestLevel, bool captureWhilePaused = false)
+        {
+            if (disposed || !accountReady || sessionEnded || applicationPaused && !captureWhilePaused) return;
+            UpdateSessionBest(bestPoints, bestLevel);
+            try
+            {
+                int duration = 0;
+                if (context is IRotationTelemetryOnlineTime onlineTime)
+                {
+                    onlineTime.SaveOnlineTime(); duration = onlineTime.SessionOnlineSeconds;
+                }
+                if (sink is IRotationTelemetrySessionSink sessions
+                    && TryCreateEvent(RotationTelemetryEventCatalog.RoleLogout, LogoutProperties(duration), out var value, sessionLogId))
+                    sessions.CheckpointSession(value);
+            }
+            catch (Exception error) { diagnostic("Telemetry session checkpoint failed: " + error.GetType().Name); }
         }
 
         public void RecordChallengeStart(int totalChallenge, int bestPoints, int bestLevel)
@@ -153,11 +201,26 @@ namespace Rotation.Telemetry
             if (guideId > 0) Record(RotationTelemetryEventCatalog.NewbieGuideStep, new Dictionary<string, object> { { "guide_id", guideId } });
         }
 
-        public void Flush() { if (!disposed) sink.Flush(); }
+        public void SetApplicationPaused(bool paused)
+        {
+            bool changed = applicationPaused != paused;
+            applicationPaused = paused;
+            if (!disposed && context is IRotationTelemetryOnlineTime onlineTime) onlineTime.SetApplicationPaused(paused);
+            if (changed) CheckpointSession(sessionBestPoints, sessionBestLevel, true);
+        }
+
+        public void Flush()
+        {
+            if (disposed) return;
+            if (context is IRotationTelemetryOnlineTime onlineTime) onlineTime.SaveOnlineTime();
+            sink.Flush();
+        }
 
         public void Dispose()
         {
             if (disposed) return;
+            if (context is IRotationTelemetryOnlineTime onlineTime) onlineTime.EndOnlineSession();
+            RecordRoleLogout(0, sessionBestPoints, sessionBestLevel);
             disposed = true;
             try { sink.Flush(); } catch (Exception e) { diagnostic("Telemetry flush failed: " + e.GetType().Name); }
             try { sink.ClearAccount(); } catch (Exception e) { diagnostic("Telemetry dispose failed: " + e.GetType().Name); }
@@ -167,7 +230,7 @@ namespace Rotation.Telemetry
         private void RecordSignupEvent(PendingSignup pending)
         {
             Record(RotationTelemetryEventCatalog.SignupTransform, new Dictionary<string, object>
-            { { "registration_step_id", pending.Id }, { "registration_step_name", pending.Name } });
+            { { "registration_step_id", pending.Id }, { "registration_step_name", pending.Name } }, pending.EventTimeUtc, pending.LogId);
         }
 
         private static string RegistrationStepName(RotationRegistrationStep step)
@@ -183,33 +246,46 @@ namespace Rotation.Telemetry
             }
         }
 
-        private void Record(RotationTelemetryEventDefinition definition, IReadOnlyDictionary<string, object> custom)
+        private void Record(RotationTelemetryEventDefinition definition, IReadOnlyDictionary<string, object> custom,
+            DateTime? occurredAtUtc = null, string logId = null)
         {
-            if (disposed) return;
+            if (!TryCreateEvent(definition, custom, out var value, logId, occurredAtUtc)) return;
+            try { sink.Track(value); }
+            catch (Exception e) { diagnostic("Telemetry event failed: " + definition.EventName + " (" + e.GetType().Name + ")"); }
+        }
+
+        private bool TryCreateEvent(RotationTelemetryEventDefinition definition, IReadOnlyDictionary<string, object> custom,
+            out RotationTelemetryEventData value, string logId = null, DateTime? occurredAtUtc = null)
+        {
+            value = default;
+            if (disposed) return false;
             if (custom != null) foreach (KeyValuePair<string, object> entry in custom)
-                if (Reserved.Contains(entry.Key)) { diagnostic("Telemetry custom property overrides reserved field: " + entry.Key); return; }
+                if (Reserved.Contains(entry.Key)) { diagnostic("Telemetry custom property overrides reserved field: " + entry.Key); return false; }
             if (!context.TryCreateProperties(out Dictionary<string, object> properties))
             {
                 if (accountReady) diagnostic("Telemetry event requires an active account: " + definition.EventName);
-                return;
+                return false;
             }
-            DateTime eventTimeUtc = (DateTime)properties["td"];
+            DateTime eventTimeUtc = occurredAtUtc ?? (DateTime)properties["td"];
             properties["td"] = DateTime.SpecifyKind(eventTimeUtc.ToUniversalTime().AddHours(8), DateTimeKind.Unspecified);
             properties.Add("event_type_id", definition.EventTypeId);
             properties.Add("event_type_name", definition.EventTypeName);
             properties.Add("event_id", definition.EventId);
             properties.Add("event_name", definition.EventName);
-            properties.Add("log_id", Guid.NewGuid().ToString("N"));
+            properties.Add("log_id", logId ?? Guid.NewGuid().ToString("N"));
             if (custom != null) foreach (KeyValuePair<string, object> entry in custom) properties.Add(entry.Key, entry.Value);
-            try { sink.Track(new RotationTelemetryEventData(definition.EventName, properties, eventTimeUtc)); }
-            catch (Exception e) { diagnostic("Telemetry event failed: " + definition.EventName + " (" + e.GetType().Name + ")"); }
+            value = new RotationTelemetryEventData(definition.EventName, properties, eventTimeUtc);
+            return true;
         }
 
         private readonly struct PendingSignup
         {
-            public PendingSignup(int id, string name) { Id = id; Name = name; }
+            public PendingSignup(int id, string name, DateTime eventTimeUtc, string logId)
+            { Id = id; Name = name; EventTimeUtc = eventTimeUtc; LogId = logId; }
             public int Id { get; }
             public string Name { get; }
+            public DateTime EventTimeUtc { get; }
+            public string LogId { get; }
         }
     }
 }

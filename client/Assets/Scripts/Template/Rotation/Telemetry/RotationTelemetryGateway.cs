@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using UnityEngine;
 using UnityEngine.Networking;
 
 namespace Rotation.Telemetry
@@ -142,15 +143,20 @@ namespace Rotation.Telemetry
         }
     }
 
-    public sealed class RotationTelemetryGatewaySink : IRotationTelemetrySink, IDisposable
+    public sealed class RotationTelemetryGatewaySink : IRotationTelemetrySink, IRotationTelemetrySessionSink, IDisposable
     {
         private readonly RotationTelemetryGatewayConfiguration config;
-        private readonly Queue<string> queue = new Queue<string>();
+        private readonly RotationTelemetryOutbox outbox;
         private readonly string deviceId;
         private readonly string lifeId;
         private readonly Action<string> diagnostic;
         private string accountId = string.Empty;
         private bool sending;
+        private bool disposed;
+        private double nextAttempt;
+        private int failures;
+        private UnityWebRequest activeRequest;
+        [Serializable] private sealed class Reply { public int code; }
 
         public RotationTelemetryGatewaySink(RotationTelemetryGatewayConfiguration config, Action<string> diagnostic)
         {
@@ -158,53 +164,87 @@ namespace Rotation.Telemetry
             this.diagnostic = diagnostic ?? throw new ArgumentNullException(nameof(diagnostic));
             deviceId = string.IsNullOrWhiteSpace(UnityEngine.SystemInfo.deviceUniqueIdentifier) ? Guid.NewGuid().ToString("N") : UnityEngine.SystemInfo.deviceUniqueIdentifier;
             lifeId = RotationTelemetryPayloadBuilder.CreateLifeId(deviceId, config.MiddlewareAppId, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
+            string key = "Rotation.Telemetry.Outbox.v1." + RotationTelemetryPayloadBuilder.CreateLifeId(
+                config.Endpoint + "|" + config.PlatformChannelId + "|" + config.ChannelAppId, config.MiddlewareAppId, "outbox");
+            outbox = new RotationTelemetryOutbox(PlayerPrefs.GetString(key, string.Empty), json =>
+            {
+                PlayerPrefs.SetString(key, json);
+                PlayerPrefs.Save();
+            });
         }
 
         public void SetAccount(string value) { accountId = value == null ? string.Empty : value.Trim(); }
         public void ClearAccount() { accountId = string.Empty; }
         public void Track(RotationTelemetryEventData telemetryEvent)
         {
-            if (string.IsNullOrWhiteSpace(accountId)) return;
+            if (disposed || string.IsNullOrWhiteSpace(accountId)) return;
             try
             {
                 RotationTelemetryGatewayEnvelope envelope = RotationTelemetryPayloadBuilder.Build(config, accountId, telemetryEvent, lifeId,
                     new DateTimeOffset(telemetryEvent.EventTimeUtc).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), deviceId);
-                if (queue.Count >= 256) { diagnostic("Rotation telemetry queue full; event dropped: " + telemetryEvent.EventName); return; }
-                queue.Enqueue(envelope.Data);
+                outbox.Enqueue(envelope.Data);
                 StartWorker();
             }
             catch (Exception exception) { diagnostic("Rotation telemetry payload failed: " + exception.GetType().Name); }
         }
+        private string BuildEnvelope(RotationTelemetryEventData value) => RotationTelemetryPayloadBuilder.Build(config,
+            accountId, value, lifeId, new DateTimeOffset(value.EventTimeUtc).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), deviceId).Data;
+        public void CheckpointSession(RotationTelemetryEventData snapshot)
+        {
+            if (!disposed && !string.IsNullOrWhiteSpace(accountId)) outbox.Checkpoint(BuildEnvelope(snapshot));
+        }
+        public void EndSession(RotationTelemetryEventData snapshot)
+        {
+            if (disposed || string.IsNullOrWhiteSpace(accountId)) return;
+            outbox.EndSession(BuildEnvelope(snapshot));
+            StartWorker();
+        }
         public void Flush() { StartWorker(); }
-        public void Dispose() { queue.Clear(); }
+        public void Dispose() { disposed = true; activeRequest?.Abort(); }
 
         private void StartWorker()
         {
-            if (sending || queue.Count == 0) return;
+            if (disposed || sending || outbox.Count == 0 || Time.realtimeSinceStartupAsDouble < nextAttempt) return;
             sending = true;
             _ = ProcessQueueAsync();
         }
 
         private async Task ProcessQueueAsync()
         {
-            while (queue.Count > 0)
+            try
             {
-                string data = queue.Dequeue();
-                try
+                while (!disposed && outbox.Count > 0)
                 {
-                    using (UnityWebRequest request = UnityWebRequest.Post(config.Endpoint, new Dictionary<string, string> { { "data", data } }))
+                    string data = outbox.Head;
+                    bool accepted = false;
+                    try
                     {
-                        request.timeout = 15;
-                        request.downloadHandler = new DownloadHandlerBuffer();
-                        UnityWebRequestAsyncOperation operation = request.SendWebRequest();
-                        while (!operation.isDone) await Task.Yield();
-                        if (request.result != UnityWebRequest.Result.Success)
-                            diagnostic("Rotation telemetry upload failed: " + request.responseCode.ToString(CultureInfo.InvariantCulture));
+                        using (var request = UnityWebRequest.Post(config.Endpoint, new Dictionary<string, string> { { "data", data } }))
+                        {
+                            activeRequest = request;
+                            request.timeout = 15;
+                            request.downloadHandler = new DownloadHandlerBuffer();
+                            var operation = request.SendWebRequest();
+                            while (!operation.isDone && !disposed) await Task.Yield();
+                            if (disposed) return;
+                            accepted = request.result == UnityWebRequest.Result.Success
+                                && JsonUtility.FromJson<Reply>(request.downloadHandler.text)?.code == 200;
+                        }
+                        if (accepted) outbox.Acknowledge(data);
                     }
+                    catch (Exception exception) { diagnostic("Rotation telemetry retained for retry: " + exception.GetType().Name); accepted = false; }
+                    finally { activeRequest = null; }
+                    if (!accepted)
+                    {
+                        failures = Math.Min(4, failures + 1);
+                        nextAttempt = Time.realtimeSinceStartupAsDouble + 15 * (1 << (failures - 1));
+                        diagnostic("Rotation telemetry not acknowledged; persisted event retained for retry.");
+                        return;
+                    }
+                    failures = 0; nextAttempt = 0;
                 }
-                catch (Exception exception) { diagnostic("Rotation telemetry upload threw: " + exception.GetType().Name); }
             }
-            sending = false;
+            finally { sending = false; }
         }
     }
 

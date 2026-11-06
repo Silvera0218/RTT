@@ -60,8 +60,6 @@ namespace Rotation.Battle
         private bool tutorialTransitionStarted;
         private float tutorialTransitionTime;
         private RotationTutorialStep lastTutorialStep;
-        private int revivesNumber;
-        private int adCounts;
         private int inputBoundary;
         private bool layoutDirty;
         private int renderedFrame = -1;
@@ -74,15 +72,15 @@ namespace Rotation.Battle
         public RotationRunState Snapshot => model.Snapshot;
         public int Goal => model.Goal;
         public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot, saves.BestTotalScore, rules.ReviveExtraDrops);
-        public int RevivesNumber => revivesNumber;
-        public int AdCounts => adCounts;
-        public void CountAdvertisement() { if (!disposed) adCounts++; }
+        public int RevivesNumber => model.LevelRevives;
+        public int AdCounts => model.ChallengeAdCounts;
+        public void CountAdvertisement() { if (!disposed) { model.CountAdvertisement(); Save(); } }
         public event Action PauseRequested;
         public event Action Settled;
         public event Action TutorialCompleted;
         public event Action<int> ItemUsed;
         public event Action<int, int> AdvertisementPlayed;
-        public event Action<int> TutorialStepChanged;
+        public event Action<RotationTutorialStep> TutorialStepCompleted;
         public event Action<int> LevelAdvanced;
         public void RequestTutorialCompletion() { if (CanCompleteTutorial) { ClearInput(); TutorialCompleted?.Invoke(); } }
         public RotationItemCatalog Items => model.Items;
@@ -160,7 +158,7 @@ namespace Rotation.Battle
         private async Task<bool> WatchItemAdAsync(CancellationToken token)
         {
             var result = await itemAds.ShowAsync(token);
-            adCounts++;
+            CountAdvertisement();
             // Telemetry must not prevent granting an already completed ad.
             try { AdvertisementPlayed?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance, ToPlayResult(result)); }
             catch (Exception error) { Debug.LogError("[Rotation.Item.Ad.Telemetry] " + error); }
@@ -475,8 +473,14 @@ namespace Rotation.Battle
             view.Render(model, animation, animation == null ? 1 : Mathf.Clamp01(animationTime / animationDuration), visual);
             if (model.TutorialStep != lastTutorialStep)
             {
+                var previousStep = lastTutorialStep;
                 lastTutorialStep = model.TutorialStep;
-                TutorialStepChanged?.Invoke((int)lastTutorialStep);
+                // Report the step just completed, never the newly entered step.
+                // The constructor anchors lastTutorialStep to the loaded save, so restoring
+                // Rotate, Fill or Done does not count as a new completion.
+                if ((previousStep == RotationTutorialStep.Rotate && lastTutorialStep == RotationTutorialStep.Fill)
+                    || (previousStep == RotationTutorialStep.Fill && lastTutorialStep == RotationTutorialStep.Done))
+                    TutorialStepCompleted?.Invoke(previousStep);
             }
             renderedFrame = source.FrameId; layoutDirty = false;
             if (pendingClearEffect != null)
@@ -564,7 +568,6 @@ namespace Rotation.Battle
         public bool TryRevive()
         {
             if (disposed || !model.TryRevive()) return false;
-            revivesNumber++;
             ClearInput(); notified = false; fallTime = 0;
             ResetMotion();
             int displayScore = model.PresentationState.levelScore;
@@ -591,7 +594,7 @@ namespace Rotation.Battle
             ClearInput(); ResetMotion();
             itemLifetime.Dispose();
             input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; TutorialCompleted = null;
-            ItemUsed = null; AdvertisementPlayed = null; TutorialStepChanged = null; LevelAdvanced = null;
+            ItemUsed = null; AdvertisementPlayed = null; TutorialStepCompleted = null; LevelAdvanced = null;
         }
 
         private static int ToPlayResult(RewardedAdResult result)

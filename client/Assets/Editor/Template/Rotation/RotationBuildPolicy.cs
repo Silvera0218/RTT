@@ -49,6 +49,8 @@ namespace MiniGameKit.Template.Editor
 
         public static void ValidateSymbols(BuildTarget target)
         {
+            try { Rotation.Telemetry.RotationTelemetrySettings.EncodeClientVersion(PlayerSettings.bundleVersion); }
+            catch (ArgumentException error) { throw new BuildFailedException(error.Message); }
             if (!Enum.IsDefined(typeof(RotationBuildPlatform), Selected))
                 throw new BuildFailedException("Unknown Rotation build profile.");
             string[] symbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL).Split(';');

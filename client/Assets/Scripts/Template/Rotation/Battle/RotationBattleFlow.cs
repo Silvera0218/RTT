@@ -62,6 +62,7 @@ namespace Rotation.Battle
                 .OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => "rotation.battle." + p.Key.Substring("rotation_battle_".Length) + "=" + p.Value.value));
             saves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items);
+            CheckpointTelemetrySession();
             tutorialSaves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items, tutorial: true);
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
@@ -265,14 +266,13 @@ namespace Rotation.Battle
             controller.TutorialCompleted += OnTutorialCompleted;
             controller.ItemUsed += OnItemUsed;
             controller.AdvertisementPlayed += OnAdvertisementPlayed;
-            controller.TutorialStepChanged += OnTutorialStepChanged;
+            controller.TutorialStepCompleted += OnTutorialStepCompleted;
             controller.LevelAdvanced += OnLevelAdvanced;
             // Commit entry only after presentation succeeds. A failed first frame must not count
             // another challenge or overwrite a save when the player presses retry.
             completeLoading = () =>
             {
-                if (model.IsTutorial) telemetry.RecordNewbieGuideStep((int)model.TutorialStep);
-                else
+                if (!model.IsTutorial)
                 {
                     int totalChallenge = state == null ? saves.BeginChallenge() : saves.TotalChallenges;
                     if (totalChallenge <= 0) totalChallenge = saves.BeginChallenge();
@@ -302,7 +302,15 @@ namespace Rotation.Battle
         }
         private void OnItemUsed(int itemId) => telemetry.RecordUseItem(itemId);
         private void OnAdvertisementPlayed(int triggerId, int playResult) => telemetry.RecordAdvertisementPlay(triggerId, playResult);
-        private void OnTutorialStepChanged(int guideId) => telemetry.RecordNewbieGuideStep(guideId);
+        private void OnTutorialStepCompleted(RotationTutorialStep completedStep)
+        {
+            // 埋点表 2001/newbie_guide_step：101=旋转引导完成，102=填充引导完成。
+            switch (completedStep)
+            {
+                case RotationTutorialStep.Rotate: telemetry.RecordNewbieGuideStep(101); break;
+                case RotationTutorialStep.Fill: telemetry.RecordNewbieGuideStep(102); break;
+            }
+        }
         private void OnLevelAdvanced(int levelId) => telemetry.RecordPveStart(levelId);
         private RotationFluidTransition EnsureFluidTransition()
         {
@@ -547,8 +555,10 @@ namespace Rotation.Battle
         }
         public void RecordTelemetryLogout()
         {
-            telemetry.RecordRoleLogout(0, saves.BestTotalScore, saves.BestLevel);
+            telemetry.RecordRoleLogout(0, saves?.BestTotalScore ?? 0, saves?.BestLevel ?? 0);
         }
+        public void CheckpointTelemetrySession()
+            => telemetry.CheckpointSession(saves?.BestTotalScore ?? 0, saves?.BestLevel ?? 0);
         public void Save() { if (completeLoading == null) controller?.Save(); }
         private void Leave(bool revealMain = true)
         {

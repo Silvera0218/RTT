@@ -40,6 +40,12 @@ namespace Rotation.Battle
         private enum Settlement { None, Clear, Rotate }
         private Settlement settlement;
         public RotationRunState Snapshot => state.Clone();
+        public int LevelRevives => state.levelRevives;
+        public int ChallengeAdCounts => state.challengeAdCounts;
+        public void CountAdvertisement()
+        {
+            if (state.challengeAdCounts < int.MaxValue) state.challengeAdCounts++;
+        }
         // Borrowed only by synchronous presenters in this assembly. Never mutate or retain for replay/save.
         internal RotationRunState PresentationState => state;
         internal RotationCell[] PresentationAxis => CurrentLevel.AxisCells(state.axisTurns);
@@ -142,6 +148,7 @@ namespace Rotation.Battle
             if (IsTutorial || state.status != RotationRunStatus.LevelComplete) return false;
             rewardId = GrantStageItem();
             state.levelIndex++; state.phaseIndex = 0; state.axisTurns = 0;
+            state.levelRevives = 0;
             if (state.nextGiant && !RotationShapes.IsGiantLevel(state.levelIndex)
                 || RotationShapes.IsCement(state.nextColor) && !RotationShapes.IsCementLevel(state.levelIndex)
                 || RotationShapes.IsWater(state.nextColor) && !RotationShapes.IsWaterLevel(state.levelIndex))
@@ -186,7 +193,9 @@ namespace Rotation.Battle
                 if (restored != null) { state.current = restored; state.pieceSerial++; }
                 else Spawn();
             }
-            Resolve(); CheckClosedDeadlock(); return true;
+            Resolve(); CheckClosedDeadlock();
+            if (state.levelRevives < int.MaxValue) state.levelRevives++;
+            return true;
         }
         // v5 On: assign nearest old cells to the innermost positions with stable tie breaking.
         private void RepackRadially()
@@ -952,6 +961,7 @@ namespace Rotation.Battle
             if (saved == null || saved.version != 1 || saved.levelIndex < 0 || saved.levelIndex >= levels.levels.Length)
                 throw new FormatException("存档关卡或版本无效");
             if (!Enum.IsDefined(typeof(RotationTutorialStep), saved.tutorialStep)) throw new FormatException("新手引导步骤无效");
+            if (saved.levelRevives < 0 || saved.challengeAdCounts < 0) throw new FormatException("存档埋点计数无效");
             ValidateItems(saved);
             bool tutorial = saved.tutorialStep != RotationTutorialStep.None;
             var level = tutorial ? TutorialLevel : levels.levels[saved.levelIndex];

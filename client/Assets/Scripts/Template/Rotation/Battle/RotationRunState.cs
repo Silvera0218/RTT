@@ -61,6 +61,9 @@ namespace Rotation.Battle
         public string levelId, phaseId;
         public int totalScore, levelScore, lives, dropsUsed;
         public int extraDrops;
+        // Optional v1 save fields: old saves start at zero; new saves retain telemetry across resume.
+        public int levelRevives;
+        public int challengeAdCounts;
         public bool itemsInitialized;
         public uint itemRandomState;
         public List<RotationInventoryEntry> inventory = new List<RotationInventoryEntry>();

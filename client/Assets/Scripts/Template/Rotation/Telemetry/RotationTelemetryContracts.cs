@@ -93,6 +93,14 @@ namespace Rotation.Telemetry
         void Flush();
     }
 
+    public interface IRotationTelemetryOnlineTime
+    {
+        int SessionOnlineSeconds { get; }
+        void SetApplicationPaused(bool paused);
+        void SaveOnlineTime();
+        void EndOnlineSession();
+    }
+
     public interface IRotationTelemetryContextProvider
     {
         bool SetAccount(RotationTelemetryAccountContext context);
