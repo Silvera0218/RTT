@@ -176,11 +176,6 @@ namespace Rotation.Battle
             board.Render(model, animation, animationProgress, visual);
             tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, visual?.ActiveOffsetY ?? 0);
         }
-            float t = 1f - remain / DropCountShakeSeconds;
-            float amp = (1f - t) * 10f;
-            float wobble = Mathf.Sin(t * 42f) * amp;
-            dropCount.rectTransform.anchoredPosition3D = dropCountBasePos + new Vector3(wobble, Mathf.Cos(t * 35f) * amp * 0.35f, 0f);
-        }
         public bool TickProjection(float delta) => board != null && board.TickProjection(delta);
         internal void RefreshParticles() => board?.RefreshParticles();
         internal void CaptureFall(RotationBattleSimulation model, float offset) => board?.CaptureFall(model, offset);
