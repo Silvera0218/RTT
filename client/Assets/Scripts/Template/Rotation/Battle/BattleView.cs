@@ -249,7 +249,7 @@ namespace Rotation.Battle
         internal void SetItemHint(int slot, float scale)
         {
             if (itemSlots == null) return;
-            for (int i = 0; i < itemSlots.Length; i++) itemSlots[i]?.SetHintScale(i == slot ? scale : 1);
+            for (int i = 0; i < itemSlots.Length; i++) itemSlots[i]?.SetHintScale(i == slot ? scale : 0);
         }
         internal void TickItemFeedback(float delta)
         { if (itemSlots != null) foreach (var slot in itemSlots) slot?.TickItemFeedback(delta); }

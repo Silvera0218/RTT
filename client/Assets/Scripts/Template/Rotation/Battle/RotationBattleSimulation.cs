@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Rotation.Levels;
@@ -26,7 +26,7 @@ namespace Rotation.Battle
         private int[] enclosureQueue = Array.Empty<int>();
         private readonly List<RotationCell> enclosureActive = new List<RotationCell>(RotationShapes.MaxPieceCells);
         private RotationBattleSimulation deadlockWorker;
-        private enum DeadlockResult { Pending, Open, Closed }
+        private enum DeadlockResult { Pending, Open, Closed, BombRescue, RefillRescue }
         private IEnumerator<DeadlockResult> deadlockSearch;
         private HashSet<RotationRunState> closedWaterCache;
         private bool deadlockDirty;
@@ -34,8 +34,7 @@ namespace Rotation.Battle
         private const int DeadlockStepsPerFrame = 32;
         private const double DeadlockMillisecondsPerFrame = 0.5;
         internal bool HasPendingDeadlock => deadlockDirty || deadlockSearch != null;
-        internal uint ItemHintRevision { get; private set; }
-        internal uint ItemHintBoardRevision { get; private set; }
+        internal int RescueHintSlot { get; private set; } = -1;
         private int pendingPhase = -1;
         private enum Settlement { None, Clear, Rotate }
         private Settlement settlement;
@@ -281,7 +280,7 @@ namespace Rotation.Battle
         {
             PrepareCollision();
             if (!Fits(state.current.shape, state.current.x + x, state.current.y + y)) return false;
-            state.current.x += x; state.current.y += y; InvalidateDeadlock(x == 0 && y < 0); return true;
+            state.current.x += x; state.current.y += y; InvalidateDeadlock(); return true;
         }
         private bool RotatePiece()
         {
@@ -694,7 +693,7 @@ namespace Rotation.Battle
         private void CheckClosedDeadlock(bool withoutActivePiece = false)
         {
             if (deadlockProbe) return;
-            unchecked { ItemHintRevision++; ItemHintBoardRevision++; }
+            RescueHintSlot = -1;
             CancelDeadlockCheck();
             if (IsTutorial || state.status != RotationRunStatus.Playing
                 || state.current == null && !withoutActivePiece) return;
@@ -708,16 +707,15 @@ namespace Rotation.Battle
             { Fail("轮廓空格已封闭，旋转和现有道具无法解围"); return; }
             // Only the worker's immutable source snapshot is captured, never the live board.
             closedWaterCache = new HashSet<RotationRunState>(DeadlockStateComparer.Water);
-            deadlockSearch = CreateDeadlockProbe(state).SearchClosedDeadlock().GetEnumerator();
+            deadlockSearch = CreateDeadlockProbe(state).SearchClosedDeadlock(recommend: true).GetEnumerator();
         }
         internal void CancelDeadlockCheck()
         {
             deadlockSearch?.Dispose(); deadlockSearch = null; deadlockDirty = false;
             if (!deadlockProbe) { closedWaterCache?.Clear(); closedWaterCache = null; }
         }
-        private void InvalidateDeadlock(bool falling = false)
+        private void InvalidateDeadlock()
         {
-            unchecked { ItemHintRevision++; if (!falling) ItemHintBoardRevision++; }
             if (!HasPendingDeadlock) return;
             CancelDeadlockCheck(); deadlockDirty = true;
         }
@@ -741,6 +739,11 @@ namespace Rotation.Battle
                 if (result != DeadlockResult.Pending)
                 {
                     CancelDeadlockCheck();
+                    if (result == DeadlockResult.BombRescue || result == DeadlockResult.RefillRescue)
+                    {
+                        RescueHintSlot = result == DeadlockResult.BombRescue ? 1 : 2;
+                        return false;
+                    }
                     if (result == DeadlockResult.Open) return false;
                     events.Clear(); Fail("轮廓空格已封闭，旋转和现有道具无法解围"); return true;
                 }
@@ -749,13 +752,19 @@ namespace Rotation.Battle
             }
             return false;
         }
-        private IEnumerable<DeadlockResult> SearchClosedDeadlock()
+        private IEnumerable<DeadlockResult> SearchClosedDeadlock(bool recommend = false)
         {
             foreach (var result in ClosedInEveryOrientation())
             {
                 if (result == DeadlockResult.Open) { yield return result; yield break; }
                 if (result == DeadlockResult.Pending) yield return result;
             }
+            if (recommend)
+                foreach (var result in FindImmediateRescue())
+                {
+                    yield return result;
+                    if (result != DeadlockResult.Pending) yield break;
+                }
             foreach (var result in CanRescueClosedBoard()) yield return result;
         }
         private static RotationCell TurnCell(RotationCell cell, int turns)

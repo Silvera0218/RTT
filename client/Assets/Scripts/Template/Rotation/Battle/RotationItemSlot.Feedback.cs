@@ -7,17 +7,30 @@ namespace Rotation.Battle
         private bool hintScaling, quantityScaling, separateCount;
         private Vector3 hintOriginalScale, badgeOriginalScale, countOriginalScale;
         private float quantityTime;
+        private static Material rescueRim;
+        private Material hintOriginalMaterial;
         internal void SetHintScale(float scale)
         {
-            if (icon == null || !isActiveAndEnabled || quantityScaling || scale <= 1)
+            if (icon == null || !isActiveAndEnabled || scale <= 0)
             { StopHint(); return; }
-            if (!hintScaling) { hintOriginalScale = icon.rectTransform.localScale; hintScaling = true; }
+            if (!hintScaling)
+            {
+                hintOriginalScale = icon.rectTransform.localScale;
+                hintOriginalMaterial = icon.material;
+                if (rescueRim == null) rescueRim = Resources.Load<Material>("UI/RotationRescueRim");
+                icon.material = rescueRim;
+                hintScaling = true;
+            }
             icon.rectTransform.localScale = hintOriginalScale * scale;
         }
         private void StopHint()
         {
             // Do not reset a transform currently owned by the existing reward flight/impact.
-            if (hintScaling && icon != null) icon.rectTransform.localScale = hintOriginalScale;
+            if (hintScaling && icon != null)
+            {
+                icon.rectTransform.localScale = hintOriginalScale;
+                icon.material = hintOriginalMaterial;
+            }
             hintScaling = false;
         }
         internal void PlayQuantityReward()
