@@ -36,6 +36,7 @@ namespace Rotation.Battle
         private RotationBattleEvent pendingClearEffect;
         private float animationTime, fallTime, repeatTime;
         private float animationDuration;
+        private bool axisHapticPending;
         private RotationBattleCommandButton held;
         private KeyCode? heldKey;
         private int pressFrame = -1;
@@ -340,8 +341,14 @@ namespace Rotation.Battle
                 visual.TurnDegrees = turn.Degrees;
                 if (done && (animation.Kind != RotationBattleEventKind.Clear || !view.ScoreFeedback.IsBusy))
                 {
+                    bool axisSettled = animation.Kind == RotationBattleEventKind.Rotate && axisHapticPending;
+                    axisHapticPending = false;
                     if (animation.Kind == RotationBattleEventKind.Compact) RotationAudioService.Play(RotationSound.Gather);
                     animation = null; BeginNextAnimation();
+                    // Starting the next event first lets an immediate health loss take priority.
+                    if (axisSettled && applicationFocused && !applicationPaused && !Paused && !disposed
+                        && !view.Effects.IsHpLossPlaying)
+                        RotationHapticsService.PlayAxisSettled();
                 }
             }
             Render();
@@ -441,7 +448,11 @@ namespace Rotation.Battle
                 animation = entry; animationTime = 0; animationDuration = duration; break;
             }
             if (animation == null) { visual.Resolving = false; return; }
-            if (animation.Kind == RotationBattleEventKind.Rotate) turn.Begin(animation.Direction, animationDuration);
+            if (animation.Kind == RotationBattleEventKind.Rotate)
+            {
+                turn.Begin(animation.Direction, animationDuration);
+                axisHapticPending = applicationFocused && !applicationPaused && !Paused;
+            }
             if (animation.Kind == RotationBattleEventKind.Compact)
             {
                 visual.Compact = new RotationCompactTimeline(animation);
@@ -498,6 +509,7 @@ namespace Rotation.Battle
         }
         private void ResetMotion()
         {
+            axisHapticPending = false;
             ResetItemHints();
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
             view.Effects.CancelHpLoss();
@@ -527,6 +539,7 @@ namespace Rotation.Battle
         public void Pause(bool showDialog)
         {
             if (disposed || loading || IsTutorial && showDialog) return;
+            axisHapticPending = false;
             ResetItemHints();
             bool changed = !Paused;
             source.CancelZoomGesture();

@@ -9,13 +9,16 @@ namespace Rotation
         private static RotationHapticsService current;
         private readonly RotationSettingsService settings;
         private readonly Action requestShort;
+        private readonly Action requestLight;
+        private double lastHpLoss = double.NegativeInfinity, lastAxisSettle = double.NegativeInfinity;
         private bool disposed, paused, warned;
 
         public RotationHapticsService(RotationSettingsService settings) : this(settings, null) { }
-        internal RotationHapticsService(RotationSettingsService settings, Action requestShort)
+        internal RotationHapticsService(RotationSettingsService settings, Action requestShort, Action requestLight = null)
         {
             this.settings = settings ?? throw new ArgumentNullException(nameof(settings));
             this.requestShort = requestShort;
+            this.requestLight = requestLight;
 #if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
             if (this.requestShort == null)
             {
@@ -27,17 +30,39 @@ namespace Rotation
                 };
                 this.requestShort = () => WeChatWASM.WX.VibrateShort(options);
             }
+            if (this.requestLight == null)
+            {
+                var options = new WeChatWASM.VibrateShortOption
+                {
+                    type = "light",
+                    fail = result => ReportFailure(result.errMsg)
+                };
+                this.requestLight = () => WeChatWASM.WX.VibrateShort(options);
+            }
 #endif
             current = this;
         }
 
-        public static void PlayHpLoss() => current?.Play();
-        private void Play()
+        public static void PlayHpLoss()
         {
-            if (disposed || paused || !settings.VibrationEnabled || requestShort == null) return;
-            try { requestShort(); }
+            if (current == null) return;
+            current.lastHpLoss = Time.realtimeSinceStartupAsDouble;
+            current.Play(current.requestShort);
+        }
+        public static void PlayAxisSettled()
+        {
+            if (current == null) return;
+            double now = Time.realtimeSinceStartupAsDouble;
+            // Health loss takes priority; suppress duplicates without scheduling a delayed pulse.
+            if (now - current.lastHpLoss < .2 || now - current.lastAxisSettle < .1) return;
+            if (current.Play(current.requestLight)) current.lastAxisSettle = now;
+        }
+        private bool Play(Action request)
+        {
+            if (disposed || paused || !settings.VibrationEnabled || request == null) return false;
+            try { request(); return true; }
             // Device/API failure must not interrupt the animation queue, audio or settlement.
-            catch (Exception error) { ReportFailure(error.Message); }
+            catch (Exception error) { ReportFailure(error.Message); return false; }
         }
         private void ReportFailure(string message)
         {
