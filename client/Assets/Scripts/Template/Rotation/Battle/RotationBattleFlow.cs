@@ -67,6 +67,14 @@ namespace Rotation.Battle
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
             RefreshMain();
+            // Start network preparation before an ad button is clicked. The bridge
+            // shares a cached video when the two placements use the same ad unit.
+            if (RotationPlatform.Current == RotationPlatformKind.Wechat)
+            {
+                var adService = RewardedAdServiceFactory.Create(Resources.Load<RewardedAdSettings>("Config/RewardedAdSettings"), false);
+                new RotationReviveAdAdapter(adService, true, RewardedAdPlacement.ExtraChance).Preload();
+                new RotationReviveAdAdapter(adService, true, RewardedAdPlacement.Revive).Preload();
+            }
 #if UNITY_EDITOR
             DevelopmentActive = this;
 #endif
@@ -259,6 +267,7 @@ namespace Rotation.Battle
             var adSettings = Resources.Load<RewardedAdSettings>("Config/RewardedAdSettings");
             var itemAds = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(adSettings, false),
                 RotationPlatform.Current == RotationPlatformKind.Wechat, RewardedAdPlacement.ExtraChance);
+            itemAds.Preload();
             controller = new RotationBattleController(battle.View, eventSystem, model, rules, model.IsTutorial ? tutorialSaves : saves,
                 settings.Current.layout, itemAds, ChooseItemAdRetryAsync, prepareForLoading: true);
             if (state == null) RotationAudioService.Play(RotationSound.Phase);
@@ -485,6 +494,7 @@ namespace Rotation.Battle
                     view.Effects.Bind(battle.View.Effects.Service); view.Render(display);
                     var ads = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(view.AdSettings, false),
                         RotationPlatform.Current == RotationPlatformKind.Wechat);
+                    if (!display.Success) ads.Preload();
                     while (true)
                     {
                         action = await view.WaitForActionAsync(request.Token);

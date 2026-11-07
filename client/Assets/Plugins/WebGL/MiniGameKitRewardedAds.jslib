@@ -102,6 +102,10 @@ mergeInto(LibraryManager.library, {
     if (!entry || !entry.ad || !entry.ad.load) {
       return null;
     }
+    // Background refill must never reload a video owned by a live show request.
+    if (entry.activeRequestId) {
+      return null;
+    }
 
     if (entry.loadState === 'loading' && entry.loadPromise) {
       MiniGameKitRewardedAdLog('preload reuse placement=' + entry.placement + ' reason=' + (reason || ''));
@@ -117,12 +121,15 @@ mergeInto(LibraryManager.library, {
     entry.loadError = '';
     MiniGameKitRewardedAdLog('preload start placement=' + entry.placement + ' reason=' + (reason || ''));
     try {
-      entry.loadPromise = entry.ad.load();
-      entry.loadPromise.then(function () {
+      var pendingLoad = entry.ad.load();
+      entry.loadPromise = pendingLoad;
+      pendingLoad.then(function () {
+        if (entry.loadPromise !== pendingLoad) return;
         entry.loadState = 'loaded';
         entry.loadError = '';
         MiniGameKitRewardedAdLog('preload success placement=' + entry.placement);
       }).catch(function (err) {
+        if (entry.loadPromise !== pendingLoad) return;
         entry.loadState = 'failed';
         entry.loadPromise = null;
         entry.loadError = MiniGameKitRewardedAdErrorText(err) || 'rewarded_ad_preload_failed';
@@ -156,7 +163,8 @@ mergeInto(LibraryManager.library, {
     '$MiniGameKitRewardedAdErrorText',
     '$MiniGameKitRewardedAdLog'
   ],
-  $MiniGameKitRewardedAdRetryShow: function (entry, pushResult) {
+  $MiniGameKitRewardedAdRetryShow: function (entry, pushResult, canRetry, markShowing) {
+    if (!canRetry()) return;
     MiniGameKitRewardedAdLog('show fallback load placement=' + entry.placement);
     try {
       var loadPromise = entry.loadState === 'loading' && entry.loadPromise
@@ -168,10 +176,14 @@ mergeInto(LibraryManager.library, {
       }
       if (loadPromise && loadPromise.then) {
         loadPromise.then(function () {
+          if (!canRetry()) return;
           entry.loadState = 'loaded';
           MiniGameKitRewardedAdLog('show fallback loaded placement=' + entry.placement);
-          return entry.ad.show();
+          var showPromise = entry.ad.show();
+          if (showPromise && showPromise.then) return showPromise.then(markShowing);
+          markShowing();
         }).catch(function (err) {
+          if (!canRetry()) return;
           entry.loadState = 'failed';
           entry.loadPromise = null;
           entry.loadError = MiniGameKitRewardedAdErrorText(err) || 'rewarded_ad_show_failed';
@@ -276,7 +288,25 @@ mergeInto(LibraryManager.library, {
       MiniGameKitRewardedAdSchedulePreload(entry);
     }
 
+    function canRetry() {
+      if (completed) return false;
+      if (!cancelled) return true;
+      // A cancelled request waiting for load has no visible video to close.
+      // Release it without showing late or delivering a reward to a new run.
+      entry.loadState = 'idle';
+      entry.loadPromise = null;
+      pushResult('Skipped', 'rewarded_ad_cancelled');
+      return false;
+    }
+
+    function markShowing() {
+      if (completed) return;
+      entry.loadState = 'showing';
+      entry.loadPromise = null;
+    }
+
     closeHandler = function (res) {
+      if (completed) return;
       var watchedToEnd = !res || res.isEnded;
       entry.loadState = 'idle';
       entry.loadPromise = null;
@@ -284,6 +314,7 @@ mergeInto(LibraryManager.library, {
     };
 
     errorHandler = function (res) {
+      if (completed) return;
       entry.loadState = 'failed';
       entry.loadPromise = null;
       entry.loadError = MiniGameKitRewardedAdErrorText(res) || 'rewarded_ad_error';
@@ -298,15 +329,14 @@ mergeInto(LibraryManager.library, {
       MiniGameKitRewardedAdLog('show ' + (hot ? 'hot' : 'cold') + ' placement=' + placement + ' loadState=' + entry.loadState);
       var showPromise = ad.show();
       if (showPromise && showPromise.then) {
-        showPromise.then(function () {
-          entry.loadState = 'showing';
-          entry.loadPromise = null;
-        }).catch(function () {
-          MiniGameKitRewardedAdRetryShow(entry, pushResult);
+        showPromise.then(markShowing).catch(function () {
+          MiniGameKitRewardedAdRetryShow(entry, pushResult, canRetry, markShowing);
         });
+      } else {
+        markShowing();
       }
     } catch (e) {
-      MiniGameKitRewardedAdRetryShow(entry, pushResult);
+      MiniGameKitRewardedAdRetryShow(entry, pushResult, canRetry, markShowing);
     }
 
     return requestId;

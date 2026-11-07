@@ -13,6 +13,14 @@ namespace Rotation.Battle
         public RotationReviveAdAdapter(IRewardedAdService service, bool supportsRealAds, RewardedAdPlacement placement = RewardedAdPlacement.Revive)
         { this.service = service ?? throw new ArgumentNullException(nameof(service)); this.supportsRealAds = supportsRealAds; this.placement = placement; }
 
+        public void Preload()
+        {
+            if (!supportsRealAds) return;
+            // Best effort only: a platform/load failure must not interrupt page entry.
+            try { service.PreloadRewardedAd(placement); }
+            catch (Exception error) { UnityEngine.Debug.LogWarning("[Rotation.Ad.Preload] " + placement + ": " + error.Message); }
+        }
+
         public async Task<RewardedAdResult> ShowAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
