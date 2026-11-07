@@ -5,14 +5,14 @@ namespace Rotation.Battle
 {
     /// <summary>
     /// Procedural score bar fill drawn over the Slider's (hidden) filled Image: a pill with a rounded leading edge,
-    /// the cyan-green-gold gradient and highlight/shade bands. It rebuilds only when the fill amount changes until the
-    /// bar overflows; then the colours stream rightwards with repeated bright sweeps for the burst, and keep flowing.
+    /// a slowly drifting cyan-green-gold gradient and highlight/shade bands. A full bar flows faster,
+    /// with repeated bright sweeps during the overflow burst.
     /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class RotationScoreFlowGraphic : MaskableGraphic
     {
         private const int Slices = 24, Columns = Slices + 3;
-        private const float FlowSpeed = .32f, SweepPeriod = .36f;
+        private const float IdleFlowSpeed = .14f, FullFlowSpeed = .32f, SweepPeriod = .36f;
         private static readonly Color32[] Stops =
         {
             new Color32(1, 241, 226, 255), new Color32(50, 245, 182, 255), new Color32(100, 249, 138, 255),
@@ -27,7 +27,7 @@ namespace Rotation.Battle
 
         public override Texture mainTexture => Pill;
         public void Bind(Image fill) { source = fill; raycastTarget = false; amount = -1; SetVerticesDirty(); }
-        /// <summary>Continuous colour flow (the bar is full). Turning it off snaps back to the authored gradient.</summary>
+        /// <summary>Selects the faster flow used by a full bar.</summary>
         public void SetFlowing(bool value)
         {
             if (flowing == value) return;
@@ -52,7 +52,13 @@ namespace Rotation.Battle
                 dirty = true;
             }
             // Phase increases => colours travel towards the bar's right end.
-            if (flowing) { phase = Mathf.Repeat(phase + delta * (FlowSpeed + 1.6f * boost), 2f); dirty = true; }
+            if (amount > .0001f)
+            {
+                float speed = flowing ? FullFlowSpeed + 1.6f * boost : IdleFlowSpeed;
+                phase = Mathf.Repeat(phase + delta * speed, 2f);
+                dirty = true;
+            }
+            else phase = 0;
             if (dirty) SetVerticesDirty();
         }
 

@@ -27,7 +27,19 @@ namespace Rotation.Battle
         private readonly RotationFallTrail trail;
         private readonly RotationFallParticles fallParticles;
         private readonly RotationScoreParticleGraphic fallGraphic;
-        private readonly RotationScoreParticle[] particleBuffer = new RotationScoreParticle[RotationFallParticles.Capacity];
+        private const int HaloImages = 2;
+        private const float SpawnSeconds = .68f;
+        private const int MaxFragments = 9 * RotationShapes.MaxPieceCells;
+        private readonly SpawnFragment[] fragments = new SpawnFragment[MaxFragments];
+        private readonly RotationScoreParticle[] spawnMotes = new RotationScoreParticle[MaxFragments];
+        private readonly RotationScoreParticle[] particleBuffer = new RotationScoreParticle[RotationFallParticles.Capacity + MaxFragments];
+        private int moteCount;
+        private readonly Vector2[] spawnCells = new Vector2[RotationShapes.MaxPieceCells];
+        private int spawnSerial = -1, spawnCount;
+        private string spawnLevel;
+        private Vector2 spawnCenter, spawnSpan;
+        private Color spawnTint;
+        private float spawnAge = SpawnSeconds;
         private bool particlesPrepared;
         private bool particlesDirty, trackParticleFrame;
         private int renderedParticleCount;
@@ -77,7 +89,7 @@ namespace Rotation.Battle
             // Shaft images: a full custom 7x7 shaft plus the hollow-shaft pivot marker.
             int shaft = (2 * RotationAxisGeometry.CustomRadius + 1) * (2 * RotationAxisGeometry.CustomRadius + 1) + 1;
             pool.Reserve(checked(2 * (model.BoardCapacity + 32) + model.OutlineCapacity
-                + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages));
+                + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages));
         }
 
         public void Prewarm(RotationBoardFrame frame)
@@ -94,7 +106,7 @@ namespace Rotation.Battle
             }
             if (frame.SplitGiants != null) count += frame.SplitGiants.Count;
             foreach (var cell in frame.Active) count += HasMark(cell) ? 2 : 1;
-            pool.Reserve(count + RotationFallTrail.MaxImages);
+            pool.Reserve(count + RotationFallTrail.MaxImages + HaloImages);
         }
         private static bool HasMark(RotationBoardCell cell)
             => !string.IsNullOrEmpty(cell.effectId) || cell.mirror || cell.diamondMultiplier > 1;
@@ -113,6 +125,11 @@ namespace Rotation.Battle
             bool moving = projection.Tick(delta);
             moving = outlineReveal.Tick(delta) || moving;
             moving = trail.Tick(delta) || moving;
+            if (spawnAge < SpawnSeconds)
+            {
+                spawnAge = Mathf.Min(SpawnSeconds, spawnAge + Mathf.Max(0, delta));
+                moving = true; // Include the final frame to remove the projection mesh.
+            }
             // Tick returns true for the last visible frame too, so an expired mesh is cleared.
             particlesDirty = fallParticles.Tick(delta) || particlesDirty;
             return moving;
@@ -134,12 +151,14 @@ namespace Rotation.Battle
         {
             trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); renderedParticleCount = 0;
             particlesDirty = false;
+            spawnAge = SpawnSeconds; moteCount = 0;
         }
         public void Clear()
         {
             pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects();
             particlesDirty = trackParticleFrame = false; particleFrame = null;
             outlineReveal.Finish(); introLevel = null;
+            spawnSerial = -1; spawnLevel = null;
         }
         private void PrepareParticles()
         {
@@ -174,6 +193,7 @@ namespace Rotation.Battle
                 outlineReveal.Begin(contourRuns, introRandom.Next(2) == 0);
             }
             float activeOffset = visual?.ActiveOffsetY ?? 0;
+            TrackSpawn(frame, activeOffset, fixedDemo);
             particleFrame = frame; particleFrameOffset = activeOffset;
             trackParticleFrame = animation == null && !fixedDemo;
             if (animation == null && !fixedDemo)
@@ -336,10 +356,64 @@ namespace Rotation.Battle
                 DrawBlock(position, cellSize * scale * factor, shown.color, Color.white, angle, c.giantGroup > 0, dropletScale);
                 DrawEffect(position, cellSize * scale * factor, shown, angle);
             }
+            bool glowing = spawnAge < SpawnSeconds && animation == null && !fixedDemo;
+            float t = glowing ? spawnAge / SpawnSeconds : 1;
+            float reveal = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.18f, .71f, t));
+            float pulse = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .25f, t))
+                * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.28f, 1, t)));
+            var glowPosition = Position(spawnCenter.x, spawnCenter.y);
+            var glowSize = (spawnSpan + Vector2.one * 1.85f) * (size * Mathf.Lerp(.58f, 1, Mathf.SmoothStep(0, 1, t * 2)));
+            if (glowing && pulse > 0)
+            {
+                var color = spawnTint; color.a = pulse * .93f;
+                pool.DrawHalo(glowPosition, glowSize, color);
+            }
+            moteCount = 0;
+            int unitIndex = 0;
             if (animation == null) foreach (var c in active)
-            { if (!Unit(activeGroups, c, out var center, out var factor)) continue; var p = Position(center.x, center.y + (visual?.ActiveOffsetY ?? 0)); DrawBlock(p, cellSize * factor, c.color, Color.white, giant: c.giantGroup > 0); DrawEffect(p, cellSize * factor, c); }
+            {
+                if (!Unit(activeGroups, c, out var center, out var factor)) continue;
+                var p = Position(center.x, center.y + activeOffset);
+                if (glowing && t < .90f)
+                {
+                    var sprite = settings.Sprite(c.color, c.giantGroup > 0);
+                    if (sprite != null)
+                    {
+                        PrepareFragments(unitIndex, center, factor, t);
+                        pool.DrawFragments(p, cellSize * factor, sprite, fragments, 9 * unitIndex);
+                    }
+                }
+                else DrawBlock(p, cellSize * factor, c.color, Color.white, giant: c.giantGroup > 0);
+                DrawEffect(p, cellSize * factor, c, alpha: Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.66f, .90f, t)));
+                unitIndex++;
+            }
+            // A soft core briefly veils the face so the piece appears inside the light.
+            if (glowing && pulse > 0 && reveal < 1)
+                pool.DrawHalo(glowPosition, glowSize * .72f, new Color(1, .98f, .94f, .38f * pulse * (1 - reveal)));
             pool.End();
             RenderParticles();
+        }
+        private void PrepareFragments(int unit, Vector2 center, float factor, float t)
+        {
+            // Keep version 2's stagger and cubic arrival; its two emitters sit in the flanks of the glow.
+            var haloSpan = spawnSpan + Vector2.one * 1.85f;
+            float side = (unit & 1) == 0 ? -1 : 1;
+            for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++)
+            {
+                float delay = ((unit * 7 + y * 3 + x * 5) % 11) * .021f;
+                float phase = Mathf.InverseLerp(.08f + delay, .68f + delay, t);
+                float left = 1 - phase, ease = 1 - left * left * left;
+                var from = spawnCenter + Vector2.Scale(haloSpan, new Vector2(side * (.24f + x * .045f), -.13f - y * .05f));
+                var to = center + new Vector2(x - 1, y - 1) * (factor / 3);
+                int index = 9 * unit + 3 * y + x;
+                fragments[index].Offset = (from - to) * ((1 - ease) * cellPitch);
+                fragments[index].Alpha = Mathf.InverseLerp(0, .12f, phase) * Mathf.Lerp(.35f, 1, ease);
+                if (phase <= 0 || phase >= .9f) continue;
+                var tail = Vector2.Lerp(from, to, Mathf.Max(0, ease - .12f));
+                spawnMotes[moteCount].Position = projectionOrigin + tail * cellPitch;
+                spawnMotes[moteCount].Size = .10f * factor * cellPitch;
+                spawnMotes[moteCount++].Color = new Color(.70f, .97f, 1, Mathf.Sin(phase * Mathf.PI) * .72f);
+            }
         }
         private void RenderParticles()
         {
@@ -353,7 +427,8 @@ namespace Rotation.Battle
                 particleBuffer[i].Size = p.Size * cellPitch; particleBuffer[i].Color = tint;
                 particleBuffer[i].Angle = 0;
             }
-            int count = fallParticles.Count;
+            if (moteCount > 0) Array.Copy(spawnMotes, 0, particleBuffer, fallParticles.Count, moteCount);
+            int count = fallParticles.Count + moteCount;
             // A stable empty mesh needs no rebuild; a final nonempty -> empty transition still does.
             if (count > 0 || renderedParticleCount > 0) fallGraphic.SetCount(count);
             renderedParticleCount = count;
@@ -361,6 +436,29 @@ namespace Rotation.Battle
             // Contact flecks must remain visible over the two touching blocks.
             if (count > 0 && fallGraphic.transform.GetSiblingIndex() != root.childCount - 1)
                 fallGraphic.rectTransform.SetAsLastSibling();
+        }
+        private void TrackSpawn(RotationBoardFrame frame, float offset, bool fixedDemo)
+        {
+            var cells = frame.Active;
+            if (fixedDemo || frame.Animation != null || cells.Length == 0) { spawnAge = SpawnSeconds; return; }
+            if (spawnSerial != frame.PieceSerial || spawnLevel != frame.LevelId)
+            {
+                spawnSerial = frame.PieceSerial; spawnLevel = frame.LevelId;
+                spawnCount = Mathf.Min(cells.Length, spawnCells.Length);
+                var min = new Vector2(cells[0].x, cells[0].y); var max = min;
+                for (int i = 0; i < spawnCount; i++)
+                {
+                    var p = new Vector2(cells[i].x, cells[i].y); spawnCells[i] = p;
+                    min = Vector2.Min(min, p); max = Vector2.Max(max, p);
+                }
+                spawnCenter = (min + max) * .5f; spawnSpan = max - min + Vector2.one;
+                spawnTint = Color.Lerp(RotationScoreFeedback.CellColor(cells[0].color), Color.white, .40f);
+                spawnAge = 0;
+            }
+            if (spawnAge >= SpawnSeconds) return;
+            if (Mathf.Abs(offset) > .01f || cells.Length != spawnCount) { spawnAge = SpawnSeconds; return; }
+            for (int i = 0; i < spawnCount; i++)
+                if (cells[i].x != spawnCells[i].x || cells[i].y != spawnCells[i].y) { spawnAge = SpawnSeconds; return; }
         }
         private static bool Unit(RotationRenderGroups groups, RotationBoardCell cell, out Vector2 center, out float factor)
         {
@@ -372,11 +470,11 @@ namespace Rotation.Battle
             var sprite = settings.Sprite(id, giant);
             if (sprite != null) pool.Draw(position, size, sprite, color, angle, localScale);
         }
-        private void DrawEffect(Vector2 position, Vector2 size, RotationBoardCell cell, float angle = 0)
+        private void DrawEffect(Vector2 position, Vector2 size, RotationBoardCell cell, float angle = 0, float alpha = 1)
         {
             string id = !string.IsNullOrEmpty(cell.effectId) ? cell.effectId : cell.mirror ? "20005" : cell.diamondMultiplier > 1 ? "20006" : null;
             var item = items?.IsVisible(id) == true ? items.Get(id) : null; var sprite = item != null ? itemSprites?.Get(item.SpriteName) : null;
-            if (sprite != null) pool.Draw(position, size * .72f, sprite, Color.white, angle);
+            if (sprite != null) pool.Draw(position, size * .72f, sprite, new Color(1, 1, 1, alpha), angle);
         }
         public void Dispose()
         {

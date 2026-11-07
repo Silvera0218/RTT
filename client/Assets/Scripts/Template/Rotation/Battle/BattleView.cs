@@ -38,6 +38,10 @@ namespace Rotation.Battle
         private BlockPreviewPresenter current, next;
         private bool styledScore;
         private bool hudReady;
+        private const float DropEchoSeconds = .38f;
+        private Color dropNormalColor;
+        private TMP_Text dropEcho;
+        private float dropEchoLeft;
         private int rewardSlot = -1;
         private int renderedTotal, renderedLevel, renderedGoal, renderedDrops, renderedLives;
         private readonly char[] scoreBuffer = new char[240];
@@ -166,7 +170,7 @@ namespace Rotation.Battle
                 totalScore.SetCharArray(scoreBuffer, 0, presentation.ScoreStyle.Format(state.totalScore, scoreBuffer));
             if (levelScore != null && (!hudReady || renderedLevel != state.levelScore)) RotationScoreStyle.SetNumber(levelScore, state.levelScore, numberBuffer);
             if (goalScore != null && (!hudReady || renderedGoal != model.Goal)) RotationScoreStyle.SetNumber(goalScore, model.Goal, numberBuffer);
-            if (dropCount != null && (!hudReady || renderedDrops != model.DropsRemaining)) RotationScoreStyle.SetNumber(dropCount, model.DropsRemaining, numberBuffer);
+            if (dropCount != null && (!hudReady || renderedDrops != model.DropsRemaining)) ShowDropCount(model.DropsRemaining);
             effects.RefreshScore();
             if (hearts != null && (!hudReady || renderedLives != state.lives))
                 for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
@@ -179,7 +183,39 @@ namespace Rotation.Battle
             board.Render(model, animation, animationProgress, visual);
             tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, visual?.ActiveOffsetY ?? 0);
         }
-        public bool TickProjection(float delta) => board != null && board.TickProjection(delta);
+        private void ShowDropCount(int remaining)
+        {
+            if (!hudReady) dropNormalColor = dropCount.color;
+            RotationScoreStyle.SetNumber(dropCount, remaining, numberBuffer);
+            dropCount.color = remaining < 5 ? new Color(1f, .20f, .24f, dropNormalColor.a) : dropNormalColor;
+            if (!hudReady) return;
+            if (dropEcho == null)
+            {
+                dropEcho = Instantiate(dropCount, dropCount.transform.parent, false);
+                dropEcho.name = "DropCountEcho";
+                dropEcho.raycastTarget = false;
+                dropEcho.transform.SetSiblingIndex(dropCount.transform.GetSiblingIndex());
+            }
+            RotationScoreStyle.SetNumber(dropEcho, remaining, numberBuffer);
+            dropEcho.color = dropCount.color;
+            dropEcho.gameObject.SetActive(true);
+            dropEchoLeft = DropEchoSeconds;
+            TickDropEcho(0);
+        }
+        private void TickDropEcho(float delta)
+        {
+            if (dropEchoLeft <= 0) return;
+            dropEchoLeft = Mathf.Max(0, dropEchoLeft - delta);
+            float left = dropEchoLeft / DropEchoSeconds;
+            dropEcho.rectTransform.localScale = dropCount.rectTransform.localScale * (1f + 1.05f * left * left);
+            dropEcho.canvasRenderer.SetAlpha(.54f * left);
+            if (dropEchoLeft == 0) dropEcho.gameObject.SetActive(false);
+        }
+        public bool TickProjection(float delta)
+        {
+            TickDropEcho(delta);
+            return board != null && board.TickProjection(delta);
+        }
         internal void RefreshParticles() => board?.RefreshParticles();
         internal void CaptureFall(RotationBattleSimulation model, float offset) => board?.CaptureFall(model, offset);
         internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => board?.PlayLandingParticles(entry, distance);
@@ -245,6 +281,9 @@ namespace Rotation.Battle
         private void Release(RotationBattleCommandButton button) => controller?.Release(button);
         public void Unbind()
         {
+            if (hudReady && dropCount != null) dropCount.color = dropNormalColor;
+            if (dropEcho != null) dropEcho.gameObject.SetActive(false);
+            dropEchoLeft = 0; hudReady = false;
             rewardSlot = -1;
             pauseButton?.onClick.RemoveListener(Pause);
             if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.Clear();

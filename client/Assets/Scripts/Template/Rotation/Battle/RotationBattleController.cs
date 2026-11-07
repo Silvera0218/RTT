@@ -388,7 +388,6 @@ namespace Rotation.Battle
             if (command == RotationBattleCommand.HardDrop)
             {
                 int distance = model.DropDistance();
-                RotationAudioService.Play(RotationSound.Drop);
                 ClearInput(); fallTime = 0;
                 if (fall.BeginRapid(distance)) { Render(); return; }
                 ExecuteCommand(command, false, distance); return;
