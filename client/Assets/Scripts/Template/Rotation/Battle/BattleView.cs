@@ -126,6 +126,8 @@ namespace Rotation.Battle
         internal void Prewarm(RotationBattleSimulation model)
         {
             board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal, model.BoardCapacity);
+            RotationItemSlot.PrewarmHint();
+            PrewarmDropEcho();
             if (model.ItemsEnabled) itemReward.Prewarm();
         }
         public void ValidateRuntimeBindings()
@@ -189,18 +191,22 @@ namespace Rotation.Battle
             RotationScoreStyle.SetNumber(dropCount, remaining, numberBuffer);
             dropCount.color = remaining < 5 ? new Color(1f, .20f, .24f, dropNormalColor.a) : dropNormalColor;
             if (!hudReady) return;
-            if (dropEcho == null)
-            {
-                dropEcho = Instantiate(dropCount, dropCount.transform.parent, false);
-                dropEcho.name = "DropCountEcho";
-                dropEcho.raycastTarget = false;
-                dropEcho.transform.SetSiblingIndex(dropCount.transform.GetSiblingIndex());
-            }
+            if (dropEcho == null) return;
             RotationScoreStyle.SetNumber(dropEcho, remaining, numberBuffer);
             dropEcho.color = dropCount.color;
             dropEcho.gameObject.SetActive(true);
             dropEchoLeft = DropEchoSeconds;
             TickDropEcho(0);
+        }
+        private void PrewarmDropEcho()
+        {
+            if (dropEcho != null || dropCount == null) return;
+            dropEcho = Instantiate(dropCount, dropCount.transform.parent, false);
+            dropEcho.name = "DropCountEcho";
+            dropEcho.raycastTarget = false;
+            dropEcho.transform.SetSiblingIndex(dropCount.transform.GetSiblingIndex());
+            dropEcho.ForceMeshUpdate(ignoreActiveState: true);
+            dropEcho.gameObject.SetActive(false);
         }
         private void TickDropEcho(float delta)
         {
@@ -249,6 +255,7 @@ namespace Rotation.Battle
         internal void SetItemHint(int slot, float scale)
         {
             if (itemSlots == null) return;
+            if (itemReward != null && itemReward.IsBusy) slot = -1;
             for (int i = 0; i < itemSlots.Length; i++) itemSlots[i]?.SetHintScale(i == slot ? scale : 0);
         }
         internal void TickItemFeedback(float delta)

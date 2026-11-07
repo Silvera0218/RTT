@@ -22,6 +22,13 @@ namespace Rotation.Battle
             }
         }
         public void Begin() => used = 0;
+        internal int Used => used;
+        // Redraw only a previously rendered suffix; earlier board images keep their state.
+        internal void Resume(int start)
+        {
+            if (start < 0 || start > visible) throw new ArgumentOutOfRangeException(nameof(start));
+            used = start;
+        }
         public Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation = 0, Vector2? localScale = null, Material material = null)
             => Draw(position, size, sprite, color, rotation, false, localScale, material);
         private Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation, bool tiled, Vector2? localScale = null, Material material = null)

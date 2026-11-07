@@ -24,6 +24,15 @@ namespace Rotation.Battle
                 ResetItemHints(); return;
             }
             view.TickItemFeedback(delta);
+            // Reward flight/impact owns the icon transform until its final restore.
+            // Keep quantity feedback ticking, but do not restart breathing during the flight.
+            if (view.ItemReward.IsBusy)
+            {
+                shownRescueSlot = -1;
+                itemHintTiming.Tick(-1, 0);
+                view.SetItemHint(-1, 1);
+                return;
+            }
             int slot = model.RescueHintSlot;
             // Wait for a new settlement before revealing a hint, but keep an existing one
             // breathing through ordinary input and the next rapid descent.

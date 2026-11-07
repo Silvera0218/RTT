@@ -80,6 +80,7 @@ namespace Rotation.Battle
             progress.minValue = 0; progress.maxValue = goal;
             progress.SetValueWithoutNotify(Mathf.Clamp(score, 0, goal));
             flow?.SetFlowing(score >= goal);
+            flow?.Tick(0);
         }
         public void BeginClear(RotationBattleEvent entry, BoardPresenter board, RotationBattlePresentation presentation)
         {
@@ -184,7 +185,7 @@ namespace Rotation.Battle
             popup.SetBounds(SafeBounds(), unit); popup.Tick(delta);
             particleGraphic.TickImpacts(delta);
             TickJet(delta);
-            if (!IsBusy && count == 0) return;
+            if (!IsBusy && count == 0) { flow?.Tick(delta); return; }
             elapsed += delta;
             Vector2 target = Target();
             for (int i = count - 1; i >= 0; i--)
@@ -218,6 +219,7 @@ namespace Rotation.Battle
                 IsBusy = false;
             }
             particleGraphic.SetCount(count);
+            flow?.Tick(delta);
         }
         private void CreditWave(int index, bool finished)
         {

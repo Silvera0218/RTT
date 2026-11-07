@@ -280,6 +280,7 @@ namespace Rotation.Battle
                         yield return DeadlockResult.Pending;
                         if (!used || probe.Status == RotationRunStatus.Lost) continue;
                         if (probe.Status != RotationRunStatus.Playing) { yield return DeadlockResult.Open; yield break; }
+                        if (closedRescueCache != null && closedRescueCache.Contains(probe.state)) continue;
                         if (!seen.Add(probe.state)) continue;
                         // Every tool edge consumes inventory, so eviction cannot introduce cycles.
                         if (seen.Count > 256) { seen.Clear(); seen.Add(probe.state); }

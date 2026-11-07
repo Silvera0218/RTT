@@ -38,10 +38,11 @@ namespace Rotation.Battle
         public void Impact(float power, float seconds)
         { impactAge = 0; impactPower = power; impactSeconds = Mathf.Max(.1f, seconds); flowing = true; SetVerticesDirty(); }
 
-        private void LateUpdate()
+        // Advanced only by the battle presentation clock; paused time is never accumulated.
+        internal void Tick(float delta)
         {
-            if (source == null) return;
-            float delta = Time.unscaledDeltaTime, value = Mathf.Clamp01(source.fillAmount);
+            if (source == null || !isActiveAndEnabled || delta < 0 || float.IsNaN(delta) || float.IsInfinity(delta)) return;
+            float value = Mathf.Clamp01(source.fillAmount);
             bool dirty = value != amount; amount = value;
             boost = 0;
             if (impactAge >= 0)

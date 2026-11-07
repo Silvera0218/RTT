@@ -40,6 +40,11 @@ namespace Rotation.Battle
         private Vector2 spawnCenter, spawnSpan;
         private Color spawnTint;
         private float spawnAge = SpawnSeconds;
+        private bool spawnDirty;
+        private int activeStart;
+        private RotationBoardFrame activeFrame;
+        private float activeFrameOffset;
+        private bool activeFixedDemo;
         private bool particlesPrepared;
         private bool particlesDirty, trackParticleFrame;
         private int renderedParticleCount;
@@ -128,7 +133,7 @@ namespace Rotation.Battle
             if (spawnAge < SpawnSeconds)
             {
                 spawnAge = Mathf.Min(SpawnSeconds, spawnAge + Mathf.Max(0, delta));
-                moving = true; // Include the final frame to remove the projection mesh.
+                spawnDirty = true; // Refresh the active suffix, including its final normal frame.
             }
             // Tick returns true for the last visible frame too, so an expired mesh is cleared.
             particlesDirty = fallParticles.Tick(delta) || particlesDirty;
@@ -136,6 +141,13 @@ namespace Rotation.Battle
         }
         internal void RefreshParticles()
         {
+            if (spawnDirty && activeFrame != null)
+            {
+                pool.Resume(activeStart);
+                RenderActive(activeFrame, activeFrameOffset, activeFixedDemo);
+                pool.End();
+                particlesDirty = true;
+            }
             if (!particlesDirty) return;
             // Flush where the controller would have rendered, after commands and movement for this tick.
             // Preserve idle motion samples: the next drop's trail/particle strength depends on their time.
@@ -152,6 +164,7 @@ namespace Rotation.Battle
             trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); renderedParticleCount = 0;
             particlesDirty = false;
             spawnAge = SpawnSeconds; moteCount = 0;
+            spawnDirty = false; activeFrame = null;
         }
         public void Clear()
         {
@@ -356,6 +369,20 @@ namespace Rotation.Battle
                 DrawBlock(position, cellSize * scale * factor, shown.color, Color.white, angle, c.giantGroup > 0, dropletScale);
                 DrawEffect(position, cellSize * scale * factor, shown, angle);
             }
+            activeStart = pool.Used;
+            activeFrame = frame; activeFrameOffset = activeOffset; activeFixedDemo = fixedDemo;
+            RenderActive(frame, activeOffset, fixedDemo);
+            pool.End();
+            RenderParticles();
+        }
+        private void RenderActive(RotationBoardFrame frame, float activeOffset, bool fixedDemo)
+        {
+            spawnDirty = false;
+            var animation = frame.Animation;
+            var active = frame.Active;
+            float size = cellPitch;
+            Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
+            Vector2 Position(float x, float y) => projectionOrigin + new Vector2(x, y) * size;
             bool glowing = spawnAge < SpawnSeconds && animation == null && !fixedDemo;
             float t = glowing ? spawnAge / SpawnSeconds : 1;
             float reveal = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.18f, .71f, t));
@@ -390,8 +417,6 @@ namespace Rotation.Battle
             // A soft core briefly veils the face so the piece appears inside the light.
             if (glowing && pulse > 0 && reveal < 1)
                 pool.DrawHalo(glowPosition, glowSize * .72f, new Color(1, .98f, .94f, .38f * pulse * (1 - reveal)));
-            pool.End();
-            RenderParticles();
         }
         private void PrepareFragments(int unit, Vector2 center, float factor, float t)
         {

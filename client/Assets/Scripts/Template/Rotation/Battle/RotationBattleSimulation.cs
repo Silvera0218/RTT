@@ -29,6 +29,9 @@ namespace Rotation.Battle
         private enum DeadlockResult { Pending, Open, Closed, BombRescue, RefillRescue }
         private IEnumerator<DeadlockResult> deadlockSearch;
         private HashSet<RotationRunState> closedWaterCache;
+        // Complete negative proofs only, shared by immediate advice and the fallback search.
+        // Scope and size are bounded to one immutable live-board search.
+        private HashSet<RotationRunState> closedRescueCache;
         private bool deadlockDirty;
         // A slice is bounded by both work units and elapsed time; unfinished iterators resume.
         private const int DeadlockStepsPerFrame = 32;
@@ -707,12 +710,14 @@ namespace Rotation.Battle
             { Fail("轮廓空格已封闭，旋转和现有道具无法解围"); return; }
             // Only the worker's immutable source snapshot is captured, never the live board.
             closedWaterCache = new HashSet<RotationRunState>(DeadlockStateComparer.Water);
+            closedRescueCache = new HashSet<RotationRunState>(DeadlockStateComparer.Full);
             deadlockSearch = CreateDeadlockProbe(state).SearchClosedDeadlock(recommend: true).GetEnumerator();
         }
         internal void CancelDeadlockCheck()
         {
             deadlockSearch?.Dispose(); deadlockSearch = null; deadlockDirty = false;
             if (!deadlockProbe) { closedWaterCache?.Clear(); closedWaterCache = null; }
+            if (!deadlockProbe) { closedRescueCache?.Clear(); closedRescueCache = null; }
         }
         private void InvalidateDeadlock()
         {
@@ -754,6 +759,8 @@ namespace Rotation.Battle
         }
         private IEnumerable<DeadlockResult> SearchClosedDeadlock(bool recommend = false)
         {
+            if (closedRescueCache != null && closedRescueCache.Contains(state))
+            { yield return DeadlockResult.Closed; yield break; }
             foreach (var result in ClosedInEveryOrientation())
             {
                 if (result == DeadlockResult.Open) { yield return result; yield break; }
@@ -765,7 +772,16 @@ namespace Rotation.Battle
                     yield return result;
                     if (result != DeadlockResult.Pending) yield break;
                 }
-            foreach (var result in CanRescueClosedBoard()) yield return result;
+            foreach (var result in CanRescueClosedBoard())
+            {
+                if (result == DeadlockResult.Closed && closedRescueCache != null)
+                {
+                    // Eviction only costs reuse; it never turns Pending into a death verdict.
+                    if (closedRescueCache.Count >= 256) closedRescueCache.Clear();
+                    closedRescueCache.Add(state);
+                }
+                yield return result;
+            }
         }
         private static RotationCell TurnCell(RotationCell cell, int turns)
         {
@@ -924,6 +940,7 @@ namespace Rotation.Battle
                 deadlockWorker = new RotationBattleSimulation(levels, rules, catalog) { deadlockProbe = true };
             deadlockWorker.state = snapshot.Clone();
             deadlockWorker.closedWaterCache = closedWaterCache;
+            deadlockWorker.closedRescueCache = closedRescueCache;
             deadlockWorker.events.Clear(); deadlockWorker.settlement = Settlement.None;
             deadlockWorker.pendingPhase = -1; deadlockWorker.resolving = false;
             return deadlockWorker;
