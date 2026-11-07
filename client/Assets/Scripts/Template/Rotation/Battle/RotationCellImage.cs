@@ -20,8 +20,19 @@ namespace Rotation.Battle
         private int strokeStartTurn, strokeEndTurn;
         private float revealStart, revealEnd = 1;
         private bool halo;
+        private static Material softHaloMaterial;
+        private Material materialBeforeHalo;
         private SpawnFragment[] fragments;
         private int fragmentStart;
+        // Load once before scenes, including when pool templates are inactive during prewarm.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void PrepareHalo()
+        {
+            if (softHaloMaterial == null)
+                softHaloMaterial = Resources.Load<Material>("UI/RotationSoftHalo");
+        }
+        public override Texture mainTexture => halo && softHaloMaterial != null
+            ? softHaloMaterial.mainTexture : base.mainTexture;
         internal void SetFragments(SpawnFragment[] values, int start = 0)
         {
             if (fragments == null && values == null) return;
@@ -30,7 +41,22 @@ namespace Rotation.Battle
         internal void SetHalo(bool value)
         {
             if (halo == value) return;
+            if (value)
+            {
+                PrepareHalo();
+                if (softHaloMaterial == null || softHaloMaterial.mainTexture == null)
+                    throw new System.InvalidOperationException("Rotation soft halo material or texture is missing.");
+                materialBeforeHalo = material;
+                material = softHaloMaterial;
+            }
+            else
+            {
+                // The pool may already have assigned the next cell's material.
+                if (material == softHaloMaterial) material = materialBeforeHalo;
+                materialBeforeHalo = null;
+            }
             halo = value; SetVerticesDirty();
+            SetMaterialDirty();
         }
         public void SetReveal(float start, float end)
         {
@@ -103,42 +129,17 @@ namespace Rotation.Battle
                 mesh.AddTriangle(n, n + 1, n + 2); mesh.AddTriangle(n + 2, n + 3, n);
             }
         }
-        private static readonly Vector2[] HaloCircle = MakeCircle();
-        private static Vector2[] MakeCircle()
-        {
-            var circle = new Vector2[40];
-            for (int i = 0; i < circle.Length; i++)
-            {
-                float angle = -2 * Mathf.PI * i / circle.Length;
-                circle[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-            }
-            return circle;
-        }
         private void PopulateHalo(VertexHelper mesh)
         {
             mesh.Clear();
             var rect = rectTransform.rect;
-            var tint = color;
-            var core = Color.Lerp(tint, Color.white, .92f); core.a = tint.a;
-            mesh.AddVert(rect.center, core, Vector2.zero);
-            const int rings = 12;
-            int sides = HaloCircle.Length;
-            for (int ring = 1; ring <= rings; ring++)
-            {
-                float r = ring / (float)rings;
-                var shade = Color.Lerp(core, tint, Mathf.SmoothStep(0, 1, r * 1.6f));
-                float falloff = 1 - r * r;
-                shade.a = tint.a * falloff * falloff * falloff;
-                int first = mesh.currentVertCount;
-                for (int i = 0; i < sides; i++)
-                    mesh.AddVert(rect.center + Vector2.Scale(rect.size, HaloCircle[i]) * (.5f * r), shade, Vector2.zero);
-                for (int i = 0; i < sides; i++)
-                {
-                    int a = first + i, b = first + (i + 1) % sides;
-                    if (ring == 1) mesh.AddTriangle(0, a, b);
-                    else { mesh.AddTriangle(a - sides, a, b); mesh.AddTriangle(a - sides, b, b - sides); }
-                }
-            }
+            // RGB encodes centre whitening; alpha encodes the original radial falloff.
+            // Stretch the quad to preserve the existing elliptical glow and pulse bounds.
+            mesh.AddVert(new Vector3(rect.xMin, rect.yMin), color, new Vector2(0, 0));
+            mesh.AddVert(new Vector3(rect.xMin, rect.yMax), color, new Vector2(0, 1));
+            mesh.AddVert(new Vector3(rect.xMax, rect.yMax), color, new Vector2(1, 1));
+            mesh.AddVert(new Vector3(rect.xMax, rect.yMin), color, new Vector2(1, 0));
+            mesh.AddTriangle(0, 1, 2); mesh.AddTriangle(2, 3, 0);
         }
     }
 }
