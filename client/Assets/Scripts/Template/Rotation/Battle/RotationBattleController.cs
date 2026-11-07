@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -91,7 +91,6 @@ namespace Rotation.Battle
         public void UseItem(int index) => TryUseItem(index);
         public bool TryUseItem(int index)
         {
-            InterruptItemHint();
             if (!CanUseItem(index)) return false;
             string id = model.Items.AtSlot(index).Id;
             if (itemAdRetry.HasCredit(id) || model.ItemCount(id) == 0)
@@ -405,7 +404,7 @@ namespace Rotation.Battle
             bool settled = serial != model.PieceSerial || model.Events.Count > 0;
             if (settled)
             {
-                fall.Reset(); ClearInput(resetItemHintIdle: command != RotationBattleCommand.Down || playDownSound); Save(); fallTime = 0;
+                fall.Reset(); ClearInput(); Save(); fallTime = 0;
                 foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Lock)
                 {
                     landing.Begin(entry.Cells, distance);
@@ -587,8 +586,8 @@ namespace Rotation.Battle
         }
         public void Save()
         { if (!saves.Save(model.Snapshot)) Debug.LogError("[Rotation.Battle.Save] " + saves.LastError); }
-        private void ClearInput(bool resetButtons = true, bool resetItemHintIdle = true)
-        { InterruptItemHint(resetItemHintIdle); inputBoundary++; held = null; heldKey = null; pressFrame = -1; repeatTime = 0; input.Reset(); if (resetButtons) view.ResetPresses(); }
+        private void ClearInput(bool resetButtons = true)
+        { inputBoundary++; held = null; heldKey = null; pressFrame = -1; repeatTime = 0; input.Reset(); if (resetButtons) view.ResetPresses(); }
         public void Dispose()
         {
             if (disposed) return;
