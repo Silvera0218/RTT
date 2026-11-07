@@ -12,15 +12,14 @@ namespace Rotation.Battle
         public int TotalScore { get; }
         public int BestScore { get; }
         public int Level { get; }
-        public int ExtraDrops { get; }
         public string Reason { get; }
-        public RotationSettlementData(RotationRunState state, int bestScore, int extraDrops)
+        public RotationSettlementData(RotationRunState state, int bestScore)
         {
             if (state == null || state.status == RotationRunStatus.Playing) throw new ArgumentException("Settlement requires an ended level.");
             Success = state.status == RotationRunStatus.LevelComplete || state.status == RotationRunStatus.Won;
             CanAdvance = state.status == RotationRunStatus.LevelComplete;
             TotalScore = state.totalScore;
-            BestScore = Math.Max(bestScore, TotalScore); Level = state.levelIndex + 1; ExtraDrops = extraDrops;
+            BestScore = Math.Max(bestScore, TotalScore); Level = state.levelIndex + 1;
             Reason = string.IsNullOrWhiteSpace(state.reason) ? "本关挑战失败" : state.reason;
         }
     }
