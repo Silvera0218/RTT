@@ -34,6 +34,7 @@ namespace Rotation.Battle
             // Assign the final material once, including when an edge image becomes a normal block.
             image.material = material != null ? material : template.material;
             image.type = tiled ? Image.Type.Tiled : Image.Type.Simple;
+            if (image is RotationCellImage cellImage) { cellImage.SetHalo(false); cellImage.SetFragments(null); }
             if (!tiled) image.pixelsPerUnitMultiplier = 1;
             image.preserveAspect = !tiled && sprite != null;
             var rect = image.rectTransform;
@@ -53,6 +54,16 @@ namespace Rotation.Battle
             image.pixelsPerUnitMultiplier = sprite.rect.height / (thickness * image.pixelsPerUnit);
             ((RotationCellImage)image).SetStroke(length, thickness, pitch, phase, startTurn, endTurn);
             ((RotationCellImage)image).SetReveal(revealStart, revealEnd);
+        }
+        public void DrawHalo(Vector2 position, Vector2 size, Color color)
+        {
+            var image = Draw(position, size, null, color);
+            ((RotationCellImage)image).SetHalo(true);
+        }
+        public void DrawFragments(Vector2 position, Vector2 size, Sprite sprite, SpawnFragment[] fragments, int start)
+        {
+            var image = Draw(position, size, sprite, Color.white);
+            ((RotationCellImage)image).SetFragments(fragments, start);
         }
         public void End()
         {
