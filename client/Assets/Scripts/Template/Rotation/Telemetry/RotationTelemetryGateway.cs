@@ -36,8 +36,9 @@ namespace Rotation.Telemetry
                 { "bn", config.ProductionBatch }, { "v", config.MiddlewareVersion }, { "ts", timestamp },
                 { "dn", deviceId ?? string.Empty }, { "eventJson", eventJson },
                 { "cpRoleId", StringValue(telemetryEvent.Properties, "role_cp_id") },
-                { "roleName", StringValue(telemetryEvent.Properties, "role_name") }, { "roleLevel", "1" },
-                { "roleVipLevel", "1" }, { "combatPower", "0" },
+                { "roleName", StringValue(telemetryEvent.Properties, "role_name") },
+                { "roleLevel", config.RoleLevel.ToString(CultureInfo.InvariantCulture) },
+                { "roleVipLevel", config.RoleVipLevel.ToString(CultureInfo.InvariantCulture) }, { "combatPower", "0" },
                 { "cpServerId", config.ServerId.ToString(CultureInfo.InvariantCulture) }, { "cpServername", config.ServerName },
             };
             string signatureSource = string.Empty;
@@ -59,7 +60,7 @@ namespace Rotation.Telemetry
             return values != null && values.TryGetValue(key, out object value) ? Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty : string.Empty;
         }
 
-        private static string JsonObject(IEnumerable<KeyValuePair<string, object>> values)
+        internal static string JsonObject(IEnumerable<KeyValuePair<string, object>> values)
         {
             var ordered = new SortedDictionary<string, object>(StringComparer.Ordinal);
             foreach (KeyValuePair<string, object> pair in values) ordered[pair.Key] = pair.Value;

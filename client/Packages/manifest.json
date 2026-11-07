@@ -11,6 +11,7 @@
   "dependencies": {
     "com.qq.weixin.minigame": "https://github.com/wechat-miniprogram/minigame-tuanjie-transform-sdk.git#ede3ca53521b0c8749c0d29e5d485434f92b6404",
     "com.tuyoogame.yooasset": "2.3.19",
+    "com.unity.nuget.newtonsoft-json": "3.2.1",
     "com.unity.test-framework": "1.1.33",
     "com.unity.ugui": "1.0.0",
     "com.unity.textmeshpro": "3.0.7",

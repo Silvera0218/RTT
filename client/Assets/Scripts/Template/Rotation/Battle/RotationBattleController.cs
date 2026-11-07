@@ -82,6 +82,18 @@ namespace Rotation.Battle
         public event Action TutorialCompleted;
         public event Action<int> ItemUsed;
         public event Action<int, int> AdvertisementPlayed;
+        public event Action<int> AdvertisementRequested;
+        public event Action<int> AdvertisementPlacementShown;
+        private bool itemAdPlacementVisible;
+        public void ObserveItemAdPlacement(bool visible)
+        {
+            visible = visible && !disposed && !loading && !Paused && model.Status == RotationRunStatus.Playing;
+            bool entered = visible && !itemAdPlacementVisible;
+            itemAdPlacementVisible = visible;
+            if (entered)
+                try { AdvertisementPlacementShown?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance); }
+                catch (Exception error) { Debug.LogWarning("[Rotation.Item.Ad.Telemetry] " + error.GetType().Name); }
+        }
         public event Action<RotationTutorialStep> TutorialStepCompleted;
         public event Action<int> LevelAdvanced;
         public void RequestTutorialCompletion() { if (CanCompleteTutorial) { ClearInput(); TutorialCompleted?.Invoke(); } }
@@ -158,8 +170,10 @@ namespace Rotation.Battle
         }
         private async Task<bool> WatchItemAdAsync(CancellationToken token)
         {
+            try { AdvertisementRequested?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance); }
+            catch (Exception error) { Debug.LogWarning("[Rotation.Item.Ad.Telemetry] " + error.GetType().Name); }
             var result = await itemAds.ShowAsync(token);
-            CountAdvertisement();
+            if (result == RewardedAdResult.Completed) CountAdvertisement();
             // Telemetry must not prevent granting an already completed ad.
             try { AdvertisementPlayed?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance, ToPlayResult(result)); }
             catch (Exception error) { Debug.LogError("[Rotation.Item.Ad.Telemetry] " + error); }
@@ -612,7 +626,8 @@ namespace Rotation.Battle
             ClearInput(); ResetMotion();
             itemLifetime.Dispose();
             input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; TutorialCompleted = null;
-            ItemUsed = null; AdvertisementPlayed = null; TutorialStepCompleted = null; LevelAdvanced = null;
+            ItemUsed = null; AdvertisementPlayed = null; AdvertisementRequested = null; TutorialStepCompleted = null; LevelAdvanced = null;
+            AdvertisementPlacementShown = null;
         }
 
         private static int ToPlayResult(RewardedAdResult result)

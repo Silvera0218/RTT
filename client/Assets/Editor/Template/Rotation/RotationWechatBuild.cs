@@ -26,6 +26,7 @@ namespace MiniGameKit.Template.Editor
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
                 throw new BuildFailedException("Switch the active Unity build target to WebGL before exporting.");
             RotationBuildPolicy.ValidateSymbols(BuildTarget.WebGL);
+            RotationCaohuaSdkExport.Validate();
             RotationResourceAudit.ValidateForBuild();
             using (RotationBuildPolicy.BeginBuild(BuildTarget.WebGL))
                 TemplateYooAssetBuild.ValidateAddresses();
@@ -158,6 +159,7 @@ namespace MiniGameKit.Template.Editor
 
         public void AfterBuild(WechatMiniGameBuildContext context, WechatMiniGameBuildResult result)
         {
+            RotationCaohuaSdkExport.PatchOutput(result.OutputDirectory);
             RotationWechatBuild.ValidateOutput(result.OutputDirectory);
         }
     }

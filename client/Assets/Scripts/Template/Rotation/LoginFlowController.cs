@@ -50,6 +50,7 @@ namespace Rotation
                 bool manual = RotationPlatform.Current == RotationPlatformKind.Manual;
                 string account = PlayerPrefs.GetString(LastAccountKey, string.Empty);
                 bool authenticated = false;
+                string loginIpAddress = null;
                 bool askAccount = manual;
                 try
                 {
@@ -108,6 +109,7 @@ namespace Rotation
                                 if (manual) PlayerPrefs.SetString(LastAccountKey, account);
                                 PlayerPrefs.Save();
                                 authenticated = true;
+                                loginIpAddress = session.IpAddress;
                                 string roleName = manual && !string.IsNullOrWhiteSpace(account) ? account : session.AccountId;
                                 DateTime serverTime = session.Tm > 0
                                     ? DateTimeOffset.FromUnixTimeSeconds(session.Tm).UtcDateTime
@@ -117,7 +119,6 @@ namespace Rotation
                                     manual ? "guest" : RotationPlatform.Current == RotationPlatformKind.Wechat ? "wechat" : "douyin",
                                     serverTime));
                                 if (firstAccount) telemetry.RecordRoleCreateSuccess(true);
-                                telemetry.RecordRoleLogin(session.IpAddress);
                             }
                             State = LoginFlowState.PreparingMain;
                             loading.SetProgress(.75f, "正在准备游戏");
@@ -125,15 +126,17 @@ namespace Rotation
                             token.ThrowIfCancellationRequested();
                             battles.BindMain(main.View, mainAtlas);
                             main.View.SetBusy(true);
-                            telemetry.RecordSignupTransform(RotationRegistrationStep.TutorialEntered);
                             await battles.EnterInitialTutorialAsync(token);
                             token.ThrowIfCancellationRequested();
                             login?.Dispose(); login = null;
                             loading.SetProgress(.98f, "正在准备画面");
                             await loading.HideAfterPresentationAsync(token);
+                            token.ThrowIfCancellationRequested();
+                            telemetry.RecordLoadFinished();
                             battles.CompleteLoading();
                             main.View.SetBusy(false);
                             State = LoginFlowState.Completed;
+                            telemetry.RecordRoleLogin(loginIpAddress);
                             return;
                         }
                         catch (OperationCanceledException) { throw; }

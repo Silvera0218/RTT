@@ -30,14 +30,20 @@ namespace Rotation.Telemetry
         private bool sessionEnded;
         private bool applicationPaused;
         private int sessionBestPoints, sessionBestLevel;
+        private readonly RotationCaohuaSdk attribution;
+        private int pveAdCount;
+        private int pveStartedAt;
+        private bool pveExitReported;
+        private int OnlineSeconds => context is IRotationTelemetryOnlineTime clock ? clock.SessionOnlineSeconds : 0;
 
         public RotationTelemetryService(IRotationTelemetrySink sink, IRotationTelemetryContextProvider context, Action<string> diagnostic,
-            Func<DateTime> utcNow = null)
+            Func<DateTime> utcNow = null, RotationCaohuaSdk attribution = null)
         {
             this.sink = sink ?? throw new ArgumentNullException(nameof(sink));
             this.context = context ?? throw new ArgumentNullException(nameof(context));
             this.diagnostic = diagnostic ?? throw new ArgumentNullException(nameof(diagnostic));
             this.utcNow = utcNow ?? (() => DateTime.UtcNow);
+            this.attribution = attribution;
         }
 
         public bool SetAccount(RotationTelemetryAccountContext account)
@@ -48,6 +54,8 @@ namespace Rotation.Telemetry
             roleId = account.RoleCpId;
             roleName = account.RoleName;
             accountReady = true;
+            attribution?.SetAccount(account);
+            activePveLevel = 0; pveAdCount = 0;
             sessionLogId = Guid.NewGuid().ToString("N");
             sessionEnded = false;
             sessionBestPoints = sessionBestLevel = 0;
@@ -64,6 +72,7 @@ namespace Rotation.Telemetry
             RecordRoleLogout(0, sessionBestPoints, sessionBestLevel);
             accountReady = false; roleId = string.Empty; roleName = string.Empty; challengeActive = false; activePveLevel = 0;
             context.ClearAccount();
+            attribution?.ClearAccount();
             try { sink.ClearAccount(); } catch (Exception e) { diagnostic("Telemetry account clearing failed: " + e.GetType().Name); }
         }
 
@@ -167,7 +176,11 @@ namespace Rotation.Telemetry
         public void RecordPveStart(int levelId)
         {
             if (levelId <= 0 || activePveLevel == levelId) return;
+            RecordPveExit();
             activePveLevel = levelId;
+            pveExitReported = false;
+            pveAdCount = 0; pveStartedAt = OnlineSeconds;
+            attribution?.Track("LEVEL_ENTER", new Dictionary<string, object> { { "level_id", levelId } });
             Record(RotationTelemetryEventCatalog.PveStart, new Dictionary<string, object> { { "level_id", levelId } });
         }
 
@@ -175,6 +188,10 @@ namespace Rotation.Telemetry
         {
             if (levelId > 0 && activePveLevel == levelId)
             {
+                var parameters = new Dictionary<string, object>
+                { { "ad_cnt", pveAdCount }, { "duration", Math.Max(0, OnlineSeconds - pveStartedAt) } };
+                if (success) parameters.Add("level_id", levelId);
+                if (!pveExitReported) attribution?.Track(success ? "LEVEL_PASS" : "LEVEL_LOSE", parameters);
                 activePveLevel = 0;
                 Record(RotationTelemetryEventCatalog.PveEnd, new Dictionary<string, object>
                 {
@@ -192,6 +209,12 @@ namespace Rotation.Telemetry
 
         public void RecordAdvertisementPlay(int triggerId, int playResult)
         {
+            if (triggerId > 0 && accountReady)
+            {
+                if (activePveLevel > 0 && playResult == 1) pveAdCount++;
+                if (playResult == 1) attribution?.Track("AD_VIDEO_FINISH",
+                    new Dictionary<string, object> { { "ad_placement_name", triggerId } });
+            }
             if (triggerId > 0) Record(RotationTelemetryEventCatalog.AdvertisementPlay, new Dictionary<string, object>
             { { "trigger_id", triggerId }, { "play_result", playResult } });
         }
@@ -199,6 +222,28 @@ namespace Rotation.Telemetry
         public void RecordNewbieGuideStep(int guideId)
         {
             if (guideId > 0) Record(RotationTelemetryEventCatalog.NewbieGuideStep, new Dictionary<string, object> { { "guide_id", guideId } });
+        }
+
+        public void RecordAdClicked(int triggerId)
+        {
+            if (triggerId > 0) attribution?.Track("AD_CLICK", new Dictionary<string, object> { { "ad_placement_name", triggerId } });
+        }
+        public void RecordAdPlacementShown(int triggerId)
+        {
+            if (triggerId > 0) attribution?.Track("AD_PLACEMENT_SHOW", new Dictionary<string, object> { { "ad_placement_name", triggerId } });
+        }
+        public void RecordTutorialStarted() => attribution?.TutorialStarted();
+        public void RecordTutorialFinished() => attribution?.TutorialFinished();
+        public void RecordLoadFinished() => attribution?.LoadFinished();
+        public void RecordPveExit()
+        {
+            if (activePveLevel <= 0 || pveExitReported) return;
+            attribution?.Track("LEVEL_EXIT", new Dictionary<string, object>
+            {
+                { "level_id", activePveLevel }, { "ad_cnt", pveAdCount },
+                { "duration", Math.Max(0, OnlineSeconds - pveStartedAt) }
+            });
+            pveExitReported = true;
         }
 
         public void SetApplicationPaused(bool paused)
@@ -222,6 +267,7 @@ namespace Rotation.Telemetry
             if (context is IRotationTelemetryOnlineTime onlineTime) onlineTime.EndOnlineSession();
             RecordRoleLogout(0, sessionBestPoints, sessionBestLevel);
             disposed = true;
+            attribution?.Dispose();
             try { sink.Flush(); } catch (Exception e) { diagnostic("Telemetry flush failed: " + e.GetType().Name); }
             try { sink.ClearAccount(); } catch (Exception e) { diagnostic("Telemetry dispose failed: " + e.GetType().Name); }
             if (sink is IDisposable disposable) disposable.Dispose();

@@ -41,7 +41,13 @@ namespace Rotation.Telemetry
             {
                 diagnostic("Gateway configuration is invalid; telemetry output is disabled: " + error);
             }
-            return new RotationTelemetryService(sink, new RotationTelemetryContextProvider(settings.CreateStaticContext()), diagnostic);
+            var sdk = new RotationCaohuaSdk(gatewaySettings, diagnostic);
+            _ = sdk.StartAsync();
+            bool useSdkIdentity = RotationPlatform.Current == RotationPlatformKind.Wechat;
+            if (useSdkIdentity && sink is RotationTelemetryGatewaySink)
+                sink = new RotationSdkIdentitySink(sink, sdk.GetUserIdAsync, diagnostic);
+            return new RotationTelemetryService(sink, new RotationTelemetryContextProvider(settings.CreateStaticContext(),
+                sdkUserId: useSdkIdentity ? (Func<string>)(() => sdk.UserId) : null), diagnostic, attribution: sdk);
         }
     }
 }

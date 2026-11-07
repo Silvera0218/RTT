@@ -2,6 +2,7 @@
   "name": "MiniGameKit.Template",
   "rootNamespace": "MiniGameKit",
   "references": [
+    "CH.CaohuaSdk.Runtime",
     "MiniGameKit.Core.Contracts",
     "MiniGameKit.Core",
     "MiniGameKit.Effects",

@@ -11,16 +11,25 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 4e4d0a83be5f4a66b4f78ac79e2f5f22, type: 3}
   m_Name: RotationTelemetryGatewaySettings
-  m_EditorClassIdentifier:
-  isEnabled: 0
+  m_EditorClassIdentifier: 
+  sdkEnabled: 1
+  caohuaAppId: 1003217
+  caohuaWechatId: 390
+  caohuaAppKey: 5ac4b33f4dffd3f77035357e543d2997
+  wechatOfferId: 0
+  sdkRoleLevel: 1
+  sdkVipLevel: 0
+  tencentUserActionSetId: 1225441772
+  tencentSecretKey: edf84dc36ce193255fe71215ac9c9dca
+  isEnabled: 1
   endpoint: https://data-msdk.caohua.com/event/upload
-  middlewareAppId: 0
-  platformChannelId: 0
-  advertisingChannelId: 0
-  advertisingSubChannelId: 0
-  channelAppId:
-  gameKey:
-  productionBatch:
-  middlewareVersion:
+  middlewareAppId: 1235
+  platformChannelId: 1098
+  advertisingChannelId: 21012
+  advertisingSubChannelId: 268415
+  channelAppId: 123510982026110615374457
+  gameKey: 94206d0043c0cf20a78a83481fcc09a0
+  productionBatch: 
+  middlewareVersion: 
   serverId: 1
   serverName: default

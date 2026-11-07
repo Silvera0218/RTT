@@ -160,6 +160,7 @@ namespace Rotation.Battle
         {
             var state = model.PresentationState;
             if (itemGroup != null) itemGroup.SetActive(model.ItemsEnabled);
+            bool itemAdVisible = false;
             if (model.ItemsEnabled && itemSlots != null) for (int i = 0; i < itemSlots.Length; i++) if (itemSlots[i] != null)
             {
                 var item = model.Items.AtSlot(i);
@@ -167,7 +168,10 @@ namespace Rotation.Battle
                 if (item != null) quantity = itemReward.DisplayCount(item.Id, quantity);
                 itemSlots[i].Render(item, quantity, ItemSprites, useItems[i], controller.CanUseItem(i),
                     showQuantity: false, showUsage: true, adRetry: controller.HasItemAdRetry(item?.Id));
+                itemAdVisible |= item != null && quantity <= 0 && !controller.HasItemAdRetry(item.Id)
+                    && itemSlots[i].gameObject.activeInHierarchy;
             }
+            controller.ObserveItemAdPlacement(itemAdVisible);
             if (totalScore != null && styledScore && (!hudReady || renderedTotal != state.totalScore))
                 totalScore.SetCharArray(scoreBuffer, 0, presentation.ScoreStyle.Format(state.totalScore, scoreBuffer));
             if (levelScore != null && (!hudReady || renderedLevel != state.levelScore)) RotationScoreStyle.SetNumber(levelScore, state.levelScore, numberBuffer);

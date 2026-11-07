@@ -11,6 +11,7 @@ namespace Rotation.Telemetry
     {
         private readonly RotationTelemetryStaticContext staticContext;
         private readonly RotationOnlineClock onlineClock;
+        private readonly Func<string> sdkUserId;
         private RotationTelemetryAccountContext account;
         private int versionCreate;
         private double savedOnlineSeconds;
@@ -21,10 +22,12 @@ namespace Rotation.Telemetry
         private double monotonicAnchor;
         private bool hasAccount;
 
-        public RotationTelemetryContextProvider(RotationTelemetryStaticContext staticContext, RotationOnlineClock onlineClock = null)
+        public RotationTelemetryContextProvider(RotationTelemetryStaticContext staticContext, RotationOnlineClock onlineClock = null,
+            Func<string> sdkUserId = null)
         {
             this.staticContext = staticContext;
             this.onlineClock = onlineClock ?? new RotationOnlineClock();
+            this.sdkUserId = sdkUserId;
             // Install host lifecycle listeners before login, including login in background.
             sessionAnchor = this.onlineClock.Seconds;
         }
@@ -101,7 +104,9 @@ namespace Rotation.Telemetry
                 { "gv", staticContext.GameVersion },
                 { "td", eventTime },
                 { "channel_cp_id", staticContext.ChannelCpId },
-                { "player_id", account.PlayerId },
+                // A WeChat SDK identity may still be pending. The gateway identity sink holds
+                // this snapshot until ui arrives; never substitute the game account in that path.
+                { "player_id", sdkUserId == null ? account.PlayerId : sdkUserId() ?? string.Empty },
                 { "role_cp_id", account.RoleCpId },
                 { "role_name", account.RoleName },
                 { "version_create", versionCreate },

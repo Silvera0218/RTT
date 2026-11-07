@@ -275,6 +275,8 @@ namespace Rotation.Battle
             controller.TutorialCompleted += OnTutorialCompleted;
             controller.ItemUsed += OnItemUsed;
             controller.AdvertisementPlayed += OnAdvertisementPlayed;
+            controller.AdvertisementRequested += telemetry.RecordAdClicked;
+            controller.AdvertisementPlacementShown += telemetry.RecordAdPlacementShown;
             controller.TutorialStepCompleted += OnTutorialStepCompleted;
             controller.LevelAdvanced += OnLevelAdvanced;
             // Commit entry only after presentation succeeds. A failed first frame must not count
@@ -287,6 +289,11 @@ namespace Rotation.Battle
                     if (totalChallenge <= 0) totalChallenge = saves.BeginChallenge();
                     telemetry.RecordChallengeStart(totalChallenge, saves.BestTotalScore, saves.BestLevel);
                     telemetry.RecordPveStart(model.Snapshot.levelIndex + 1);
+                }
+                else
+                {
+                    telemetry.RecordSignupTransform(RotationRegistrationStep.TutorialEntered);
+                    telemetry.RecordTutorialStarted();
                 }
                 controller.Save();
             };
@@ -364,6 +371,7 @@ namespace Rotation.Battle
                 // Persist the destination before recording completion; tutorial runs never overwrite ordinary progress before clearing.
                 if (!saves.Save(first) || !saves.MarkTutorialCompleted())
                     throw new InvalidOperationException("引导进度未能保存，请重试。" + saves.LastError);
+                telemetry.RecordTutorialFinished();
                 var transition = EnsureFluidTransition();
                 if (transition != null)
                 {
@@ -407,6 +415,10 @@ namespace Rotation.Battle
             try
             {
                 controller.Pause(false); var state = controller.Snapshot; var token = lifetime.Token;
+                // Record a confirmed win before loading or awaiting the settlement UI.
+                // RecordPveEnd consumes the active level, so later button actions are deduplicated.
+                if (state.status == RotationRunStatus.LevelComplete || state.status == RotationRunStatus.Won)
+                    RecordPveEnd(dialogOwner);
                 if (!settlement && (state.status == RotationRunStatus.Playing || controller.HasPendingMotion))
                 {
                     await ShowPause(dialogOwner, token);
@@ -492,6 +504,7 @@ namespace Rotation.Battle
                 {
                     settlementRequest = request;
                     view.Effects.Bind(battle.View.Effects.Service); view.Render(display);
+                    if (!display.Success) telemetry.RecordAdPlacementShown(RotationTelemetryAdTriggerIds.Revive);
                     var ads = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(view.AdSettings, false),
                         RotationPlatform.Current == RotationPlatformKind.Wechat);
                     if (!display.Success) ads.Preload();
@@ -501,8 +514,9 @@ namespace Rotation.Battle
                         if (action != SettleAction.Revive) break;
                         try
                         {
+                            telemetry.RecordAdClicked(RotationTelemetryAdTriggerIds.Revive);
                             var result = await ads.ShowAsync(request.Token);
-                            owner.CountAdvertisement();
+                            if (result == RewardedAdResult.Completed) owner.CountAdvertisement();
                             telemetry.RecordAdvertisementPlay(RotationTelemetryAdTriggerIds.Revive, ToPlayResult(result));
                             await view.WaitForForegroundAsync(request.Token);
                             if (disposed || controller != owner || settle != lease || owner.Snapshot.status != RotationRunStatus.Lost)
@@ -604,6 +618,8 @@ namespace Rotation.Battle
         {
             if (owner == null || owner.IsTutorial) return;
             var state = owner.Snapshot;
+            if (state.status != RotationRunStatus.Lost && state.status != RotationRunStatus.LevelComplete
+                && state.status != RotationRunStatus.Won) telemetry.RecordPveExit();
             telemetry.RecordPveEnd(state.levelIndex + 1, state.levelScore, owner.Goal,
                 state.status == RotationRunStatus.LevelComplete || state.status == RotationRunStatus.Won,
                 owner.RevivesNumber);
