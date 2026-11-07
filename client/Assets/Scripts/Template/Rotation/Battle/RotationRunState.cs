@@ -189,7 +189,7 @@ namespace Rotation.Battle
         public const int GiantUnlockLevelIndex = 5;
         public const int CementUnlockLevelIndex = 10;
         public const int WaterUnlockLevelIndex = 15;
-        public const int GiantChanceDenominator = 14;
+        public const int GiantChanceDenominator = 20;
         public const int CementChanceDenominator = 14;
         public const int WaterChanceDenominator = 14;
         public const string CementColor = "cement";
