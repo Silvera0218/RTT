@@ -93,7 +93,10 @@ namespace Rotation.Battle
                     shape = RotationShapes.Get("O", giant), x = 1, y = 5 };
             }
             else state.inventory.Add(new RotationInventoryEntry { id = id, count = 1 });
-            model = new RotationBattleSimulation(document, rules, state, catalog);
+            // Viewing help is not using an item in the live game. Keep the current level/budget,
+            // but let this isolated replay demonstrate tools before gameplay unlocks them.
+            model = natural ? new RotationBattleSimulation(document, rules, state, catalog)
+                : RotationBattleSimulation.CreateItemDemonstration(document, rules, state, catalog);
             var initial = model.Snapshot;
             var steps = new List<RotationPauseDemoStep>();
             string Numbers(RotationRunState value) => "生命 " + value.lives + "  次数 "

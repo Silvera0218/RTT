@@ -10,6 +10,8 @@ namespace Rotation.Battle
     {
         private readonly RotationLevelDocument levels;
         private readonly RotationBattleRules rules;
+        // Only the independent help replay opts in; never stored in a save or enabled by gameplay constructors.
+        private readonly bool itemDemonstration;
         private readonly List<RotationBattleEvent> events = new List<RotationBattleEvent>();
         private readonly HashSet<RotationCell> collision = new HashSet<RotationCell>();
         private readonly HashSet<int> scoreColorIds = new HashSet<int>();
@@ -98,10 +100,19 @@ namespace Rotation.Battle
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
         }
         public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationRunState saved, RotationItemCatalog catalog = null)
+            : this(document, rules, saved, catalog, false) { }
+
+        private RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationRunState saved,
+            RotationItemCatalog catalog, bool itemDemonstration)
             : this(document, rules, saved?.randomState ?? 0, catalog)
         {
+            this.itemDemonstration = itemDemonstration;
             ValidateState(saved); state = saved.Clone(); InitializeItems(); events.Clear(); CheckClosedDeadlock();
         }
+
+        internal static RotationBattleSimulation CreateItemDemonstration(RotationLevelDocument document,
+            RotationBattleRules rules, RotationRunState saved, RotationItemCatalog catalog)
+            => new RotationBattleSimulation(document, rules, saved, catalog, true);
         // Save validation borrows the save service's immutable config; it does not create a game, spawn a piece or copy levels.
         private RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationItemCatalog catalog)
         {
