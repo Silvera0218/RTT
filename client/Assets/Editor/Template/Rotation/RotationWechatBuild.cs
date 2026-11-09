@@ -18,6 +18,18 @@ namespace MiniGameKit.Template.Editor
         private const string ConfigPath = "Assets/WX-WASM-SDK-V2/Editor/MiniGameConfig.asset";
         private const string ObjectPrefix = "game_res/1003/yoo/WebGL/DefaultPackage";
 
+        public static void PrepareCodeSubpackage(string outputDirectory)
+        {
+            // The pinned converter writes Brotli output without creating its parent directory.
+            // Called afterBuildTemplate, after SDK output cleanup and before WASM compression.
+            // Preserve any existing entry and compiled WASM files.
+            string directory = Path.Combine(outputDirectory, "minigame", "wasmcode");
+            Directory.CreateDirectory(directory);
+            string entry = Path.Combine(directory, "game.js");
+            if (!File.Exists(entry))
+                File.WriteAllText(entry, "// Entry for the Unity WASM code subpackage.\n");
+        }
+
         [MenuItem("MiniGameKit/Rotation/Validate WeChat Release")]
         public static void ValidateForExport()
         {
@@ -107,6 +119,10 @@ namespace MiniGameKit.Template.Editor
             var project = JsonUtility.FromJson<ExportProject>(File.ReadAllText(Path.Combine(root, "project.config.json")));
             var game = JsonUtility.FromJson<ExportGame>(File.ReadAllText(Path.Combine(root, "game.json")));
             string gameJs = File.ReadAllText(Path.Combine(root, "game.js"));
+            string codeRoot = Path.Combine(root, "wasmcode");
+            if (!File.Exists(Path.Combine(codeRoot, "game.js")) || !Directory.Exists(codeRoot)
+                || !Directory.GetFiles(codeRoot, "*.wasm.br").Any(path => new FileInfo(path).Length > 0))
+                throw new BuildFailedException("WeChat WASM code subpackage is missing or empty. Rebuild before uploading.");
             string dataRoot = Path.Combine(root, "data-package");
             if (project == null || project.appid != appId || game == null || game.deviceOrientation != "portrait"
                 || game.subpackages == null || !game.subpackages.Any(package => package != null && package.root == "data-package/")
