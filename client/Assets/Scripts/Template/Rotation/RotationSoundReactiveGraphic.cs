@@ -23,31 +23,55 @@ namespace Rotation
         }
         private readonly Voice[] voices = new Voice[VoiceCount];
         private readonly float[] levels = new float[Columns];
-        private Material original, animated;
-        private bool moving, paused;
+        private Material source, animated;
+        private bool moving, paused, runtimeActive;
 
         protected override void OnEnable()
         {
             base.OnEnable();
             raycastTarget = false;
-            original = material;
-            animated = new Material(original) { hideFlags = HideFlags.DontSave };
-            material = animated;
+            // Prefab contents can be enabled even while the Editor is in Play mode.
+            // Only scene instances belonging to the playing world may animate.
+            runtimeActive = Application.IsPlaying(gameObject);
+            paused = false;
             ResetMotion();
-            RuntimeAudio.OneShotPlayed += OnSoundPlayed;
+            if (runtimeActive) RuntimeAudio.OneShotPlayed += OnSoundPlayed;
         }
 
         protected override void OnDisable()
         {
             RuntimeAudio.OneShotPlayed -= OnSoundPlayed;
+            runtimeActive = false;
+            // Clear the renderer and stencil copy before destroying their source.
+            base.OnDisable();
+            ReleaseAnimatedMaterial();
+            ResetMotion();
+        }
+
+        public override Material GetModifiedMaterial(Material baseMaterial)
+        {
+            if (!runtimeActive || !IsActive()) return base.GetModifiedMaterial(baseMaterial);
+            if (animated == null || source != baseMaterial)
+            {
+                ReleaseAnimatedMaterial();
+                source = baseMaterial;
+                animated = new Material(baseMaterial) { hideFlags = HideFlags.DontSave };
+                WriteLevels(animated);
+            }
+            // Never assign the temporary copy to material / m_Material: those are
+            // serialized into the prefab. Keep normal UGUI stencil processing.
+            return base.GetModifiedMaterial(animated);
+        }
+
+        private void ReleaseAnimatedMaterial()
+        {
+            StencilMaterial.Remove(m_MaskMaterial);
+            m_MaskMaterial = null;
             if (animated != null)
             {
-                material = original;
                 if (Application.isPlaying) Destroy(animated); else DestroyImmediate(animated);
             }
-            original = animated = null;
-            ResetMotion();
-            base.OnDisable();
+            source = animated = null;
         }
 
         private void OnApplicationPause(bool value)
@@ -58,7 +82,7 @@ namespace Rotation
 
         private void OnSoundPlayed(AudioClip clip, float gain, float pitch)
         {
-            if (paused || clip == null || gain <= 0 || pitch <= 0
+            if (!runtimeActive || paused || clip == null || gain <= 0 || pitch <= 0
                 || !RotationSoundEnvelopeData.TryGet(clip.name, out var envelope)) return;
             int slot = 0;
             for (int i = 0; i < voices.Length; i++)
@@ -125,14 +149,18 @@ namespace Rotation
         private void UploadLevels()
         {
             if (animated == null) return;
+            WriteLevels(animated);
+            // UI masks can cache a stencil copy of the material.
+            Material masked = materialForRendering;
+            if (masked != animated) WriteLevels(masked);
+        }
+
+        private void WriteLevels(Material target)
+        {
             Vector4 a = new Vector4(levels[0], levels[1], levels[2], levels[3]);
             Vector4 b = new Vector4(levels[4], levels[5], levels[6], levels[7]);
             Vector4 c = new Vector4(levels[8], 0, 0, 0);
-            animated.SetVector(Levels0, a); animated.SetVector(Levels1, b); animated.SetVector(Levels2, c);
-            // UI masks can cache a stencil copy of the material.
-            Material masked = materialForRendering;
-            if (masked == animated) return;
-            masked.SetVector(Levels0, a); masked.SetVector(Levels1, b); masked.SetVector(Levels2, c);
+            target.SetVector(Levels0, a); target.SetVector(Levels1, b); target.SetVector(Levels2, c);
         }
 
         protected override void OnPopulateMesh(VertexHelper mesh)
