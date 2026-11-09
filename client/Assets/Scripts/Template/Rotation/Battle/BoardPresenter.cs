@@ -27,6 +27,9 @@ namespace Rotation.Battle
         private readonly RotationFallTrail trail;
         private readonly RotationFallParticles fallParticles;
         private readonly RotationScoreParticleGraphic fallGraphic;
+        private readonly RotationAxisFeedback axisFeedback = new RotationAxisFeedback();
+        private Image axisPivotImage, axisInnerImage, axisGlowImage;
+        private float axisGlowOpacity = 1f;
         private const int HaloImages = 2;
         private const float SpawnSeconds = .68f;
         private const int MaxFragments = 9 * RotationShapes.MaxPieceCells;
@@ -94,7 +97,7 @@ namespace Rotation.Battle
             // Shaft images: a full custom 7x7 shaft plus the hollow-shaft pivot marker.
             int shaft = (2 * RotationAxisGeometry.CustomRadius + 1) * (2 * RotationAxisGeometry.CustomRadius + 1) + 1;
             pool.Reserve(checked(2 * (model.BoardCapacity + 32) + model.OutlineCapacity
-                + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages));
+                + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages + 1));
         }
 
         public void Prewarm(RotationBoardFrame frame)
@@ -111,7 +114,7 @@ namespace Rotation.Battle
             }
             if (frame.SplitGiants != null) count += frame.SplitGiants.Count;
             foreach (var cell in frame.Active) count += HasMark(cell) ? 2 : 1;
-            pool.Reserve(count + RotationFallTrail.MaxImages + HaloImages);
+            pool.Reserve(count + RotationFallTrail.MaxImages + HaloImages + 1);
         }
         private static bool HasMark(RotationBoardCell cell)
             => !string.IsNullOrEmpty(cell.effectId) || cell.mirror || cell.diamondMultiplier > 1;
@@ -127,6 +130,8 @@ namespace Rotation.Battle
 
         public bool TickProjection(float delta)
         {
+            // Update three cached graphics only; do not invalidate the whole board.
+            if (axisFeedback.Tick(delta)) ApplyAxisFeedback();
             bool moving = projection.Tick(delta);
             moving = outlineReveal.Tick(delta) || moving;
             moving = trail.Tick(delta) || moving;
@@ -161,6 +166,7 @@ namespace Rotation.Battle
         public bool AdjustZoom(float factor) => projection.AdjustZoom(factor, settings.MinimumZoom, settings.MaximumZoom);
         public void ResetFallEffects()
         {
+            CancelAxisFeedback();
             trail.Clear(); fallParticles.Clear(); fallGraphic.Clear(); renderedParticleCount = 0;
             particlesDirty = false;
             spawnAge = SpawnSeconds; moteCount = 0;
@@ -172,6 +178,18 @@ namespace Rotation.Battle
             particlesDirty = trackParticleFrame = false; particleFrame = null;
             outlineReveal.Finish(); introLevel = null;
             spawnSerial = -1; spawnLevel = null;
+        }
+        internal void BeginAxisTurn(bool successful) { axisFeedback.BeginTurn(successful); ApplyAxisFeedback(); }
+        internal void CompleteAxisTurn() => axisFeedback.CompleteTurn();
+        internal void CancelAxisFeedback() { axisFeedback.Reset(); ApplyAxisFeedback(); }
+        private void ApplyAxisFeedback()
+        {
+            float scale = axisFeedback.Scale;
+            var value = new Vector3(scale, scale, 1f);
+            if (axisPivotImage != null) axisPivotImage.rectTransform.localScale = value;
+            if (axisInnerImage != null) axisInnerImage.rectTransform.localScale = value;
+            if (axisGlowImage != null)
+                axisGlowImage.color = new Color(1f, .96f, .71f, axisFeedback.GlowAlpha * axisGlowOpacity);
         }
         private void PrepareParticles()
         {
@@ -256,8 +274,13 @@ namespace Rotation.Battle
             var axisSprite = settings.AxisSprite;
             var pivotSprite = settings.PivotSprite;
             var pivotInnerSprite = settings.PivotInnerSprite;
+            axisPivotImage = axisInnerImage = axisGlowImage = null;
             if (axisSprite != null || pivotSprite != null)
             {
+                // Reserve capacity up front, but bind the halo only during success feedback.
+                // Keep it in the board prefix so active-piece suffix refreshes cannot reuse it.
+                if (!fixedDemo && pivotSprite != null && axisFeedback.HasGlow)
+                    axisGlowImage = pool.DrawHalo(Position(0, 0), cellSize * 2.76f, Color.clear);
                 // The whole shaft turns rigidly about the origin together with the settled structure; the inner core counter-rotates.
                 float angle = animation?.Kind == RotationBattleEventKind.Rotate ? (visual != null ? visual.TurnDegrees : 90 * animation.Direction * progress) : 0;
                 float radians = angle * Mathf.Deg2Rad, cos = Mathf.Cos(radians), sin = Mathf.Sin(radians);
@@ -269,18 +292,24 @@ namespace Rotation.Battle
                     var sprite = center ? pivotSprite : axisSprite;
                     var pos = Position(cell.x * cos - cell.y * sin, cell.x * sin + cell.y * cos);
                     if (sprite != null)
-                        pool.Draw(pos, cellSize, sprite, Color.white, angle);
+                    {
+                        var image = pool.Draw(pos, cellSize, sprite, Color.white, angle);
+                        if (center) axisPivotImage = image;
+                    }
                     if (center && pivotInnerSprite != null)
-                        pool.Draw(pos, cellSize, pivotInnerSprite, Color.white, -angle);
+                        axisInnerImage = pool.Draw(pos, cellSize, pivotInnerSprite, Color.white, -angle);
                 }
                 // Hollow shafts still mark the rotation centre; settled blocks drawn later cover it.
                 if (hollow && pivotSprite != null)
                 {
                     var centerPos = Position(0, 0);
                     var tint = new Color(1, 1, 1, .6f);
-                    pool.Draw(centerPos, cellSize * .56f, pivotSprite, tint, angle);
-                    if (pivotInnerSprite != null) pool.Draw(centerPos, cellSize * .56f, pivotInnerSprite, tint, -angle);
+                    axisPivotImage = pool.Draw(centerPos, cellSize * .56f, pivotSprite, tint, angle);
+                    if (pivotInnerSprite != null) axisInnerImage = pool.Draw(centerPos, cellSize * .56f, pivotInnerSprite, tint, -angle);
                 }
+                axisGlowOpacity = hollow ? .6f : 1f;
+                if (hollow && axisGlowImage != null) axisGlowImage.rectTransform.sizeDelta = cellSize * (2.76f * .56f);
+                if (!fixedDemo) ApplyAxisFeedback();
             }
             if (animation == null)
             {
@@ -503,6 +532,7 @@ namespace Rotation.Battle
         }
         public void Dispose()
         {
+            axisFeedback.Reset(); axisPivotImage = axisInnerImage = axisGlowImage = null;
             pool.Dispose(); UnityEngine.Object.Destroy(fallGraphic.gameObject);
         }
     }

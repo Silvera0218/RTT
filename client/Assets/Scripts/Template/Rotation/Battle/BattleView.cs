@@ -227,6 +227,9 @@ namespace Rotation.Battle
             return board != null && board.TickProjection(delta);
         }
         internal void RefreshParticles() => board?.RefreshParticles();
+        internal void BeginAxisTurn(bool successful) => board?.BeginAxisTurn(successful);
+        internal void CompleteAxisTurn() => board?.CompleteAxisTurn();
+        internal void CancelAxisFeedback() => board?.CancelAxisFeedback();
         internal void CaptureFall(RotationBattleSimulation model, float offset) => board?.CaptureFall(model, offset);
         internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => board?.PlayLandingParticles(entry, distance);
         public void ResetFallEffects() => board?.ResetFallEffects();

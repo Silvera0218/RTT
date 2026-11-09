@@ -10,7 +10,7 @@ namespace Rotation
         private readonly RotationSettingsService settings;
         private readonly Action requestShort;
         private readonly Action requestLight;
-        private double lastHpLoss = double.NegativeInfinity, lastAxisSettle = double.NegativeInfinity;
+        private double lastHpLoss = double.NegativeInfinity, lastAxisStart = double.NegativeInfinity;
         private bool disposed, paused, warned;
 
         public RotationHapticsService(RotationSettingsService settings) : this(settings, null) { }
@@ -49,13 +49,13 @@ namespace Rotation
             current.lastHpLoss = Time.realtimeSinceStartupAsDouble;
             current.Play(current.requestShort);
         }
-        public static void PlayAxisSettled()
+        public static void PlayAxisStarted(bool successful = false)
         {
             if (current == null) return;
             double now = Time.realtimeSinceStartupAsDouble;
             // Health loss takes priority; suppress duplicates without scheduling a delayed pulse.
-            if (now - current.lastHpLoss < .2 || now - current.lastAxisSettle < .1) return;
-            if (current.Play(current.requestLight)) current.lastAxisSettle = now;
+            if (now - current.lastHpLoss < .2 || now - current.lastAxisStart < .1) return;
+            if (current.Play(successful ? current.requestShort : current.requestLight)) current.lastAxisStart = now;
         }
         private bool Play(Action request)
         {

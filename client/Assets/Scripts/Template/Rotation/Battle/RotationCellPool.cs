@@ -62,10 +62,11 @@ namespace Rotation.Battle
             ((RotationCellImage)image).SetStroke(length, thickness, pitch, phase, startTurn, endTurn);
             ((RotationCellImage)image).SetReveal(revealStart, revealEnd);
         }
-        public void DrawHalo(Vector2 position, Vector2 size, Color color)
+        public Image DrawHalo(Vector2 position, Vector2 size, Color color)
         {
             var image = Draw(position, size, null, color);
             ((RotationCellImage)image).SetHalo(true);
+            return image;
         }
         public void DrawFragments(Vector2 position, Vector2 size, Sprite sprite, SpawnFragment[] fragments, int start)
         {
