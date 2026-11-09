@@ -92,6 +92,16 @@ namespace Rotation.Telemetry
             Record(RotationTelemetryEventCatalog.RoleCreateSuccess, new Dictionary<string, object> { { "is_first_account", isFirstAccount } });
         }
 
+        public void UpdateRoleName(string name)
+        {
+            if (disposed || !accountReady || string.IsNullOrWhiteSpace(name) || roleName == name.Trim()) return;
+            roleName = name.Trim();
+            // Updating presentation data must not create a login/logout or reset online/level timers.
+            if (context is RotationTelemetryContextProvider provider) provider.UpdateRoleName(roleName);
+            attribution?.UpdateRoleName(roleName);
+            CheckpointSession(sessionBestPoints, sessionBestLevel);
+        }
+
         public void RecordRoleLogin(string ipAddress = null)
         {
             if (string.IsNullOrWhiteSpace(ipAddress))

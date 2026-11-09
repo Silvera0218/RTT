@@ -69,7 +69,7 @@ namespace MiniGameKit.Template.Editor
             CheckPage(errors, "LoadingView", typeof(LoadingView), new[] { "progressSlider", "failurePanel", "failureText", "retryButton", "editAccountButton" });
             Check(errors, "Built-in startup Loading", ValidateStartupLoading);
             CheckPage(errors, "LoginView", typeof(LoginView), new[] { "accountInput", "loginButton" });
-            CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "settingButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits" });
+            CheckPage(errors, "MainView", typeof(MainView), new[] { "continueButton", "restartButton", "settingButton", "restartText", "bestScoreText", "levelText", "scoreText", "levelDigits", "avatarImage", "avatarTarget", "profileName" });
             CheckPage(errors, "SettingView", typeof(SettingView), new[] { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton", "vibrationButton", "vibrationText", "soundSlider", "percentText", "soundOn", "soundOff", "planAImage", "planBImage", "mask" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
             CheckPage(errors, "PauseView", typeof(PauseView), new[] { "continueButton", "returnButton", "closeButton", "mask" });

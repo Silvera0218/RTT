@@ -19,6 +19,7 @@ namespace Rotation.Telemetry
         private int generation, pending;
         private bool disposed, stopped, roleReady, hasAccount;
         private string accountKey;
+        private RotationTelemetryAccountContext roleAccount;
         public string UserId { get; private set; }
         private bool tutorialStarted, tutorialFinished, loaded;
 
@@ -71,6 +72,7 @@ namespace Rotation.Telemetry
             if (hasAccount && accountKey == key) return;
             ClearAccount();
             hasAccount = true; accountKey = key;
+            roleAccount = account;
             int current = generation;
             Queue(async () =>
             {
@@ -92,6 +94,25 @@ namespace Rotation.Telemetry
             StopListeningForShares();
             generation++; roleReady = hasAccount = false; accountKey = null;
             tutorialStarted = tutorialFinished = loaded = false;
+        }
+
+        public void UpdateRoleName(string name)
+        {
+            if (disposed || !hasAccount || string.IsNullOrWhiteSpace(name)) return;
+            var account = roleAccount;
+            roleAccount = new RotationTelemetryAccountContext(account.PlayerId, account.RoleCpId, name,
+                account.LoginMethod, account.ServerTimeUtc);
+            accountKey = account.PlayerId + "\n" + account.RoleCpId + "\n" + name;
+            Queue(async () =>
+            {
+                if (!roleReady) return;
+                await CallAsync("UpdateRole", new Dictionary<string, object>
+                {
+                    { "cr", account.RoleCpId }, { "rn", name },
+                    { "ps", settings.ServerId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                    { "pn", settings.ServerName }, { "rl", settings.SdkRoleLevel }, { "vl", settings.SdkVipLevel }
+                });
+            }, generation);
         }
 
         public void TutorialStarted() { if (!hasAccount || tutorialStarted) return; tutorialStarted = true; Track("TUTORIAL_START"); }
@@ -197,6 +218,7 @@ namespace Rotation.Telemetry
                     break;
                 case "Login": CHGameManager.Login(callback); break;
                 case "EnterGame": CHGameManager.EnterGame(payload, callback); break;
+                case "UpdateRole": CHGameManager.UpdateRole(payload, callback); break;
                 default: throw new InvalidOperationException("Unsupported SDK operation.");
             }
             double deadline = Time.realtimeSinceStartupAsDouble + 15;

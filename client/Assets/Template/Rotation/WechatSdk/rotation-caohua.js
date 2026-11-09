@@ -14,7 +14,7 @@ if (typeof window !== 'undefined') window.chSDK = chSDK;
 
 // Match beetle: route SDK exceptions/rejections through the vendor failure callback.
 // Never log raw exceptions: they may contain request parameters or credentials.
-for (const method of ['sdkInit', 'login', 'enterGame']) {
+for (const method of ['sdkInit', 'login', 'enterGame', 'heartBeat']) {
   const invoke = chSDK[method];
   chSDK[method] = async function (...args) {
     try {
