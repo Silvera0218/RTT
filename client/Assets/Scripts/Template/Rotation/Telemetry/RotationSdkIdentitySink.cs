@@ -10,17 +10,20 @@ namespace Rotation.Telemetry
         private readonly IRotationTelemetrySink inner;
         private readonly Func<Task<string>> resolveUserId;
         private readonly Action<string> diagnostic;
+        private readonly RotationTelemetryDebugLog debugLog;
         private readonly Queue<Pending> pending = new Queue<Pending>();
         private RotationTelemetryEventData? checkpoint;
         private int generation;
         private string gameAccount, sdkUserId;
         private bool disposed, failed;
 
-        public RotationSdkIdentitySink(IRotationTelemetrySink inner, Func<Task<string>> resolveUserId, Action<string> diagnostic)
+        public RotationSdkIdentitySink(IRotationTelemetrySink inner, Func<Task<string>> resolveUserId, Action<string> diagnostic,
+            RotationTelemetryDebugLog debugLog = null)
         {
             this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
             this.resolveUserId = resolveUserId ?? throw new ArgumentNullException(nameof(resolveUserId));
             this.diagnostic = diagnostic ?? throw new ArgumentNullException(nameof(diagnostic));
+            this.debugLog = debugLog;
         }
 
         public void SetAccount(string accountId)
@@ -64,7 +67,10 @@ namespace Rotation.Telemetry
         }
 
         private void Fail(string message)
-        { failed = true; pending.Clear(); checkpoint = null; sdkUserId = null; inner.ClearAccount(); diagnostic(message); }
+        {
+            debugLog?.Message("identity_failed", "pending_events_discarded=" + pending.Count);
+            failed = true; pending.Clear(); checkpoint = null; sdkUserId = null; inner.ClearAccount(); diagnostic(message);
+        }
 
         public void ClearAccount()
         {
@@ -80,11 +86,13 @@ namespace Rotation.Telemetry
 
         private void Submit(RotationTelemetryEventData value, bool endSession)
         {
-            if (disposed || failed || string.IsNullOrEmpty(gameAccount)) return;
+            if (disposed || failed || string.IsNullOrEmpty(gameAccount))
+            { debugLog?.Event("skipped_identity_unavailable", value); return; }
             if (!string.IsNullOrEmpty(sdkUserId)) { Send(value, endSession); return; }
             if (pending.Count >= 128)
-            { diagnostic("Gateway identity queue is full; event skipped."); return; }
+            { debugLog?.Event("skipped_identity_queue_full", value); diagnostic("Gateway identity queue is full; event skipped."); return; }
             pending.Enqueue(new Pending(Copy(value), endSession));
+            debugLog?.Event("waiting_sdk_identity", value);
         }
 
         public void CheckpointSession(RotationTelemetryEventData value)

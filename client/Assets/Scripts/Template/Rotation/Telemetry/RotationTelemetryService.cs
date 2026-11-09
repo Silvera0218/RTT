@@ -16,6 +16,7 @@ namespace Rotation.Telemetry
         private readonly IRotationTelemetrySink sink;
         private readonly IRotationTelemetryContextProvider context;
         private readonly Action<string> diagnostic;
+        private readonly RotationTelemetryDebugLog debugLog;
         private readonly Func<DateTime> utcNow;
         private readonly List<PendingSignup> pendingSignup = new List<PendingSignup>();
         private readonly HashSet<int> signupSteps = new HashSet<int>();
@@ -37,13 +38,14 @@ namespace Rotation.Telemetry
         private int OnlineSeconds => context is IRotationTelemetryOnlineTime clock ? clock.SessionOnlineSeconds : 0;
 
         public RotationTelemetryService(IRotationTelemetrySink sink, IRotationTelemetryContextProvider context, Action<string> diagnostic,
-            Func<DateTime> utcNow = null, RotationCaohuaSdk attribution = null)
+            Func<DateTime> utcNow = null, RotationCaohuaSdk attribution = null, RotationTelemetryDebugLog debugLog = null)
         {
             this.sink = sink ?? throw new ArgumentNullException(nameof(sink));
             this.context = context ?? throw new ArgumentNullException(nameof(context));
             this.diagnostic = diagnostic ?? throw new ArgumentNullException(nameof(diagnostic));
             this.utcNow = utcNow ?? (() => DateTime.UtcNow);
             this.attribution = attribution;
+            this.debugLog = debugLog;
         }
 
         public bool SetAccount(RotationTelemetryAccountContext account)
@@ -309,6 +311,7 @@ namespace Rotation.Telemetry
                 if (Reserved.Contains(entry.Key)) { diagnostic("Telemetry custom property overrides reserved field: " + entry.Key); return false; }
             if (!context.TryCreateProperties(out Dictionary<string, object> properties))
             {
+                debugLog?.Message("skipped_no_account", definition.EventName);
                 if (accountReady) diagnostic("Telemetry event requires an active account: " + definition.EventName);
                 return false;
             }
@@ -321,6 +324,7 @@ namespace Rotation.Telemetry
             properties.Add("log_id", logId ?? Guid.NewGuid().ToString("N"));
             if (custom != null) foreach (KeyValuePair<string, object> entry in custom) properties.Add(entry.Key, entry.Value);
             value = new RotationTelemetryEventData(definition.EventName, properties, eventTimeUtc);
+            debugLog?.Event("created", value);
             return true;
         }
 
