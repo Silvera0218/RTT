@@ -83,15 +83,20 @@ namespace Rotation.Battle
         public event Action<int, int> AdvertisementPlayed;
         public event Action<int> AdvertisementRequested;
         public event Action<int> AdvertisementPlacementShown;
-        private bool itemAdPlacementVisible;
-        public void ObserveItemAdPlacement(bool visible)
+        private int itemAdPlacementVisibleMask;
+        public void ObserveItemAdPlacement(int visibleMask)
         {
-            visible = visible && !disposed && !loading && !Paused && model.Status == RotationRunStatus.Playing;
-            bool entered = visible && !itemAdPlacementVisible;
-            itemAdPlacementVisible = visible;
-            if (entered)
-                try { AdvertisementPlacementShown?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance); }
+            if (disposed || loading || Paused || model.Status != RotationRunStatus.Playing) visibleMask = 0;
+            int entered = visibleMask & ~itemAdPlacementVisibleMask;
+            itemAdPlacementVisibleMask = visibleMask;
+            for (int slot = 0; slot < 3; slot++)
+            {
+                if ((entered & (1 << slot)) == 0) continue;
+                int triggerId = RotationTelemetryAdTriggerIds.ForItem(model.Items.AtSlot(slot)?.Id);
+                if (triggerId == 0) continue;
+                try { AdvertisementPlacementShown?.Invoke(triggerId); }
                 catch (Exception error) { Debug.LogWarning("[Rotation.Item.Ad.Telemetry] " + error.GetType().Name); }
+            }
         }
         public event Action<RotationTutorialStep> TutorialStepCompleted;
         public event Action<int> LevelAdvanced;
@@ -151,7 +156,7 @@ namespace Rotation.Battle
                 string next = model.PresentationState.next;
                 bool nextGiant = model.PresentationState.nextGiant;
                 string nextColor = model.PresentationState.nextColor;
-                await itemAdRetry.RunAsync(id, WatchItemAdAsync, WaitForItemForegroundAsync,
+                await itemAdRetry.RunAsync(id, adToken => WatchItemAdAsync(id, adToken), WaitForItemForegroundAsync,
                     () => !disposed && model.CanApplyItem(id), () => SaveItemEffect(id, false),
                     () => PresentItemEffect(id, next, nextGiant, nextColor),
                     chooseItemAdRetry ?? (_ => Task.FromResult(false)), token);
@@ -167,14 +172,15 @@ namespace Rotation.Battle
                 }
             }
         }
-        private async Task<bool> WatchItemAdAsync(CancellationToken token)
+        private async Task<bool> WatchItemAdAsync(string itemId, CancellationToken token)
         {
-            try { AdvertisementRequested?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance); }
+            int triggerId = RotationTelemetryAdTriggerIds.ForItem(itemId);
+            try { if (triggerId > 0) AdvertisementRequested?.Invoke(triggerId); }
             catch (Exception error) { Debug.LogWarning("[Rotation.Item.Ad.Telemetry] " + error.GetType().Name); }
             var result = await itemAds.ShowAsync(token);
             if (result == RewardedAdResult.Completed) CountAdvertisement();
             // Telemetry must not prevent granting an already completed ad.
-            try { AdvertisementPlayed?.Invoke(RotationTelemetryAdTriggerIds.ItemExtraChance, ToPlayResult(result)); }
+            try { if (triggerId > 0) AdvertisementPlayed?.Invoke(triggerId, ToPlayResult(result)); }
             catch (Exception error) { Debug.LogError("[Rotation.Item.Ad.Telemetry] " + error); }
             if (result != RewardedAdResult.Completed) Debug.LogWarning("[Rotation.Item.Ad] " + result);
             return result == RewardedAdResult.Completed;

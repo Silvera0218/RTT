@@ -138,6 +138,20 @@ namespace Rotation.Telemetry
     public static class RotationTelemetryAdTriggerIds
     {
         public const int Revive = 1001;
-        public const int ItemExtraChance = 1002;
+        public const int SameColorItem = 1002;
+        public const int BombItem = 1003;
+        public const int RefillItem = 1004;
+
+        // Gameplay item IDs and advertising trigger IDs are separate contracts.
+        public static int ForItem(string itemId)
+        {
+            switch (itemId)
+            {
+                case "10006": return SameColorItem;
+                case "10007": return BombItem;
+                case "10008": return RefillItem;
+                default: return 0;
+            }
+        }
     }
 }
