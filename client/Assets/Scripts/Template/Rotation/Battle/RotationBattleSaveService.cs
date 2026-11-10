@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using Rotation.Levels;
@@ -76,6 +77,9 @@ namespace Rotation.Battle
                 if (!tutorial && UpdateBest(state.totalScore, state.levelIndex + 1)) store.Save();
                 return RotationSaveReadResult.Valid;
             }
+            // A storage outage is not corrupt game data. Let the caller retry loading
+            // instead of offering to replace a save that could not actually be read.
+            catch (IOException error) { InvalidateSlotValidation(); LastError = error.Message; state = null; throw; }
             catch (Exception error) { InvalidateSlotValidation(); LastError = error.Message; state = null; return RotationSaveReadResult.Damaged; }
         }
         public bool Save(RotationRunState state)

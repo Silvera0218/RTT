@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 
 namespace Rotation.Telemetry
 {
@@ -23,11 +24,12 @@ namespace Rotation.Telemetry
                 ? new RotationTelemetryDebugLog(message => Debug.Log(message)) : null;
             debugLog?.Message("configuration", "gateway=" + gatewaySettings.IsEnabled + " sdk=" + gatewaySettings.SdkEnabled);
             IRotationTelemetrySink sink = new RotationDisabledTelemetrySink();
+            RotationTelemetryGatewayConfiguration configuration = null;
             if (gatewaySettings == null)
             {
                 diagnostic("RotationTelemetryGatewaySettings is missing; telemetry output is disabled.");
             }
-            else if (gatewaySettings.TryCreateConfiguration(out RotationTelemetryGatewayConfiguration configuration, out string error))
+            else if (gatewaySettings.TryCreateConfiguration(out configuration, out string error))
             {
                 if (configuration.IsEnabled)
                 {
@@ -48,7 +50,18 @@ namespace Rotation.Telemetry
             _ = sdk.StartAsync();
             bool useSdkIdentity = RotationPlatform.Current == RotationPlatformKind.Wechat;
             if (useSdkIdentity && sink is RotationTelemetryGatewaySink)
-                sink = new RotationSdkIdentitySink(sink, sdk.GetUserIdAsync, diagnostic, debugLog);
+            {
+                string scope = RotationTelemetryPayloadBuilder.CreateLifeId(
+                    configuration.Endpoint + "|" + configuration.PlatformChannelId + "|" + configuration.ChannelAppId,
+                    configuration.MiddlewareAppId, "identity");
+                sink = new RotationSdkIdentitySink(sink, sdk.GetUserIdAsync, diagnostic, debugLog, account =>
+                {
+                    string key = "Rotation.Telemetry.Identity.v1." + scope + "."
+                        + RotationTelemetryPayloadBuilder.CreateLifeId(account, configuration.MiddlewareAppId, "account");
+                    return new RotationTelemetryPendingStore(LocalPrefs.GetString(key, string.Empty), json =>
+                    { LocalPrefs.SetString(key, json); LocalPrefs.Save(); });
+                });
+            }
             return new RotationTelemetryService(sink, new RotationTelemetryContextProvider(settings.CreateStaticContext(),
                 sdkUserId: useSdkIdentity ? (Func<string>)(() => sdk.UserId) : null), diagnostic, attribution: sdk, debugLog: debugLog);
         }

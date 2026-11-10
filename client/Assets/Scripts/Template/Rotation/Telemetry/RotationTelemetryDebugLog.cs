@@ -23,7 +23,16 @@ namespace Rotation.Telemetry
             {
                 // Decode only for diagnostics, including events recovered from a previous launch.
                 var envelope = JsonUtility.FromJson<EnvelopeFields>(Encoding.UTF8.GetString(Convert.FromBase64String(encoded)));
-                if (stage == "sending") Message(stage, "eventJson=" + envelope.eventJson);
+                if (stage == "sending")
+                {
+                    Message("identity", RotationTelemetryPayloadBuilder.JsonObject(new Dictionary<string, object>
+                    {
+                        { "game_account_id", envelope.pfuid }, { "game_id", envelope.g },
+                        { "platform_id", envelope.pfid }, { "channel_app_id", envelope.spfid },
+                        { "log_id", JsonUtility.FromJson<EventFields>(envelope.eventJson).log_id }
+                    }));
+                    Message(stage, "eventJson=" + envelope.eventJson);
+                }
                 else
                 {
                     var fields = JsonUtility.FromJson<EventFields>(envelope.eventJson);
@@ -42,7 +51,7 @@ namespace Rotation.Telemetry
             catch { /* Logging is best effort. */ }
         }
 
-        [Serializable] private sealed class EnvelopeFields { public string eventJson; }
+        [Serializable] private sealed class EnvelopeFields { public string eventJson, pfuid, g, pfid, spfid; }
         [Serializable] private sealed class EventFields { public string event_name, log_id; }
     }
 }

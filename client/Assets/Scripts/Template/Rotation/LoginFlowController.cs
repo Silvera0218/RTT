@@ -1,3 +1,4 @@
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -48,7 +49,7 @@ namespace Rotation
             {
                 CancellationToken token = linked.Token;
                 bool manual = RotationPlatform.Current == RotationPlatformKind.Manual;
-                string account = PlayerPrefs.GetString(LastAccountKey, string.Empty);
+                string account = LocalPrefs.GetString(LastAccountKey, string.Empty);
                 bool authenticated = false;
                 string loginIpAddress = null;
                 bool askAccount = manual;
@@ -106,9 +107,8 @@ namespace Rotation
                                 if (session == null || !session.IsValid || session.GameId != 1003)
                                     throw new InvalidOperationException("服务器返回的登录会话无效。");
                                 LocalAccountPrefs.SetAccount(session.AccountId);
-                                if (manual) PlayerPrefs.SetString(LastAccountKey, account);
-                                PlayerPrefs.Save();
-                                authenticated = true;
+                                if (manual) LocalPrefs.SetString(LastAccountKey, account);
+                                LocalPrefs.Save();
                                 loginIpAddress = session.IpAddress;
                                 string roleName = manual && !string.IsNullOrWhiteSpace(account) ? account
                                     : RotationPlayerProfile.Load(session.AccountId).DisplayName;
@@ -120,6 +120,9 @@ namespace Rotation
                                     manual ? "guest" : RotationPlatform.Current == RotationPlatformKind.Wechat ? "wechat" : "douyin",
                                     serverTime));
                                 if (firstAccount) telemetry.RecordRoleCreateSuccess(true);
+                                // A failed local/profile/telemetry binding must be retried too,
+                                // otherwise the next attempt enters gameplay without an account context.
+                                authenticated = true;
                             }
                             State = LoginFlowState.PreparingMain;
                             loading.SetProgress(.75f, "正在准备游戏");
@@ -146,10 +149,11 @@ namespace Rotation
                             battles.AbortLoading();
                             main?.Dispose(); main = null;
                             bool loginFailed = State == LoginFlowState.LoggingIn;
+                            bool storageFailed = error is System.IO.IOException;
                             State = LoginFlowState.WaitingForRetry;
                             Debug.LogWarning("[Rotation.Login] " + error.Message);
-                            bool retry = await loading.WaitForRetryAsync(loginFailed ? "登录失败" : "界面加载失败",
-                                loginFailed ? "连接失败，请稍后重试。" : "界面资源准备失败，请重试。",
+                            bool retry = await loading.WaitForRetryAsync(storageFailed ? "本地数据读取或保存失败" : loginFailed ? "登录失败" : "界面加载失败",
+                                storageFailed ? "本地存储暂不可用，请稍后重试。" : loginFailed ? "连接失败，请稍后重试。" : "界面资源准备失败，请重试。",
                                 manual && !authenticated && mainAtlas != null, token);
                             askAccount = askAccount || !retry;
                         }

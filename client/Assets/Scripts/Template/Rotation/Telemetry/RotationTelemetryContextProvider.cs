@@ -1,3 +1,4 @@
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,6 +22,8 @@ namespace Rotation.Telemetry
         private bool sessionRunning;
         private double monotonicAnchor;
         private bool hasAccount;
+        private string creationKey;
+        public string PendingRoleCreationLogId { get; private set; }
 
         public RotationTelemetryContextProvider(RotationTelemetryStaticContext staticContext, RotationOnlineClock onlineClock = null,
             Func<string> sdkUserId = null)
@@ -35,36 +38,62 @@ namespace Rotation.Telemetry
         public bool SetAccount(RotationTelemetryAccountContext context)
         {
             SaveOnlineTime();
-            account = context;
             string key = BuildKey(context.PlayerId);
-            bool first = !PlayerPrefs.HasKey(key + ".version_create");
-            versionCreate = PlayerPrefs.GetInt(key + ".version_create", staticContext.ClientVersion);
+            bool first = !LocalPrefs.HasKey(key + ".version_create");
+            string nextCreationKey = BuildKey(context.PlayerId.Length + ":" + context.PlayerId + context.RoleCpId) + ".creation_pending_v1";
+            string pendingCreation = LocalPrefs.GetString(nextCreationKey, string.Empty);
+            if (first && string.IsNullOrEmpty(pendingCreation))
+            {
+                pendingCreation = Guid.NewGuid().ToString("N");
+                // Commit the intent before the legacy first-login/version marker.
+                LocalPrefs.SetString(nextCreationKey, pendingCreation);
+            }
+            int nextVersionCreate = LocalPrefs.GetInt(key + ".version_create", staticContext.ClientVersion);
             // Legacy .online_times contains login counts, not seconds; never migrate it as time.
-            onlineKey = BuildKey(context.PlayerId.Length + ":" + context.PlayerId + context.RoleCpId) + ".online_seconds_v1";
-            if (!double.TryParse(PlayerPrefs.GetString(onlineKey, "0"), NumberStyles.Float,
-                CultureInfo.InvariantCulture, out savedOnlineSeconds)
-                || double.IsNaN(savedOnlineSeconds) || double.IsInfinity(savedOnlineSeconds)) savedOnlineSeconds = 0;
-            savedOnlineSeconds = Math.Max(0, savedOnlineSeconds);
+            string nextOnlineKey = BuildKey(context.PlayerId.Length + ":" + context.PlayerId + context.RoleCpId) + ".online_seconds_v1";
+            if (!double.TryParse(LocalPrefs.GetString(nextOnlineKey, "0"), NumberStyles.Float,
+                CultureInfo.InvariantCulture, out double nextOnlineSeconds)
+                || double.IsNaN(nextOnlineSeconds) || double.IsInfinity(nextOnlineSeconds)) nextOnlineSeconds = 0;
+            LocalPrefs.SetInt(key + ".version_create", Math.Max(1, nextVersionCreate));
+            LocalPrefs.Save();
+            // Publish the new context only after every read/write succeeds. A failed
+            // account switch must never combine the new role with the old sink/timers.
+            account = context;
+            creationKey = nextCreationKey;
+            PendingRoleCreationLogId = pendingCreation;
+            versionCreate = Math.Max(1, nextVersionCreate);
+            onlineKey = nextOnlineKey;
+            savedOnlineSeconds = Math.Max(0, nextOnlineSeconds);
             sessionSeconds = 0;
             sessionAnchor = onlineClock.Seconds;
             sessionRunning = true;
-            PlayerPrefs.SetInt(key + ".version_create", Math.Max(1, versionCreate));
-            PlayerPrefs.Save();
             monotonicAnchor = Time.realtimeSinceStartupAsDouble;
             hasAccount = true;
-            return first;
+            return first || !string.IsNullOrEmpty(PendingRoleCreationLogId);
+        }
+
+        public void ConfirmRoleCreationQueued()
+        {
+            if (string.IsNullOrEmpty(PendingRoleCreationLogId)) return;
+            LocalPrefs.SetString(creationKey, string.Empty);
+            LocalPrefs.Save();
+            PendingRoleCreationLogId = null;
         }
 
         public void ClearAccount()
         {
-            SaveOnlineTime();
-            account = default;
-            versionCreate = 0;
-            savedOnlineSeconds = sessionSeconds = 0;
-            onlineKey = null;
-            sessionRunning = false;
-            monotonicAnchor = 0;
-            hasAccount = false;
+            try { SaveOnlineTime(); }
+            finally
+            {
+                account = default;
+                versionCreate = 0;
+                savedOnlineSeconds = sessionSeconds = 0;
+                onlineKey = null;
+                sessionRunning = false;
+                monotonicAnchor = 0;
+                hasAccount = false;
+                creationKey = PendingRoleCreationLogId = null;
+            }
         }
 
         public void UpdateRoleName(string name)
@@ -86,8 +115,8 @@ namespace Rotation.Telemetry
         public void SaveOnlineTime()
         {
             if (!hasAccount) return;
-            PlayerPrefs.SetString(onlineKey, (savedOnlineSeconds + CurrentSessionSeconds).ToString("R", CultureInfo.InvariantCulture));
-            PlayerPrefs.Save();
+            LocalPrefs.SetString(onlineKey, (savedOnlineSeconds + CurrentSessionSeconds).ToString("R", CultureInfo.InvariantCulture));
+            LocalPrefs.Save();
         }
 
         public void EndOnlineSession()

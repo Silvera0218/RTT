@@ -21,6 +21,7 @@ namespace Rotation.Telemetry
         private readonly List<PendingSignup> pendingSignup = new List<PendingSignup>();
         private readonly HashSet<int> signupSteps = new HashSet<int>();
         private string roleId = string.Empty;
+        private string accountId = string.Empty;
         private string roleName = string.Empty;
         private bool accountReady;
         private bool challengeActive;
@@ -54,17 +55,17 @@ namespace Rotation.Telemetry
             if (accountReady) RecordRoleLogout(0, sessionBestPoints, sessionBestLevel);
             bool first = context.SetAccount(account);
             roleId = account.RoleCpId;
+            accountId = account.PlayerId;
             roleName = account.RoleName;
             accountReady = true;
             attribution?.SetAccount(account);
-            activePveLevel = 0; pveAdCount = 0;
+            challengeActive = false; activePveLevel = 0; pveAdCount = 0;
             sessionLogId = Guid.NewGuid().ToString("N");
             sessionEnded = false;
             sessionBestPoints = sessionBestLevel = 0;
             try { sink.SetAccount(account.PlayerId); } catch (Exception e) { diagnostic("Telemetry account binding failed: " + e.GetType().Name); }
             CheckpointSession(0, 0, true);
-            for (int i = 0; i < pendingSignup.Count; i++) RecordSignupEvent(pendingSignup[i]);
-            pendingSignup.Clear();
+            FlushSignupEvents();
             return first;
         }
 
@@ -72,8 +73,8 @@ namespace Rotation.Telemetry
         {
             if (disposed) return;
             RecordRoleLogout(0, sessionBestPoints, sessionBestLevel);
-            accountReady = false; roleId = string.Empty; roleName = string.Empty; challengeActive = false; activePveLevel = 0;
-            context.ClearAccount();
+            accountReady = false; accountId = roleId = roleName = string.Empty; challengeActive = false; activePveLevel = 0;
+            try { context.ClearAccount(); } catch (Exception e) { diagnostic("Telemetry context clearing failed: " + e.GetType().Name); }
             attribution?.ClearAccount();
             try { sink.ClearAccount(); } catch (Exception e) { diagnostic("Telemetry account clearing failed: " + e.GetType().Name); }
         }
@@ -84,12 +85,21 @@ namespace Rotation.Telemetry
             // Capture occurrence time before account binding; login/queue delays must not
             // move the startup funnel timestamps to the moment the events are uploaded.
             var pending = new PendingSignup((int)step, RegistrationStepName(step), utcNow().ToUniversalTime(), Guid.NewGuid().ToString("N"));
-            if (accountReady) RecordSignupEvent(pending); else pendingSignup.Add(pending);
+            pendingSignup.Add(pending);
+            FlushSignupEvents();
         }
 
         public void RecordRoleCreateSuccess(bool isFirstAccount)
         {
-            Record(RotationTelemetryEventCatalog.RoleCreateSuccess, new Dictionary<string, object> { { "is_first_account", isFirstAccount } });
+            if (sink is RotationDisabledTelemetrySink) return;
+            var provider = context as RotationTelemetryContextProvider;
+            if (Record(RotationTelemetryEventCatalog.RoleCreateSuccess,
+                new Dictionary<string, object> { { "is_first_account", isFirstAccount } },
+                logId: provider?.PendingRoleCreationLogId))
+            {
+                try { provider?.ConfirmRoleCreationQueued(); }
+                catch (Exception error) { diagnostic("Creation delivery marker retained for retry: " + error.GetType().Name); }
+            }
         }
 
         public void UpdateRoleName(string name)
@@ -106,12 +116,11 @@ namespace Rotation.Telemetry
         {
             if (string.IsNullOrWhiteSpace(ipAddress))
             {
-                diagnostic("Role login requires ip_address from the login server.");
-                return;
+                diagnostic("Role login has no server ip_address; event retained with an empty field. Verify gateway acceptance.");
             }
             Record(RotationTelemetryEventCatalog.RoleLogin, new Dictionary<string, object>
             {
-                { "ip_address", ipAddress.Trim() },
+                { "ip_address", ipAddress?.Trim() ?? string.Empty },
             });
         }
 
@@ -120,7 +129,8 @@ namespace Rotation.Telemetry
             if (disposed || !accountReady || sessionEnded) return;
             if (context is IRotationTelemetryOnlineTime onlineTime)
             {
-                onlineTime.EndOnlineSession();
+                try { onlineTime.EndOnlineSession(); }
+                catch (Exception e) { diagnostic("Telemetry online time save failed: " + e.GetType().Name); }
                 onlineDurationSeconds = onlineTime.SessionOnlineSeconds;
             }
             UpdateSessionBest(bestPoints, bestLevel);
@@ -262,21 +272,32 @@ namespace Rotation.Telemetry
         {
             bool changed = applicationPaused != paused;
             applicationPaused = paused;
-            if (!disposed && context is IRotationTelemetryOnlineTime onlineTime) onlineTime.SetApplicationPaused(paused);
+            if (!disposed && context is IRotationTelemetryOnlineTime onlineTime)
+            {
+                try { onlineTime.SetApplicationPaused(paused); }
+                catch (Exception e) { diagnostic("Telemetry pause time save failed: " + e.GetType().Name); }
+            }
             if (changed) CheckpointSession(sessionBestPoints, sessionBestLevel, true);
         }
 
         public void Flush()
         {
             if (disposed) return;
-            if (context is IRotationTelemetryOnlineTime onlineTime) onlineTime.SaveOnlineTime();
+            if (context is RotationTelemetryContextProvider provider && !string.IsNullOrEmpty(provider.PendingRoleCreationLogId))
+                RecordRoleCreateSuccess(true);
+            FlushSignupEvents();
+            if (context is IRotationTelemetryOnlineTime onlineTime)
+            {
+                try { onlineTime.SaveOnlineTime(); }
+                catch (Exception e) { diagnostic("Telemetry online time save failed: " + e.GetType().Name); }
+            }
+            attribution?.Flush();
             sink.Flush();
         }
 
         public void Dispose()
         {
             if (disposed) return;
-            if (context is IRotationTelemetryOnlineTime onlineTime) onlineTime.EndOnlineSession();
             RecordRoleLogout(0, sessionBestPoints, sessionBestLevel);
             disposed = true;
             attribution?.Dispose();
@@ -285,10 +306,29 @@ namespace Rotation.Telemetry
             if (sink is IDisposable disposable) disposable.Dispose();
         }
 
-        private void RecordSignupEvent(PendingSignup pending)
+        private void FlushSignupEvents()
         {
-            Record(RotationTelemetryEventCatalog.SignupTransform, new Dictionary<string, object>
-            { { "registration_step_id", pending.Id }, { "registration_step_name", pending.Name } }, pending.EventTimeUtc, pending.LogId);
+            if (!accountReady) return;
+            for (int i = 0; i < pendingSignup.Count;)
+            {
+                var pending = pendingSignup[i];
+                if (pending.AccountId == null) pending.AccountId = accountId;
+                if (pending.AccountId == accountId && RecordSignupEvent(pending)) pendingSignup.RemoveAt(i);
+                else i++;
+            }
+        }
+
+        private bool RecordSignupEvent(PendingSignup pending)
+        {
+            if (!pending.Snapshot.HasValue)
+            {
+                if (!TryCreateEvent(RotationTelemetryEventCatalog.SignupTransform, new Dictionary<string, object>
+                    { { "registration_step_id", pending.Id }, { "registration_step_name", pending.Name } },
+                    out var value, pending.LogId, pending.EventTimeUtc)) return false;
+                pending.Snapshot = value;
+            }
+            try { sink.Track(pending.Snapshot.Value); return true; }
+            catch (Exception e) { diagnostic("Startup event retained for the original account: " + e.GetType().Name); return false; }
         }
 
         private static string RegistrationStepName(RotationRegistrationStep step)
@@ -304,12 +344,13 @@ namespace Rotation.Telemetry
             }
         }
 
-        private void Record(RotationTelemetryEventDefinition definition, IReadOnlyDictionary<string, object> custom,
+        private bool Record(RotationTelemetryEventDefinition definition, IReadOnlyDictionary<string, object> custom,
             DateTime? occurredAtUtc = null, string logId = null)
         {
-            if (!TryCreateEvent(definition, custom, out var value, logId, occurredAtUtc)) return;
-            try { sink.Track(value); }
+            if (!TryCreateEvent(definition, custom, out var value, logId, occurredAtUtc)) return false;
+            try { sink.Track(value); return true; }
             catch (Exception e) { diagnostic("Telemetry event failed: " + definition.EventName + " (" + e.GetType().Name + ")"); }
+            return false;
         }
 
         private bool TryCreateEvent(RotationTelemetryEventDefinition definition, IReadOnlyDictionary<string, object> custom,
@@ -338,7 +379,7 @@ namespace Rotation.Telemetry
             return true;
         }
 
-        private readonly struct PendingSignup
+        private sealed class PendingSignup
         {
             public PendingSignup(int id, string name, DateTime eventTimeUtc, string logId)
             { Id = id; Name = name; EventTimeUtc = eventTimeUtc; LogId = logId; }
@@ -346,6 +387,8 @@ namespace Rotation.Telemetry
             public string Name { get; }
             public DateTime EventTimeUtc { get; }
             public string LogId { get; }
+            public string AccountId;
+            public RotationTelemetryEventData? Snapshot;
         }
     }
 }

@@ -1,6 +1,6 @@
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 using System.Globalization;
 using System.Text;
-using UnityEngine;
 
 namespace MiniGameKit
 {
@@ -29,7 +29,7 @@ namespace MiniGameKit
                     return currentAccountId;
                 }
 
-                string saved = PlayerPrefs.GetString(CurrentAccountPrefsKey, string.Empty);
+                string saved = LocalPrefs.GetString(CurrentAccountPrefsKey, string.Empty);
                 return string.IsNullOrWhiteSpace(saved) ? LocalFallbackAccountKey : saved;
             }
         }
@@ -39,8 +39,9 @@ namespace MiniGameKit
         /// <summary>登录成功后设置当前账号 id（会持久化，下次启动自动沿用）。传空则回退本地账号。</summary>
         public static void SetAccount(string accountId)
         {
-            currentAccountId = string.IsNullOrWhiteSpace(accountId) ? LocalFallbackAccountKey : accountId.Trim();
-            PlayerPrefs.SetString(CurrentAccountPrefsKey, currentAccountId);
+            string nextAccountId = string.IsNullOrWhiteSpace(accountId) ? LocalFallbackAccountKey : accountId.Trim();
+            LocalPrefs.SetString(CurrentAccountPrefsKey, nextAccountId);
+            currentAccountId = nextAccountId;
         }
 
         /// <summary>把逻辑键包装成当前账号专属的 PlayerPrefs 键。</summary>
