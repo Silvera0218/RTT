@@ -100,7 +100,7 @@ namespace MiniGameKit.UI
                         atlasName,
                         out Task<IAssetHandle<SpriteAtlas>> loadTask))
                 {
-                    loadTask = assetService.LoadAsync<SpriteAtlas>(
+                    loadTask = LoadRequestedAtlasAsync(
                         GetAddress(atlasName),
                         lifetimeCancellation.Token);
                     pendingAtlasLoads.Add(atlasName, loadTask);
@@ -145,6 +145,18 @@ namespace MiniGameKit.UI
                 if (reportedAtlasFailures.Add(atlasName ?? string.Empty))
                     Debug.LogError("[UI.Resource] UI/Sprites/" + atlasName + ": " + exception.Message + "; failed atlas binding skipped.");
             }
+        }
+
+        private async Task<IAssetHandle<SpriteAtlas>> LoadRequestedAtlasAsync(
+            string address,
+            CancellationToken cancellationToken)
+        {
+            // Unity may request an atlas before the startup resource step has finished.
+            // Share its initialization task and keep this request pending until assets are ready.
+            await assetService.InitializeAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            ThrowIfDisposed();
+            return await assetService.LoadAsync<SpriteAtlas>(address, cancellationToken);
         }
 
         private static string GetAddress(string atlasName)

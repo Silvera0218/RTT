@@ -9,8 +9,8 @@ namespace Rotation.Battle
     {
         private readonly RotationItemCatalog catalog;
         public RotationItemCatalog Items => catalog;
-        // levelIndex is zero-based; tutorial and formal level 1 have no item system.
-        public bool ItemsEnabled => !IsTutorial && state.levelIndex >= 1;
+        // levelIndex is zero-based; formal level 1 has no items, but help may demonstrate their effects.
+        public bool ItemsEnabled => !IsTutorial && (itemDemonstration || state.levelIndex >= 1);
         public RotationInventoryEntry[] Inventory => ItemsEnabled
             ? state.inventory.Where(i => catalog.IsVisible(i.id)).Select(i => i.Clone()).ToArray()
             : Array.Empty<RotationInventoryEntry>();
@@ -97,7 +97,7 @@ namespace Rotation.Battle
             if (!ItemsEnabled) return false;
             var item = catalog.Get(id);
             if (state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
-            if (!catalog.IsVisible(id) || !catalog.IsUnlocked(item, state.levelIndex)) return false;
+            if (!catalog.IsVisible(id) || (!itemDemonstration && !catalog.IsUnlocked(item, state.levelIndex))) return false;
             if (item.Special) return !state.current.IsCement && !state.current.IsWater && item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {

@@ -8,6 +8,11 @@ namespace Rotation.Telemetry
     {
         public const string ResourcesPath = "Config/RotationTelemetryGatewaySettings";
 
+        [Header("埋点调试")]
+        [Tooltip("打印完整事件 JSON（含用户标识和昵称）、排队及网关确认状态；不打印密钥或签名。仅排查时开启，正式发布前关闭。")]
+        [SerializeField] private bool debugEventLogging;
+        public bool DebugEventLogging => debugEventLogging;
+
         [Header("草花微信 SDK（与下方网关独立开关）")]
         [Tooltip("填齐参数并确认 offerID 后启用。SDK 故障不会阻止游戏登录。")]
         [SerializeField] private bool sdkEnabled;

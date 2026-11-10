@@ -66,6 +66,7 @@ namespace Rotation.Battle
             tutorialSaves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items, tutorial: true);
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
+            main.BindProfile(LocalAccountPrefs.CurrentAccountName, telemetry.UpdateRoleName);
             RefreshMain();
             // Start network preparation before an ad button is clicked. The bridge
             // shares a cached video when the two placements use the same ad unit.

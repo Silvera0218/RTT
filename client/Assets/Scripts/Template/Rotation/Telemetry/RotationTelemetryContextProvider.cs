@@ -67,6 +67,13 @@ namespace Rotation.Telemetry
             hasAccount = false;
         }
 
+        public void UpdateRoleName(string name)
+        {
+            if (!hasAccount || string.IsNullOrWhiteSpace(name)) return;
+            account = new RotationTelemetryAccountContext(account.PlayerId, account.RoleCpId, name,
+                account.LoginMethod, account.ServerTimeUtc);
+        }
+
         public int SessionOnlineSeconds => (int)Math.Min(int.MaxValue, Math.Floor(CurrentSessionSeconds));
         private double CurrentSessionSeconds => sessionSeconds + (sessionRunning ? Math.Max(0, onlineClock.Seconds - sessionAnchor) : 0);
 

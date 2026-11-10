@@ -121,8 +121,9 @@ namespace CH
 			}
 			else if (call_type == "updaterole" && _updaterole_callback != null)
 			{
-				_updaterole_callback(result);
+				Callback callback = _updaterole_callback;
 				_updaterole_callback = null;
+				callback(result);
 			}
 			else if (call_type == "share_click" && _share_callback != null)
 			{

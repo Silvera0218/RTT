@@ -95,6 +95,9 @@ namespace MiniGameKit.Template.Editor
                 Set(fields, "continueButton", Button(root, "Panel/Btn"));
                 Set(fields, "restartButton", Button(root, "Panel/RestartBtn"));
                 Set(fields, "settingButton", Button(root, "Panel/SettingBtn"));
+                Set(fields, "avatarImage", Get<Image>(root, "Panel/HeadIcon"));
+                Set(fields, "avatarTarget", Get<RectTransform>(root, "Panel/HeadBg"));
+                Set(fields, "profileName", Get<TMP_Text>(root, "Panel/ProfileName"));
                 Set(fields, "restartText", Get<TMP_Text>(root, "Panel/RestartBtn/Text"));
                 Set(fields, "bestScoreText", Get<TMP_Text>(root, "Panel/BrownText"));
                 Set(fields, "levelText", Get<TMP_Text>(root, "Panel/LevelText"));

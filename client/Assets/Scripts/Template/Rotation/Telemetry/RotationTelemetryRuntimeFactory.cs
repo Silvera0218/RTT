@@ -19,6 +19,9 @@ namespace Rotation.Telemetry
             }
             settings.Validate();
             RotationTelemetryGatewaySettings gatewaySettings = RotationTelemetryGatewaySettings.LoadOptional();
+            var debugLog = gatewaySettings != null && gatewaySettings.DebugEventLogging
+                ? new RotationTelemetryDebugLog(message => Debug.Log(message)) : null;
+            debugLog?.Message("configuration", "gateway=" + gatewaySettings.IsEnabled + " sdk=" + gatewaySettings.SdkEnabled);
             IRotationTelemetrySink sink = new RotationDisabledTelemetrySink();
             if (gatewaySettings == null)
             {
@@ -28,7 +31,7 @@ namespace Rotation.Telemetry
             {
                 if (configuration.IsEnabled)
                 {
-                    try { sink = new RotationTelemetryGatewaySink(configuration, diagnostic); }
+                    try { sink = new RotationTelemetryGatewaySink(configuration, diagnostic, debugLog); }
                     catch (Exception exception)
                     {
                         // Preserve unreadable/temporarily unavailable local data for diagnosis;
@@ -45,9 +48,9 @@ namespace Rotation.Telemetry
             _ = sdk.StartAsync();
             bool useSdkIdentity = RotationPlatform.Current == RotationPlatformKind.Wechat;
             if (useSdkIdentity && sink is RotationTelemetryGatewaySink)
-                sink = new RotationSdkIdentitySink(sink, sdk.GetUserIdAsync, diagnostic);
+                sink = new RotationSdkIdentitySink(sink, sdk.GetUserIdAsync, diagnostic, debugLog);
             return new RotationTelemetryService(sink, new RotationTelemetryContextProvider(settings.CreateStaticContext(),
-                sdkUserId: useSdkIdentity ? (Func<string>)(() => sdk.UserId) : null), diagnostic, attribution: sdk);
+                sdkUserId: useSdkIdentity ? (Func<string>)(() => sdk.UserId) : null), diagnostic, attribution: sdk, debugLog: debugLog);
         }
     }
 }

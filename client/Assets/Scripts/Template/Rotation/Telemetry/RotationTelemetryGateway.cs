@@ -151,6 +151,7 @@ namespace Rotation.Telemetry
         private readonly string deviceId;
         private readonly string lifeId;
         private readonly Action<string> diagnostic;
+        private readonly RotationTelemetryDebugLog debugLog;
         private string accountId = string.Empty;
         private bool sending;
         private bool disposed;
@@ -159,10 +160,12 @@ namespace Rotation.Telemetry
         private UnityWebRequest activeRequest;
         [Serializable] private sealed class Reply { public int code; }
 
-        public RotationTelemetryGatewaySink(RotationTelemetryGatewayConfiguration config, Action<string> diagnostic)
+        public RotationTelemetryGatewaySink(RotationTelemetryGatewayConfiguration config, Action<string> diagnostic,
+            RotationTelemetryDebugLog debugLog = null)
         {
             this.config = config ?? throw new ArgumentNullException(nameof(config));
             this.diagnostic = diagnostic ?? throw new ArgumentNullException(nameof(diagnostic));
+            this.debugLog = debugLog;
             deviceId = string.IsNullOrWhiteSpace(UnityEngine.SystemInfo.deviceUniqueIdentifier) ? Guid.NewGuid().ToString("N") : UnityEngine.SystemInfo.deviceUniqueIdentifier;
             lifeId = RotationTelemetryPayloadBuilder.CreateLifeId(deviceId, config.MiddlewareAppId, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
             string key = "Rotation.Telemetry.Outbox.v1." + RotationTelemetryPayloadBuilder.CreateLifeId(
@@ -184,6 +187,7 @@ namespace Rotation.Telemetry
                 RotationTelemetryGatewayEnvelope envelope = RotationTelemetryPayloadBuilder.Build(config, accountId, telemetryEvent, lifeId,
                     new DateTimeOffset(telemetryEvent.EventTimeUtc).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), deviceId);
                 outbox.Enqueue(envelope.Data);
+                debugLog?.Event("queued", telemetryEvent);
                 StartWorker();
             }
             catch (Exception exception) { diagnostic("Rotation telemetry payload failed: " + exception.GetType().Name); }
@@ -217,6 +221,7 @@ namespace Rotation.Telemetry
                 while (!disposed && outbox.Count > 0)
                 {
                     string data = outbox.Head;
+                    debugLog?.Envelope("sending", data);
                     bool accepted = false;
                     try
                     {
@@ -228,12 +233,19 @@ namespace Rotation.Telemetry
                             var operation = request.SendWebRequest();
                             while (!operation.isDone && !disposed) await Task.Yield();
                             if (disposed) return;
-                            accepted = request.result == UnityWebRequest.Result.Success
-                                && JsonUtility.FromJson<Reply>(request.downloadHandler.text)?.code == 200;
+                            int? code = request.result == UnityWebRequest.Result.Success
+                                ? JsonUtility.FromJson<Reply>(request.downloadHandler.text)?.code : null;
+                            accepted = request.result == UnityWebRequest.Result.Success && code == 200;
+                            debugLog?.Envelope(accepted ? "accepted" : "retry_pending", data,
+                                "http=" + request.responseCode + " result=" + request.result + " code=" + (code?.ToString() ?? "unavailable"));
                         }
                         if (accepted) outbox.Acknowledge(data);
                     }
-                    catch (Exception exception) { diagnostic("Rotation telemetry retained for retry: " + exception.GetType().Name); accepted = false; }
+                    catch (Exception exception)
+                    {
+                        debugLog?.Envelope("retry_pending", data, exception.GetType().Name);
+                        diagnostic("Rotation telemetry retained for retry: " + exception.GetType().Name); accepted = false;
+                    }
                     finally { activeRequest = null; }
                     if (!accepted)
                     {

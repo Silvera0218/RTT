@@ -110,7 +110,8 @@ namespace Rotation
                                 PlayerPrefs.Save();
                                 authenticated = true;
                                 loginIpAddress = session.IpAddress;
-                                string roleName = manual && !string.IsNullOrWhiteSpace(account) ? account : session.AccountId;
+                                string roleName = manual && !string.IsNullOrWhiteSpace(account) ? account
+                                    : RotationPlayerProfile.Load(session.AccountId).DisplayName;
                                 DateTime serverTime = session.Tm > 0
                                     ? DateTimeOffset.FromUnixTimeSeconds(session.Tm).UtcDateTime
                                     : DateTime.UtcNow;

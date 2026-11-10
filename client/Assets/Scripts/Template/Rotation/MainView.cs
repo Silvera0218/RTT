@@ -14,6 +14,11 @@ namespace Rotation
         [SerializeField] private Button continueButton, restartButton, settingButton;
         [SerializeField] private TMP_Text restartText, bestScoreText, levelText, scoreText;
         [SerializeField] private Image[] levelDigits;
+        [SerializeField] private Image avatarImage;
+        [SerializeField] private RectTransform avatarTarget;
+        [SerializeField] private TMP_Text profileName;
+        private RotationWechatProfilePresenter profile;
+        private bool applicationPaused;
         private RotationAtlasSprites atlasSprites;
         private readonly Sprite[] digits = new Sprite[10];
         private Action continueGame, restartGame, openSettings;
@@ -23,6 +28,9 @@ namespace Rotation
 
         public void ValidateBindings()
         {
+            RequireBinding(avatarImage, nameof(avatarImage));
+            RequireBinding(avatarTarget, nameof(avatarTarget));
+            RequireBinding(profileName, nameof(profileName));
             RequireBinding(continueButton, nameof(continueButton));
             RequireBinding(restartButton, nameof(restartButton));
             RequireBinding(settingButton, nameof(settingButton));
@@ -99,8 +107,22 @@ namespace Rotation
         }
 
         public void SetBusy(bool value) { busy = value; UpdateButtons(); }
+        public void BindProfile(string account, Action<string> nameChanged)
+        {
+            profile?.Dispose(); profile = null;
+            RequireBinding(profileName, nameof(profileName));
+            profileName.gameObject.SetActive(RotationPlatform.Current == RotationPlatformKind.Wechat);
+            if (RotationPlatform.Current != RotationPlatformKind.Wechat) return;
+            RequireBinding(avatarImage, nameof(avatarImage));
+            RequireBinding(avatarTarget, nameof(avatarTarget));
+            profile = new RotationWechatProfilePresenter(account, avatarImage, avatarTarget, profileName, nameChanged);
+        }
+        private void LateUpdate() => profile?.Tick(!busy && !applicationPaused);
+        private void OnDisable() => profile?.Hide();
+        private void OnApplicationPause(bool paused) { applicationPaused = paused; if (paused) profile?.Hide(); }
         private void UpdateButtons()
         {
+            if (busy) profile?.Hide();
             if (continueButton != null) continueButton.interactable = !busy && hasProgress;
             if (restartButton != null) restartButton.interactable = !busy;
             if (settingButton != null) settingButton.interactable = !busy;
@@ -110,6 +132,7 @@ namespace Rotation
         private void Settings() { if (!busy) openSettings?.Invoke(); }
         public void Unbind()
         {
+            profile?.Dispose(); profile = null;
             continueButton?.onClick.RemoveListener(Continue);
             restartButton?.onClick.RemoveListener(Restart);
             settingButton?.onClick.RemoveListener(Settings);
