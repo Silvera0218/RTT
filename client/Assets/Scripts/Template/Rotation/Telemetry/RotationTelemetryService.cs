@@ -38,6 +38,24 @@ namespace Rotation.Telemetry
         private bool pveExitReported;
         private int OnlineSeconds => context is IRotationTelemetryOnlineTime clock ? clock.SessionOnlineSeconds : 0;
 
+        public async System.Threading.Tasks.Task<string> GetLoginSdkUserIdAsync(System.Threading.CancellationToken ct = default)
+        {
+            if (RotationPlatform.Current != RotationPlatformKind.Wechat) return string.Empty;
+            if (attribution == null) throw new InvalidOperationException("caohua_login_identity_unavailable");
+            var identity = attribution.GetUserIdAsync();
+            double deadline = Time.realtimeSinceStartupAsDouble + 60;
+            while (!identity.IsCompleted)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (Time.realtimeSinceStartupAsDouble >= deadline) throw new TimeoutException("caohua_login_identity_timeout");
+                await System.Threading.Tasks.Task.Yield();
+            }
+            ct.ThrowIfCancellationRequested();
+            string id = await identity;
+            if (string.IsNullOrWhiteSpace(id)) throw new InvalidOperationException("caohua_login_identity_unavailable");
+            return id;
+        }
+
         public RotationTelemetryService(IRotationTelemetrySink sink, IRotationTelemetryContextProvider context, Action<string> diagnostic,
             Func<DateTime> utcNow = null, RotationCaohuaSdk attribution = null, RotationTelemetryDebugLog debugLog = null)
         {

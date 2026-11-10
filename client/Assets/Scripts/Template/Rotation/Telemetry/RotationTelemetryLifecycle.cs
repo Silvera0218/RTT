@@ -8,6 +8,7 @@ namespace Rotation.Telemetry
     {
         private Action checkpoint;
         private Action<bool> visibility;
+        private Action tick;
         private double nextCheckpoint;
         private bool stopped;
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -22,10 +23,11 @@ namespace Rotation.Telemetry
             if (active != null && !active.stopped) active.ApplyVisibility(hidden != 0);
         }
 #endif
-        public void Initialize(Action checkpoint, Action<bool> visibility)
+        public void Initialize(Action checkpoint, Action<bool> visibility, Action tick = null)
         {
             this.checkpoint = checkpoint;
             this.visibility = visibility;
+            this.tick = tick;
 #if UNITY_WEBGL && !UNITY_EDITOR
             active = this;
             RotationTelemetryListen(HostCallback);
@@ -38,6 +40,7 @@ namespace Rotation.Telemetry
         }
         private void Update()
         {
+            if (!stopped) tick?.Invoke();
             if (stopped || Time.realtimeSinceStartupAsDouble < nextCheckpoint) return;
             nextCheckpoint = Time.realtimeSinceStartupAsDouble + 15;
             try { checkpoint?.Invoke(); }
@@ -50,7 +53,7 @@ namespace Rotation.Telemetry
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (active == this) { RotationTelemetryUnlisten(); active = null; }
 #endif
-            checkpoint = null; visibility = null;
+            checkpoint = null; visibility = null; tick = null;
         }
         private void OnDestroy() => Stop();
     }

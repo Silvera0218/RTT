@@ -30,7 +30,7 @@ namespace Rotation
             LocalPrefs.Save();
         }
 
-        private static string Key(string account)
+        internal static string Key(string account)
         {
             if (string.IsNullOrWhiteSpace(account)) throw new ArgumentException("Profile requires an account.");
             using (var sha = SHA256.Create())

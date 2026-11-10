@@ -26,7 +26,7 @@ namespace MiniGameKit.Backend
     /// - /v1/data/get 的 game_data 也是任意对象，故用 JsonUtility 解析标量信封（DataGetEnvelopeDto），
     ///   再用一个只处理“扁平顶层对象 + 一个嵌套对象”的小型扫描器提取 game_data 原始子串。
     /// </summary>
-    public sealed class HttpBackendClient : IBackendClient
+    public sealed class HttpBackendClient : IBackendClient, IBackendPresenceClient
     {
 #if UNITY_WEBGL && !UNITY_EDITOR
         private readonly WechatNetworkBridge bridge = new WechatNetworkBridge();
@@ -34,7 +34,15 @@ namespace MiniGameKit.Backend
 #endif
 
         private BackendSession session;
+        private readonly SemaphoreSlim authenticatedRequests = new SemaphoreSlim(1, 1);
         private BackendLoginRequest lastLogin = new BackendLoginRequest(BackendPlatform.Debug);
+        private readonly Action<string, string> loginIdentityDiagnostic;
+
+        /// <param name="loginIdentityDiagnostic">Optional, sanitized identity diagnostics; never receives credentials or raw replies.</param>
+        public HttpBackendClient(Action<string, string> loginIdentityDiagnostic = null)
+        {
+            this.loginIdentityDiagnostic = loginIdentityDiagnostic;
+        }
 
         public bool IsLoggedIn => session != null && session.IsValid;
 
@@ -53,6 +61,13 @@ namespace MiniGameKit.Backend
 
         public async Task<BackendSession> LoginAsync(BackendLoginRequest request, CancellationToken ct = default)
         {
+            await authenticatedRequests.WaitAsync(ct);
+            try { return await LoginCoreAsync(request, ct); }
+            finally { authenticatedRequests.Release(); }
+        }
+
+        private async Task<BackendSession> LoginCoreAsync(BackendLoginRequest request, CancellationToken ct)
+        {
             ct.ThrowIfCancellationRequested();
             session = null;
             lastLogin = request;
@@ -63,10 +78,14 @@ namespace MiniGameKit.Backend
             {
                 game_id = Settings.gameId,
                 platform = platformStr,
-                code = code
+                code = code,
+                sdk_user_id = request.SdkUserId
             };
 
-            string response = await PostAsync(BuildUrl("/v1/login"), JsonUtility.ToJson(req), ct);
+            string requestJson = JsonUtility.ToJson(req);
+            LogLoginIdentity("game_login_request", requestJson);
+            string response = await PostAsync(BuildUrl("/v1/login"), requestJson, ct);
+            LogLoginIdentity("game_login_response", response);
             LoginResponseDto dto = ParseJson<LoginResponseDto>(response);
             ct.ThrowIfCancellationRequested();
             if (dto == null || !dto.ok)
@@ -81,12 +100,55 @@ namespace MiniGameKit.Backend
                 Tm = dto.tm,
                 Secret = dto.secret,
                 IpAddress = dto.ip_address,
+                SdkUserId = request.SdkUserId,
+                RoleSessionVersion = dto.role_session_version,
                 Name = null
             };
             if (!candidate.IsValid || candidate.GameId != Settings.gameId || candidate.Tm <= 0)
                 throw new BackendException("invalid_login_session");
             session = candidate;
             return session;
+        }
+
+        private void LogLoginIdentity(string stage, string json)
+        {
+            if (loginIdentityDiagnostic == null) return;
+            try
+            {
+                string sdkValue = ExtractRawValue(json, "sdk_user_id");
+                var details = new LoginIdentityDiagnostic
+                {
+                    sdk_user_id_field = sdkValue == null ? "missing" : sdkValue == "null" ? "null"
+                        : sdkValue.StartsWith("\"", StringComparison.Ordinal) ? "string" : "invalid_type",
+                    sdk_user_id = ReadDiagnosticString(sdkValue),
+                    account_id = ReadDiagnosticString(ExtractRawValue(json, "account_id")),
+                    // An echo does not prove that the server persisted or used the association.
+                    server_association = "not_observable"
+                };
+                int.TryParse(ExtractRawValue(json, "game_id"), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out details.game_id);
+                if (details.sdk_user_id_field == "string" && string.IsNullOrWhiteSpace(details.sdk_user_id))
+                    details.sdk_user_id_field = "empty";
+                loginIdentityDiagnostic(stage, JsonUtility.ToJson(details));
+            }
+            catch
+            {
+                // Diagnostics must never change login behavior, even for unexpected JSON.
+                try { loginIdentityDiagnostic(stage, "identity_diagnostic_unavailable"); } catch { }
+            }
+        }
+
+        private static string ReadDiagnosticString(string raw)
+        {
+            if (raw == null || !raw.StartsWith("\"", StringComparison.Ordinal)) return string.Empty;
+            return JsonUtility.FromJson<DiagnosticString>("{\"value\":" + raw + "}")?.value ?? string.Empty;
+        }
+
+        [Serializable] private sealed class DiagnosticString { public string value; }
+        [Serializable] private sealed class LoginIdentityDiagnostic
+        {
+            public int game_id;
+            public string account_id, sdk_user_id_field, sdk_user_id, server_association;
         }
 
         /// <summary>取得当前登录方式对应的凭证，不在平台之间降级。</summary>
@@ -262,6 +324,19 @@ namespace MiniGameKit.Backend
         /// </summary>
         private async Task<string> SendAuthedAsync(string path, Func<BackendSession, string> buildBody, CancellationToken ct)
         {
+            string expectedAccount = session?.AccountId;
+            await authenticatedRequests.WaitAsync(ct);
+            try
+            {
+                EnsureLoggedIn();
+                if (session.AccountId != expectedAccount) throw new BackendException("account_changed");
+                return await SendAuthedCoreAsync(path, buildBody, ct);
+            }
+            finally { authenticatedRequests.Release(); }
+        }
+
+        private async Task<string> SendAuthedCoreAsync(string path, Func<BackendSession, string> buildBody, CancellationToken ct)
+        {
             EnsureLoggedIn();
             string url = BuildUrl(path);
 
@@ -270,13 +345,56 @@ namespace MiniGameKit.Backend
 
             if (IsAuthError(PeekError(response)))
             {
-                await LoginAsync(lastLogin, ct); // 静默重登（仅一次）
+                string expectedAccount = session.AccountId;
+                BackendSession previousSession = session;
+                try { await LoginCoreAsync(lastLogin, ct); } // 静默重登（仅一次，保留 SDK 身份）
+                catch { session = previousSession; throw; }
+                if (session.AccountId != expectedAccount)
+                {
+                    session = null;
+                    throw new BackendException("account_changed");
+                }
                 body = buildBody(session);
                 response = await PostAsync(url, body, ct);
             }
 
             return response;
         }
+
+        public async Task HeartbeatAsync(CancellationToken ct = default)
+        {
+            var response = ParseJson<ErrorEnvelopeDto>(await SendAuthedAsync("/v1/heartbeat", s => PresenceBody(s, null), ct));
+            if (response == null || !response.ok) throw new BackendException(response?.err ?? "bad_resp");
+        }
+
+        public async Task<string> EnterRoleAsync(CancellationToken ct = default)
+        {
+            var response = ParseJson<RoleSessionResponseDto>(await SendAuthedAsync("/v1/session/role-enter", BuildTokenBody, ct));
+            if (response == null || !response.ok || string.IsNullOrWhiteSpace(response.session_id))
+                throw new BackendException(response?.err ?? "role_session_enter_failed");
+            return response.session_id;
+        }
+
+        public async Task<bool> HeartbeatRoleAsync(string sessionId, CancellationToken ct = default)
+        {
+            var response = ParseJson<RoleSessionResponseDto>(await SendAuthedAsync("/v1/session/heartbeat", s => PresenceBody(s, sessionId), ct));
+            if (response != null && response.err == "session_expired") return false;
+            if (response == null || !response.ok) throw new BackendException(response?.err ?? "bad_resp");
+            return true;
+        }
+
+        public async Task LogoutRoleAsync(string sessionId, CancellationToken ct = default)
+        {
+            var response = ParseJson<RoleSessionResponseDto>(await SendAuthedAsync("/v1/logout", s => PresenceBody(s, sessionId), ct));
+            if (response == null || (!response.ok && response.err != "session_expired"))
+                throw new BackendException(response?.err ?? "bad_resp");
+        }
+
+        private static string PresenceBody(BackendSession s, string roleSessionId) => JsonUtility.ToJson(new PresenceRequestDto
+        {
+            account_id = s.AccountId, game_id = s.GameId, tm = s.Tm, secret = s.Secret,
+            sdk_user_id = s.SdkUserId ?? string.Empty, session_id = roleSessionId ?? string.Empty
+        });
 
         private void EnsureLoggedIn()
         {

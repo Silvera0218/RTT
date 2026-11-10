@@ -24,13 +24,23 @@ namespace MiniGameKit.Backend
     {
         public BackendPlatform Platform { get; }
         public string Account { get; }
-        public BackendLoginRequest(BackendPlatform platform, string account = null)
+        public string SdkUserId { get; }
+        public BackendLoginRequest(BackendPlatform platform, string account = null, string sdkUserId = null)
         {
             Platform = platform;
+            SdkUserId = sdkUserId == null ? string.Empty : sdkUserId.Trim();
             Account = account == null ? null : account.Trim();
             if (platform == BackendPlatform.Debug && Account != null && Account.Length == 0)
                 throw new System.ArgumentException("Account must not be empty.", nameof(account));
         }
+    }
+
+    public interface IBackendPresenceClient
+    {
+        Task HeartbeatAsync(CancellationToken ct = default);
+        Task<string> EnterRoleAsync(CancellationToken ct = default);
+        Task<bool> HeartbeatRoleAsync(string sessionId, CancellationToken ct = default);
+        Task LogoutRoleAsync(string sessionId, CancellationToken ct = default);
     }
 
     /// <summary>
