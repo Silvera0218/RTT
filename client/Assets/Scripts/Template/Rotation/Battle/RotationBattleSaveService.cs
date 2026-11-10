@@ -123,10 +123,8 @@ namespace Rotation.Battle
         }
         public int BeginChallenge()
         {
-            int next = checked(TotalChallenges + 1);
-            store.SetString(key + "TotalChallenges", next.ToString(CultureInfo.InvariantCulture));
-            store.Save();
-            return next;
+            string root = tutorial ? key.Substring(0, key.Length - "TutorialV1.".Length) : key;
+            return RotationChallengeCounters.Increment(store, root, tutorial);
         }
         private bool UpdateBest(int score, int level)
         {
