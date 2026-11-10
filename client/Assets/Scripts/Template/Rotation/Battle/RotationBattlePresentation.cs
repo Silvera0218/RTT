@@ -37,6 +37,7 @@ namespace Rotation.Battle
         [SerializeField] private float outlineWidth = 8f;
         [SerializeField] private float outlineDashPixels = 25f;
         [SerializeField] private Color outlineColor = new Color(1, 1, 1, .65f);
+        [SerializeField] private Color targetFillColor = new Color(.06f, .10f, .16f, .13f);
         [SerializeField] private float ghostAlpha = 1f;
         [SerializeField] private float rotateSeconds = 2f;
         [SerializeField] private float clearSeconds = .34f;
@@ -65,6 +66,7 @@ namespace Rotation.Battle
         public float OutlineWidth => outlineWidth;
         public float OutlineDashPixels => outlineDashPixels;
         public Color OutlineColor => outlineColor;
+        public Color TargetFillColor => targetFillColor;
         public float GhostAlpha => ghostAlpha;
         public float Duration(RotationBattleEventKind kind) => kind == RotationBattleEventKind.Rotate ? rotateSeconds
             : kind == RotationBattleEventKind.Clear ? clearSeconds : kind == RotationBattleEventKind.Compact ? compactSeconds
