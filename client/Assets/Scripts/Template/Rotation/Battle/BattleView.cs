@@ -185,7 +185,7 @@ namespace Rotation.Battle
             renderedDrops = model.DropsRemaining; renderedLives = state.lives; hudReady = true;
             current?.Render(visual != null && visual.Resolving ? null : state.current);
             string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;
-            next?.RenderNext(nextType, visual != null && visual.Resolving ? visual.NextPreviewGiant : state.nextGiant,
+            next?.RenderNext(nextType,
                 visual != null && visual.Resolving ? visual.NextPreviewColor : state.nextColor);
             board.Render(model, animation, animationProgress, visual);
             tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, visual?.ActiveOffsetY ?? 0);

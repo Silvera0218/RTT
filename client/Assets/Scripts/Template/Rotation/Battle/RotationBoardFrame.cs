@@ -5,47 +5,6 @@ using Rotation.Levels;
 
 namespace Rotation.Battle
 {
-    /// <summary>Reusable grouping for one rendered cell list. Prepare again before each render,
-    /// including live movement, replay changes and demo seeks; group IDs are local to that list.</summary>
-    internal sealed class RotationRenderGroups
-    {
-        private struct Group
-        {
-            public RotationBoardCell First;
-            public float X, Y;
-            public int Count;
-        }
-        private readonly Dictionary<int, Group> groups = new Dictionary<int, Group>();
-        internal void Reserve(int cells) => groups.EnsureCapacity((cells + 3) / 4);
-        internal void Prepare(IReadOnlyList<RotationBoardCell> cells)
-        {
-            groups.Clear();
-            for (int i = 0; i < cells.Count; i++)
-            {
-                var cell = cells[i];
-                if (cell.giantGroup == 0) continue;
-                if (!groups.TryGetValue(cell.giantGroup, out var group)) group.First = cell;
-                group.X += cell.x; group.Y += cell.y; group.Count++;
-                groups[cell.giantGroup] = group;
-            }
-        }
-        internal bool Unit(RotationBoardCell cell, out float x, out float y, out float factor)
-        {
-            if (cell.giantGroup == 0) { x = cell.x; y = cell.y; factor = 1; return true; }
-            var group = groups[cell.giantGroup];
-            x = group.X / group.Count; y = group.Y / group.Count; factor = 2;
-            return ReferenceEquals(group.First, cell);
-        }
-    }
-
-    internal readonly struct RotationGiantSplit
-    {
-        public readonly float CenterX, CenterY;
-        public readonly string Color;
-        public RotationGiantSplit(float centerX, float centerY, string color)
-        { CenterX = centerX; CenterY = centerY; Color = color; }
-    }
-
     /// <summary>Frozen replay snapshot, or a presenter-owned live frame refreshed into reusable piece buffers.</summary>
     public sealed class RotationBoardFrame
     {
@@ -55,7 +14,6 @@ namespace Rotation.Battle
         internal RotationBoardCell[] Active, Ghost;
         internal IReadOnlyList<RotationBoardCell> Displayed;
         internal readonly Dictionary<int, RotationBoardCell> After;
-        internal readonly Dictionary<int, RotationGiantSplit> SplitGiants;
         internal readonly HashSet<int> Before;
         internal readonly RotationBattleEvent Animation;
         internal readonly RotationSpreadTimeline Spread;
@@ -100,17 +58,6 @@ namespace Rotation.Battle
             Displayed = animation?.Before ?? model.Snapshot.board.ToArray();
             Before = animation == null ? null : new HashSet<int>(animation.Before.Select(c => c.id));
             After = animation?.After.ToDictionary(c => c.id);
-            if (animation?.Kind == RotationBattleEventKind.Clear)
-            {
-                foreach (var group in animation.Before.Where(c => c.giantGroup > 0).GroupBy(c => c.giantGroup))
-                {
-                    if (!group.Any(c => After.TryGetValue(c.id, out var next) && next.giantGroup == 0)) continue;
-                    if (SplitGiants == null) SplitGiants = new Dictionary<int, RotationGiantSplit>();
-                    float x = 0, y = 0; int count = 0; string color = null;
-                    foreach (var cell in group) { x += cell.x; y += cell.y; count++; color = cell.color; }
-                    SplitGiants[group.Key] = new RotationGiantSplit(x / count, y / count, color);
-                }
-            }
             if (animation?.Kind == RotationBattleEventKind.Spread) Spread = new RotationSpreadTimeline(animation);
             if (animation?.Kind == RotationBattleEventKind.Compact || animation?.Kind == RotationBattleEventKind.Effect
                 || animation?.Kind == RotationBattleEventKind.Spread)

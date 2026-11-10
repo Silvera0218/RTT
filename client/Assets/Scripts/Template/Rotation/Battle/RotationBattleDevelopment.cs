@@ -33,7 +33,7 @@ namespace Rotation.Battle
         {
             if (IsTutorial || !RotationPauseEntry.IsAvailable(block, state.levelIndex))
                 throw new InvalidOperationException("当前关卡不会投放该特殊方块。");
-            state.next = "O"; state.nextGiant = block == RotationPauseBlock.Giant;
+            state.next = "O";
             state.nextColor = block == RotationPauseBlock.Cement ? RotationShapes.CementColor
                 : block == RotationPauseBlock.Water ? RotationShapes.WaterColor : "O";
             ValidateState(state);

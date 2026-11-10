@@ -120,10 +120,9 @@ namespace Rotation.Battle
         private bool ApplyItem(string id, bool consumeFree)
         {
             string next = model.PresentationState.next;
-            bool nextGiant = model.PresentationState.nextGiant;
             string nextColor = model.PresentationState.nextColor;
             if (!SaveItemEffect(id, consumeFree)) return false;
-            PresentItemEffect(id, next, nextGiant, nextColor);
+            PresentItemEffect(id, next, nextColor);
             return true;
         }
         private bool SaveItemEffect(string id, bool consumeFree)
@@ -138,11 +137,11 @@ namespace Rotation.Battle
             }
             return true;
         }
-        private void PresentItemEffect(string id, string next, bool nextGiant, string nextColor)
+        private void PresentItemEffect(string id, string next, string nextColor)
         {
             RotationAudioService.Play(RotationSound.Item);
             if (model.Items.Get(id)?.Effect == RotationItemEffect.Swap) RotationAudioService.Play(RotationSound.Collect);
-            fall.Reset(); ClearInput(); fallTime = 0; QueueAnimations(next, nextGiant, nextColor); Render();
+            fall.Reset(); ClearInput(); fallTime = 0; QueueAnimations(next, nextColor); Render();
             view.PlayItemUsed(id);
             if (int.TryParse(id, out int itemId) && itemId > 0) ItemUsed?.Invoke(itemId);
             if (!Busy) NotifySettlement();
@@ -154,11 +153,10 @@ namespace Rotation.Battle
             {
                 Pause(false);
                 string next = model.PresentationState.next;
-                bool nextGiant = model.PresentationState.nextGiant;
                 string nextColor = model.PresentationState.nextColor;
                 await itemAdRetry.RunAsync(id, adToken => WatchItemAdAsync(id, adToken), WaitForItemForegroundAsync,
                     () => !disposed && model.CanApplyItem(id), () => SaveItemEffect(id, false),
-                    () => PresentItemEffect(id, next, nextGiant, nextColor),
+                    () => PresentItemEffect(id, next, nextColor),
                     chooseItemAdRetry ?? (_ => Task.FromResult(false)), token);
             }
             catch (OperationCanceledException) { }
@@ -256,7 +254,7 @@ namespace Rotation.Battle
                 if (model.AdvanceDeadlockCheck())
                 {
                     fall.Reset(); ClearInput(); fallTime = 0; Save();
-                    QueueAnimations(model.PresentationState.next, model.PresentationState.nextGiant, model.PresentationState.nextColor);
+                    QueueAnimations(model.PresentationState.next, model.PresentationState.nextColor);
                     Render(); if (!Busy) NotifySettlement(); return;
                 }
             }
@@ -410,7 +408,6 @@ namespace Rotation.Battle
         private void ExecuteCommand(RotationBattleCommand command, bool playDownSound, int distance)
         {
             string next = model.PresentationState.next;
-            bool nextGiant = model.PresentationState.nextGiant;
             string nextColor = model.PresentationState.nextColor;
             int serial = model.PieceSerial;
             if (!model.Execute(command)) return;
@@ -431,7 +428,7 @@ namespace Rotation.Battle
                     landing.Begin(entry.Cells, distance);
                     view.PlayLandingParticles(entry, distance);
                 }
-                QueueAnimations(next, nextGiant, nextColor);
+                QueueAnimations(next, nextColor);
             }
             else if (command == RotationBattleCommand.Down)
             {
@@ -440,12 +437,12 @@ namespace Rotation.Battle
             Render();
             if (settled && !Busy) NotifySettlement();
         }
-        private void QueueAnimations(string nextPreview, bool giant, string color)
+        private void QueueAnimations(string nextPreview, string color)
         {
             foreach (var entry in model.Events) animationQueue.Enqueue(entry);
             if (animationQueue.Count == 0) return;
             visual.Resolving = true; visual.NextPreview = nextPreview;
-            visual.NextPreviewGiant = giant; visual.NextPreviewColor = color; BeginNextAnimation();
+            visual.NextPreviewColor = color; BeginNextAnimation();
         }
         private void BeginNextAnimation()
         {
@@ -613,7 +610,7 @@ namespace Rotation.Battle
             view.ScoreFeedback.ResetDisplay(displayScore, model.Goal);
             RotationAudioService.Play(RotationSound.Revive);
             Save();
-            QueueAnimations(model.PresentationState.next, model.PresentationState.nextGiant, model.PresentationState.nextColor);
+            QueueAnimations(model.PresentationState.next, model.PresentationState.nextColor);
             // Flow closes the old settlement page before resuming and delivering a new settlement.
             Paused = true; Render(); return true;
         }

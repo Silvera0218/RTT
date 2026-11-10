@@ -13,7 +13,6 @@ namespace Rotation.Battle
     public sealed class RotationBoardCell
     {
         public int id, x, y;
-        public int giantGroup;
         public string color;
         public string effectId;
         public bool mirror;
@@ -32,13 +31,12 @@ namespace Rotation.Battle
         public string type;
         public string color;
         public string effectId;
-        public bool giant;
         public int x, y;
         public RotationCell[] shape;
         public bool IsCement => RotationShapes.IsCement(color);
         public bool IsWater => RotationShapes.IsWater(color);
         public RotationPiece Clone() => new RotationPiece
-        { type = type, color = color, x = x, y = y, shape = (RotationCell[])shape.Clone(), effectId = effectId, giant = giant };
+        { type = type, color = color, x = x, y = y, shape = (RotationCell[])shape.Clone(), effectId = effectId };
     }
 
     /// <summary>Only settled, deterministic state is persisted. Presentation never owns gameplay data.</summary>
@@ -52,7 +50,6 @@ namespace Rotation.Battle
         public RotationPiece current;
         public RotationPiece failedPiece;
         public string next;
-        public bool nextGiant;
         public string nextColor;
         public int nextCellId = 1;
         public int pieceSerial;
@@ -185,16 +182,13 @@ namespace Rotation.Battle
 
     public static class RotationShapes
     {
-        public const int MaxPieceCells = 16;
-        public const int GiantUnlockLevelIndex = 5;
+        public const int MaxPieceCells = 4;
         public const int CementUnlockLevelIndex = 10;
         public const int WaterUnlockLevelIndex = 15;
-        public const int GiantChanceDenominator = 20;
         public const int CementChanceDenominator = 14;
         public const int WaterChanceDenominator = 14;
         public const string CementColor = "cement";
         public const string WaterColor = "water";
-        public static bool IsGiantLevel(int levelIndex) => levelIndex >= GiantUnlockLevelIndex && levelIndex < CementUnlockLevelIndex;
         public static bool IsCementLevel(int levelIndex) => levelIndex >= CementUnlockLevelIndex && levelIndex < WaterUnlockLevelIndex;
         public static bool IsWaterLevel(int levelIndex) => levelIndex >= WaterUnlockLevelIndex;
         public static bool IsCement(string color) => color == CementColor;
@@ -208,28 +202,12 @@ namespace Rotation.Battle
             Make(-1,0, 0,0, 1,0, -1,-1), Make(-1,0, 0,0, 0,1, 1,1),
             Make(-1,1, 0,1, 0,0, 1,0)
         };
-        private static readonly RotationCell[] GiantO = Enlarge(Cells[1]);
-        private static readonly RotationCell[] GiantT = Enlarge(Cells[2]);
-        public static bool CanBeGiant(string type) => type == "T" || type == "O";
-        private static RotationCell[] Enlarge(RotationCell[] shape)
-        {
-            var result = new List<RotationCell>(MaxPieceCells);
-            foreach (var cell in shape)
-                for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++)
-                    result.Add(new RotationCell(cell.x * 2 + x, cell.y * 2 + y));
-            return result.ToArray();
-        }
         public static bool IsType(string type) => Array.IndexOf(Types, type) >= 0;
-        public static RotationCell[] Get(string type, bool giant = false)
-            => (RotationCell[])SharedShape(type, giant).Clone();
+        public static RotationCell[] Get(string type)
+            => (RotationCell[])SharedShape(type).Clone();
         // Presentation-only lookup. Gameplay pieces always own their mutable shape via Get/Clone.
-        internal static RotationCell[] SharedShape(string type, bool giant = false)
+        internal static RotationCell[] SharedShape(string type)
         {
-            if (giant)
-            {
-                if (!CanBeGiant(type)) throw new ArgumentException("Only T and O can be giant.");
-                return type == "O" ? GiantO : GiantT;
-            }
             int index = Array.IndexOf(Types, type);
             if (index < 0) throw new ArgumentException("Unknown Rotation shape: " + type);
             return Cells[index];

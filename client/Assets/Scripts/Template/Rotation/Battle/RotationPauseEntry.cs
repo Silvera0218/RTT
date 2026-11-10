@@ -2,7 +2,7 @@ using System;
 
 namespace Rotation.Battle
 {
-    public enum RotationPauseBlock { None, Giant, Cement, Water }
+    public enum RotationPauseBlock { None = 0, Cement = 2, Water = 3 }
 
     // Help entries are not inventory items: natural blocks must never enter the reward pool.
     public sealed class RotationPauseEntry
@@ -18,8 +18,6 @@ namespace Rotation.Battle
         private RotationPauseEntry(RotationPauseBlock block, string name, string description)
         { Block = block; Id = "pause." + block; Name = name; Description = description; }
 
-        private static readonly RotationPauseEntry[] Giant = { new RotationPauseEntry(RotationPauseBlock.Giant,
-            "大方块", "第6至10关随机出现。\n整体移动；消除时可拆成普通方块。") };
         private static readonly RotationPauseEntry[] Cement = { new RotationPauseEntry(RotationPauseBlock.Cement,
             "水泥方块", "第11至15关随机出现。\n不能染色或消除，收拢时不移动。") };
         private static readonly RotationPauseEntry[] Water = { new RotationPauseEntry(RotationPauseBlock.Water,
@@ -32,7 +30,7 @@ namespace Rotation.Battle
             return result;
         }
         public static RotationPauseEntry[] Blocks(int stage) => RotationShapes.IsWaterLevel(stage) ? Water
-            : RotationShapes.IsCementLevel(stage) ? Cement : RotationShapes.IsGiantLevel(stage) ? Giant
+            : RotationShapes.IsCementLevel(stage) ? Cement
             : Array.Empty<RotationPauseEntry>();
         public static bool IsAvailable(RotationPauseBlock block, int stage)
         {

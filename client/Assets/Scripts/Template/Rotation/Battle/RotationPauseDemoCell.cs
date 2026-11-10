@@ -24,7 +24,7 @@ namespace Rotation.Battle
             background.sprite = isSelected ? selectedSprite : unselectedSprite;
             icon.sprite = item.Block == RotationPauseBlock.Cement ? presentation.Sprite(RotationShapes.CementColor)
                 : item.Block == RotationPauseBlock.Water ? presentation.Sprite(RotationShapes.WaterColor)
-                : item.Block == RotationPauseBlock.Giant ? presentation.Sprite("O", true) : sprites.Get(item.Item.SpriteName);
+                : sprites.Get(item.Item.SpriteName);
             icon.enabled = icon.sprite != null;
             if (!listening) { button.onClick.AddListener(Click); listening = true; }
         }

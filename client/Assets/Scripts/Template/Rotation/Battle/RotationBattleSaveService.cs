@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Rotation.Levels;
@@ -23,6 +24,15 @@ namespace Rotation.Battle
             public string configHash;
             public string payload;
             public string checksum;
+        }
+        // Read-only v5 compatibility data. These retired fields never enter the live model or new saves.
+        [Serializable]
+        private sealed class LegacyPiece { public bool giant; }
+        [Serializable]
+        private sealed class LegacyBlocks
+        {
+            public bool nextGiant;
+            public LegacyPiece current, failedPiece;
         }
         private sealed class SlotValidation
         {
@@ -59,10 +69,9 @@ namespace Rotation.Battle
             validator = RotationBattleSimulation.CreateSaveValidator(levels.Clone(), rules, catalog);
             string levelValues = RotationLevelJson.Serialize(levels);
             configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
-            // v4 only removes predictive defeat; all persisted state invariants remain v3-compatible.
-            // Match the same levels/constants, and disable this exception on any later rules revision.
-            compatibleConfigHash = string.Equals(RotationBattleRules.Revision, "v5-ordinary-4", StringComparison.Ordinal)
-                ? Hash(levelValues + "\n" + "v5-ordinary-3" + "\n" + ruleValues) : null;
+            // Only migrate the preceding rules with exactly the same levels/constants.
+            compatibleConfigHash = string.Equals(RotationBattleRules.Revision, "v5-ordinary-6", StringComparison.Ordinal)
+                ? Hash(levelValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues) : null;
         }
         public RotationSaveReadResult Read(out RotationRunState state)
         {
@@ -167,9 +176,55 @@ namespace Rotation.Battle
             if (state != null && state.status != RotationRunStatus.Playing && IsEmptyPiece(state.current))
                 state.current = null;
             if (state != null && IsEmptyPiece(state.failedPiece)) state.failedPiece = null;
+            if (envelope.configHash == compatibleConfigHash)
+                MigrateLegacyBlocks(state, JsonUtility.FromJson<LegacyBlocks>(envelope.payload));
             state = validator.ValidateAndNormalize(state);
             if (tutorial != (state.tutorialStep != RotationTutorialStep.None)) throw new FormatException("战斗与引导存档不可混用");
             return state;
+        }
+        private static void MigrateLegacyBlocks(RotationRunState state, LegacyBlocks legacy)
+        {
+            if (state == null || legacy == null) throw new FormatException("旧存档状态无效");
+            bool active = legacy.current?.giant == true, failed = legacy.failedPiece?.giant == true;
+            if ((legacy.nextGiant || active || failed)
+                && (state.tutorialStep != RotationTutorialStep.None || state.levelIndex < 5 || state.levelIndex >= 10))
+                throw new FormatException("旧存档方块关卡无效");
+            if (legacy.nextGiant)
+            {
+                if ((state.next != "T" && state.next != "O") || !RotationShapes.IsType(state.nextColor))
+                    throw new FormatException("旧存档预告方块无效");
+                state.nextColor = null;
+            }
+            if (active) ShrinkLegacyPiece(state.current);
+            if (failed) ShrinkLegacyPiece(state.failedPiece);
+            // Settled tiles keep their IDs, coordinates, colours and effects. Retired group IDs
+            // are ignored during JSON decoding, so no occupied tile or earned progress is lost.
+        }
+        private static void ShrinkLegacyPiece(RotationPiece piece)
+        {
+            if (piece == null || (piece.type != "T" && piece.type != "O") || piece.shape == null
+                || piece.shape.Length != 16 || !RotationShapes.IsType(piece.color))
+                throw new FormatException("旧存档方块形状无效");
+            var occupied = new System.Collections.Generic.HashSet<RotationCell>(piece.shape);
+            if (occupied.Count != 16) throw new FormatException("旧存档方块重复");
+            var normal = RotationShapes.Get(piece.type);
+            var expanded = normal.SelectMany(c => new[] {
+                new RotationCell(c.x * 2, c.y * 2), new RotationCell(c.x * 2 + 1, c.y * 2),
+                new RotationCell(c.x * 2, c.y * 2 + 1), new RotationCell(c.x * 2 + 1, c.y * 2 + 1)
+            }).ToArray();
+            for (int turn = 0; turn < 4; turn++)
+            {
+                if (occupied.SetEquals(expanded))
+                {
+                    // A subset of the old footprint cannot introduce a collision at resume.
+                    if (!normal.All(occupied.Contains)) throw new FormatException("旧存档方块无法安全转换");
+                    piece.shape = normal;
+                    return;
+                }
+                normal = RotationShapes.Clockwise(normal);
+                expanded = RotationShapes.Clockwise(expanded);
+            }
+            throw new FormatException("旧存档方块旋转无效");
         }
         private static bool IsEmptyPiece(RotationPiece piece) => piece != null
             && string.IsNullOrEmpty(piece.type) && string.IsNullOrEmpty(piece.color) && string.IsNullOrEmpty(piece.effectId)

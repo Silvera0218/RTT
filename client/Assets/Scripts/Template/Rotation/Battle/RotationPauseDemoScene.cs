@@ -86,11 +86,10 @@ namespace Rotation.Battle
                 state.current = new RotationPiece { type = "O", color = "T", shape = RotationShapes.Get("O"), x = -2, y = 5 };
             if (natural)
             {
-                bool giant = entry.Block == RotationPauseBlock.Giant;
                 string color = entry.Block == RotationPauseBlock.Cement ? RotationShapes.CementColor
                     : entry.Block == RotationPauseBlock.Water ? RotationShapes.WaterColor : "O";
-                state.current = new RotationPiece { type = "O", giant = giant, color = color,
-                    shape = RotationShapes.Get("O", giant), x = 1, y = 5 };
+                state.current = new RotationPiece { type = "O", color = color,
+                    shape = RotationShapes.Get("O"), x = 1, y = 5 };
             }
             else state.inventory.Add(new RotationInventoryEntry { id = id, count = 1 });
             // Viewing help is not using an item in the live game. Keep the current level/budget,

@@ -309,8 +309,7 @@ namespace Rotation.Battle
             {
                 case RotationItemEffect.Column:
                     var columns = new HashSet<int>(cells.Select(c => c.x));
-                    var dyedGroups = new HashSet<int>(state.board.Where(c => !c.IsCement && !c.IsWater && c.giantGroup > 0 && columns.Contains(c.x) && !c.mirror).Select(c => c.giantGroup));
-                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && (columns.Contains(c.x) || dyedGroups.Contains(c.giantGroup)) && !c.mirror) c.color = color;
+                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && columns.Contains(c.x) && !c.mirror) c.color = color;
                     break;
                 case RotationItemEffect.Pack:
                     RemoveBoardCells(c => ids.Contains(c.id)); RepackRadially(); compact = true; break;

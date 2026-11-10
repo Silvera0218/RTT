@@ -18,8 +18,6 @@ namespace Rotation.Battle
         private readonly List<RotationBoardCell> compactOrder = new List<RotationBoardCell>();
         private readonly List<RotationCompactStep> compactSteps = new List<RotationCompactStep>();
         private readonly HashSet<RotationCell> compactContour = new HashSet<RotationCell>();
-        private readonly Dictionary<int, int> compactGroupHeads = new Dictionary<int, int>();
-        private int[] compactGroupNext = Array.Empty<int>();
         private static readonly Comparison<RotationBoardCell> CompactComparison = CompareCompact;
         private RotationRunState state;
         private bool resolving;
@@ -166,10 +164,9 @@ namespace Rotation.Battle
             InitializeItems();
             rewardId = GrantStageItem();
             state.levelRevives = 0;
-            if (state.nextGiant && !RotationShapes.IsGiantLevel(state.levelIndex)
-                || RotationShapes.IsCement(state.nextColor) && !RotationShapes.IsCementLevel(state.levelIndex)
+            if (RotationShapes.IsCement(state.nextColor) && !RotationShapes.IsCementLevel(state.levelIndex)
                 || RotationShapes.IsWater(state.nextColor) && !RotationShapes.IsWaterLevel(state.levelIndex))
-            { state.nextGiant = false; state.nextColor = null; }
+            { state.nextColor = null; }
             state.board.Clear(); state.current = state.failedPiece = null; state.extraDrops = 0;
             state.dropsUsed = state.levelScore = state.chain = state.clearStreak = 0;
             state.fallbackUsed = false; state.reason = null; state.status = RotationRunStatus.Playing;
@@ -222,10 +219,7 @@ namespace Rotation.Battle
                 for (int x = rules.MinX; x <= rules.MaxX; x++)
                     if (!PresentationAxis.Contains(new RotationCell(x, y))) positions.Add(new RotationCell(x, y));
             var axis = new HashSet<RotationCell>(PresentationAxis);
-            foreach (var group in state.board.Where(c => c.giantGroup > 0).GroupBy(c => c.giantGroup).ToArray())
-                if (group.Any(c => !rules.InBounds(c.x, c.y) || axis.Contains(c.Position)))
-                    foreach (var cell in group) cell.giantGroup = 0;
-            bool FixedCell(RotationBoardCell c) => (c.IsCement || c.giantGroup > 0) && rules.InBounds(c.x, c.y) && !axis.Contains(c.Position);
+            bool FixedCell(RotationBoardCell c) => c.IsCement && rules.InBounds(c.x, c.y) && !axis.Contains(c.Position);
             var remaining = state.board.Where(c => !FixedCell(c)).ToList();
             var packed = state.board.Where(FixedCell).ToList();
             var reserved = new HashSet<RotationCell>(packed.Select(c => c.Position));
@@ -278,13 +272,12 @@ namespace Rotation.Battle
                 cell.x = piece.shape[i].x + piece.x;
                 cell.y = piece.shape[i].y + piece.y - offset;
                 cell.color = piece.color; cell.effectId = piece.effectId;
-                cell.giantGroup = piece.giant ? i / 4 + 1 : 0;
             }
             return piece.shape.Length;
         }
         private RotationBoardCell[] Cells(RotationPiece piece, int dx = 0, int dy = 0) => piece == null
-            ? Array.Empty<RotationBoardCell>() : piece.shape.Select((c, i) => new RotationBoardCell
-            { x = c.x + piece.x + dx, y = c.y + piece.y + dy, color = piece.color, effectId = piece.effectId, giantGroup = piece.giant ? i / 4 + 1 : 0 }).ToArray();
+            ? Array.Empty<RotationBoardCell>() : piece.shape.Select(c => new RotationBoardCell
+            { x = c.x + piece.x + dx, y = c.y + piece.y + dy, color = piece.color, effectId = piece.effectId }).ToArray();
         private bool Valid(IEnumerable<RotationBoardCell> cells, bool ignoreBoard = false)
         {
             var occupied = ignoreBoard ? new HashSet<RotationCell>(PresentationAxis) : OccupiedBoard();
@@ -325,7 +318,7 @@ namespace Rotation.Battle
         }
         private string Take()
         {
-            state.nextGiant = false; state.nextColor = null;
+            state.nextColor = null;
             if (!IsTutorial)
             {
                 if (RotationShapes.IsWaterLevel(state.levelIndex))
@@ -337,14 +330,6 @@ namespace Rotation.Battle
                 {
                     if (PieceRandom() < 1.0 / RotationShapes.CementChanceDenominator)
                         state.nextColor = RotationShapes.CementColor;
-                }
-                else if (RotationShapes.IsGiantLevel(state.levelIndex)
-                    && PieceRandom() < 1.0 / RotationShapes.GiantChanceDenominator)
-                {
-                    state.nextGiant = true;
-                    string giantType = PieceRandom() < .5 ? "T" : "O";
-                    state.nextColor = RotationShapes.Types[(int)(PieceRandom() * RotationShapes.Types.Length)];
-                    return giantType;
                 }
             }
             if (state.bag.Count == 0)
@@ -362,8 +347,8 @@ namespace Rotation.Battle
         private int EntryHeight(RotationCell[] shape) => Math.Min(SpawnHeight, rules.MaxY - shape.Max(c => c.y));
         private RotationPiece CreateNextPiece()
         {
-            var shape = RotationShapes.Get(state.next, state.nextGiant);
-            return new RotationPiece { type = state.next, giant = state.nextGiant,
+            var shape = RotationShapes.Get(state.next);
+            return new RotationPiece { type = state.next,
                 color = !string.IsNullOrEmpty(state.nextColor) ? state.nextColor : state.next, shape = shape,
                 y = EntryHeight(shape) };
         }
@@ -391,8 +376,7 @@ namespace Rotation.Battle
             if (attached)
             {
                 state.dropsUsed = checked(state.dropsUsed + 1 + (definition?.Cost ?? 0));
-                int groupBase = state.nextCellId;
-                foreach (var c in cells) { if (c.giantGroup > 0) c.giantGroup = groupBase + (c.giantGroup - 1) * 4; c.id = state.nextCellId++; state.board.Add(c); }
+                foreach (var c in cells) { c.id = state.nextCellId++; state.board.Add(c); }
                 Emit(RotationBattleEventKind.Lock, before, cells);
                 bool compact = ApplyLandingEffect(cells, definition);
                 if (piece.IsWater) Compact();
@@ -502,24 +486,14 @@ namespace Rotation.Battle
             }
             finally { resolving = false; }
         }
-        private void SplitBrokenGiantGroups()
-        {
-            var intact = new HashSet<int>(state.board.Where(c => c.giantGroup > 0).GroupBy(c => c.giantGroup)
-                .Where(g => g.Count() == 4).Select(g => g.Key));
-            foreach (var c in state.board) if (c.giantGroup > 0 && !intact.Contains(c.giantGroup)) c.giantGroup = 0;
-        }
         private void RemoveBoardCells(Predicate<RotationBoardCell> match)
         {
             state.board.RemoveAll(match);
-            SplitBrokenGiantGroups();
         }
         private void Compact()
         {
             RotationBoardCell[] before = null;
             compactSteps.Clear();
-            // Compact does not add/remove cells or change group membership. Link each group once
-            // in board order; its first member must remain the original movement representative.
-            PrepareCompactGroups();
             PrepareCollision(); var occupied = collision; bool moved = false;
             compactContour.Clear();
             foreach (var cell in CurrentPhase.cells) compactContour.Add(cell);
@@ -530,20 +504,7 @@ namespace Rotation.Battle
                 foreach (var c in compactOrder)
                 {
                     if (c.IsCement) continue;
-                    int head = c.giantGroup > 0 ? compactGroupHeads[c.giantGroup] : -1;
-                    if (head >= 0 && !ReferenceEquals(state.board[head], c)) continue;
-                    int sumX = c.x, sumY = c.y, radius = Math.Abs(c.x) + Math.Abs(c.y);
-                    if (head >= 0)
-                    {
-                        sumX = sumY = radius = 0;
-                        for (int i = head; i >= 0; i = compactGroupNext[i])
-                        {
-                            var cell = state.board[i];
-                            sumX = checked(sumX + cell.x); sumY = checked(sumY + cell.y);
-                            radius = checked(radius + Math.Abs(cell.x) + Math.Abs(cell.y));
-                        }
-                    }
-                    var horizontal = new RotationCell(-Math.Sign(sumX), 0); var vertical = new RotationCell(0, -Math.Sign(sumY));
+                    var horizontal = new RotationCell(-Math.Sign(c.x), 0); var vertical = new RotationCell(0, -Math.Sign(c.y));
                     bool horizontalFirst = Math.Abs(c.x) >= Math.Abs(c.y);
                     bool stepMoved = false;
                     for (int direction = 0; direction < 2; direction++)
@@ -551,26 +512,9 @@ namespace Rotation.Battle
                         var d = (direction == 0) == horizontalFirst ? horizontal : vertical;
                         var p = new RotationCell(c.x + d.x, c.y + d.y);
                         if (d.x == 0 && d.y == 0) continue;
-                        if (head < 0)
-                        {
-                            if (!rules.InBounds(p.x, p.y) || occupied.Contains(p)) continue;
-                        }
-                        else if (!CanCompactGroup(head, d, radius, occupied)) continue;
+                        if (!rules.InBounds(p.x, p.y) || occupied.Contains(p)) continue;
                         if (!deadlockProbe && before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
-                        if (head < 0)
-                        {
-                            occupied.Remove(c.Position); RecordCompactMove(c, p, occupied);
-                        }
-                        else
-                        {
-                            // Remove the whole footprint first: another member may move into a vacated cell.
-                            for (int i = head; i >= 0; i = compactGroupNext[i]) occupied.Remove(state.board[i].Position);
-                            for (int i = head; i >= 0; i = compactGroupNext[i])
-                            {
-                                var cell = state.board[i];
-                                RecordCompactMove(cell, new RotationCell(cell.x + d.x, cell.y + d.y), occupied);
-                            }
-                        }
+                        occupied.Remove(c.Position); RecordCompactMove(c, p, occupied);
                         pass = moved = stepMoved = true; break;
                     }
                     if (!stepMoved && c.IsWater && TryStepWater(c, occupied, compactContour, out var waterDest))
@@ -586,37 +530,6 @@ namespace Rotation.Battle
             }
             if (moved) Emit(RotationBattleEventKind.Compact, before, steps: compactSteps);
             compactOrder.Clear();
-        }
-        private void PrepareCompactGroups()
-        {
-            compactGroupHeads.Clear();
-            if (compactGroupNext.Length < state.board.Count)
-                compactGroupNext = new int[Math.Max(state.board.Count, BoardCapacity + 32)];
-            for (int i = state.board.Count - 1; i >= 0; i--)
-            {
-                int group = state.board[i].giantGroup;
-                if (group <= 0) continue;
-                compactGroupNext[i] = compactGroupHeads.TryGetValue(group, out int next) ? next : -1;
-                compactGroupHeads[group] = i;
-            }
-        }
-        private bool CanCompactGroup(int head, RotationCell direction, int radius, HashSet<RotationCell> occupied)
-        {
-            int nextRadius = 0;
-            for (int i = head; i >= 0; i = compactGroupNext[i])
-            {
-                var cell = state.board[i];
-                int x = cell.x + direction.x, y = cell.y + direction.y;
-                nextRadius = checked(nextRadius + Math.Abs(x) + Math.Abs(y));
-                if (!rules.InBounds(x, y)) return false;
-                var position = new RotationCell(x, y);
-                if (!occupied.Contains(position)) continue;
-                bool own = false;
-                for (int member = head; member >= 0; member = compactGroupNext[member])
-                    if (state.board[member].Position.Equals(position)) { own = true; break; }
-                if (!own) return false;
-            }
-            return nextRadius < radius;
         }
         private void RecordCompactMove(RotationBoardCell cell, RotationCell destination, HashSet<RotationCell> occupied)
         {
@@ -905,8 +818,7 @@ namespace Rotation.Battle
                 {
                     if (a.levelIndex != b.levelIndex || a.phaseIndex != b.phaseIndex || !SamePiece(a.current, b.current)) return false;
                     for (int i = 0; i < a.board.Count; i++)
-                        if (a.board[i].IsCement != b.board[i].IsCement || a.board[i].IsWater != b.board[i].IsWater
-                            || a.board[i].giantGroup != b.board[i].giantGroup) return false;
+                        if (a.board[i].IsCement != b.board[i].IsCement || a.board[i].IsWater != b.board[i].IsWater) return false;
                     return true;
                 }
                 if (geometryOnly) return true;
@@ -915,12 +827,12 @@ namespace Rotation.Battle
                     || a.levelScore != b.levelScore || a.totalScore != b.totalScore || a.lives != b.lives
                     || a.dropsUsed != b.dropsUsed || a.extraDrops != b.extraDrops || a.fallbackUsed != b.fallbackUsed
                     || a.chain != b.chain || a.clearStreak != b.clearStreak || a.nextCellId != b.nextCellId
-                    || a.pieceSerial != b.pieceSerial || a.next != b.next || a.nextGiant != b.nextGiant || a.nextColor != b.nextColor
+                    || a.pieceSerial != b.pieceSerial || a.next != b.next || a.nextColor != b.nextColor
                     || a.inventory.Count != b.inventory.Count || a.bag.Count != b.bag.Count || !SamePiece(a.current, b.current)) return false;
                 for (int i = 0; i < a.board.Count; i++)
                 {
                     var x = a.board[i]; var y = b.board[i];
-                    if (x.id != y.id || x.color != y.color || x.giantGroup != y.giantGroup || x.effectId != y.effectId
+                    if (x.id != y.id || x.color != y.color || x.effectId != y.effectId
                         || x.mirror != y.mirror || x.diamondMultiplier != y.diamondMultiplier) return false;
                 }
                 for (int i = 0; i < a.inventory.Count; i++)
@@ -932,7 +844,7 @@ namespace Rotation.Battle
             {
                 if (ReferenceEquals(a, b)) return true;
                 if (a == null || b == null || a.x != b.x || a.y != b.y || a.type != b.type || a.color != b.color
-                    || a.giant != b.giant || a.effectId != b.effectId || a.shape.Length != b.shape.Length) return false;
+                    || a.effectId != b.effectId || a.shape.Length != b.shape.Length) return false;
                 for (int i = 0; i < a.shape.Length; i++) if (!a.shape[i].Equals(b.shape[i])) return false;
                 return true;
             }
@@ -1009,19 +921,15 @@ namespace Rotation.Battle
             var level = tutorial ? TutorialLevel : levels.levels[saved.levelIndex];
             if (saved.axisTurns < 0 || saved.axisTurns > 3 || !level.AxisNeedsOrientation && saved.axisTurns != 0) throw new FormatException("存档转轴方向无效");
             var savedAxis = new HashSet<RotationCell>(level.AxisCells(saved.axisTurns));
-            bool giantUnlocked = !tutorial && RotationShapes.IsGiantLevel(saved.levelIndex);
             bool cementUnlocked = !tutorial && RotationShapes.IsCementLevel(saved.levelIndex);
             bool waterUnlocked = !tutorial && RotationShapes.IsWaterLevel(saved.levelIndex);
-            if (saved.nextGiant && (!giantUnlocked || !RotationShapes.CanBeGiant(saved.next)
-                    || !RotationShapes.IsType(saved.nextColor))
-                || !saved.nextGiant && !string.IsNullOrEmpty(saved.nextColor)
+            if (!string.IsNullOrEmpty(saved.nextColor)
                     && !(cementUnlocked && RotationShapes.IsCement(saved.nextColor) || waterUnlocked && RotationShapes.IsWater(saved.nextColor))
-                || !giantUnlocked && (saved.current?.giant == true || saved.failedPiece?.giant == true)
                 || !cementUnlocked && (saved.current?.IsCement == true || saved.failedPiece?.IsCement == true
                     || saved.board != null && saved.board.Any(c => c?.IsCement == true))
                 || !waterUnlocked && (saved.current?.IsWater == true || saved.failedPiece?.IsWater == true
                     || saved.board != null && saved.board.Any(c => c?.IsWater == true)))
-                throw new FormatException("存档巨大方块无效");
+                throw new FormatException("存档特殊方块无效");
             if (saved.phaseIndex < 0 || saved.phaseIndex >= level.phases.Length || saved.levelId != level.id || saved.phaseId != level.phases[saved.phaseIndex].id
                 || saved.board == null || saved.bag == null || saved.bag.Count > 7 || saved.bag.Any(t => !RotationShapes.IsType(t))
                 || !RotationShapes.IsType(saved.next) || saved.lives < 0 || saved.lives > rules.InitialLives
@@ -1034,12 +942,8 @@ namespace Rotation.Battle
                 if (cell == null || (!rules.InBounds(cell.x, cell.y) && (saved.status != RotationRunStatus.Lost
                     || Math.Abs((long)cell.x) > MaxRotatedCoordinate || Math.Abs((long)cell.y) > MaxRotatedCoordinate)) || savedAxis.Contains(cell.Position)
                     || (!RotationShapes.IsType(cell.color) && !cell.IsCement && !cell.IsWater)
-                    || (cell.IsCement || cell.IsWater) && (cell.giantGroup != 0 || cell.mirror || cell.diamondMultiplier != 0 || !string.IsNullOrEmpty(cell.effectId))
+                    || (cell.IsCement || cell.IsWater) && (cell.mirror || cell.diamondMultiplier != 0 || !string.IsNullOrEmpty(cell.effectId))
                     || cell.id <= 0 || cell.id >= saved.nextCellId || !ids.Add(cell.id) || !positions.Add(cell.Position)) throw new FormatException("存档棋盘无效");
-            foreach (var group in saved.board.Where(c => c.giantGroup != 0).GroupBy(c => c.giantGroup))
-                if (group.Key < 1 || group.Count() != 4 || group.Select(c => c.color).Distinct().Count() != 1
-                    || group.Max(c => c.x) - group.Min(c => c.x) != 1 || group.Max(c => c.y) - group.Min(c => c.y) != 1)
-                    throw new FormatException("存档大方块分组无效");
             if (saved.failedPiece != null && (saved.status != RotationRunStatus.Lost || !ValidPieceShape(saved.failedPiece)))
                 throw new FormatException("存档失败方块无效");
             if (saved.status == RotationRunStatus.Playing)
@@ -1059,11 +963,11 @@ namespace Rotation.Battle
         }
         private static bool ValidPieceShape(RotationPiece piece)
         {
-            bool validColor = (piece.IsCement || piece.IsWater) ? !piece.giant && string.IsNullOrEmpty(piece.effectId) : RotationShapes.IsType(piece.color);
-            if (piece.giant && !RotationShapes.CanBeGiant(piece.type) || !RotationShapes.IsType(piece.type) || !validColor || piece.shape == null || piece.shape.Length != (piece.giant ? RotationShapes.MaxPieceCells : 4)) return false;
+            bool validColor = (piece.IsCement || piece.IsWater) ? string.IsNullOrEmpty(piece.effectId) : RotationShapes.IsType(piece.color);
+            if (!RotationShapes.IsType(piece.type) || !validColor || piece.shape == null || piece.shape.Length != RotationShapes.MaxPieceCells) return false;
             for (int a = 0; a < piece.shape.Length; a++)
                 for (int b = 0; b < a; b++) if (piece.shape[a].Equals(piece.shape[b])) return false;
-            var shape = RotationShapes.SharedShape(piece.type, piece.giant);
+            var shape = RotationShapes.SharedShape(piece.type);
             for (int i = 0; i < 4; i++)
             {
                 bool match = true;

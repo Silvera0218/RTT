@@ -43,10 +43,10 @@ namespace Rotation.Battle
             for (int i = 0; i < shape.Length; i++)
                 result[i] = new Vector2(shape[i].x - (minX + maxX) * .5f, shape[i].y - (minY + maxY) * .5f) * cellSize;
         }
-        internal void RenderNext(string type, bool giant = false, string color = null)
+        internal void RenderNext(string type, string color = null)
         {
-            nextPiece.type = type; nextPiece.color = !string.IsNullOrEmpty(color) ? color : type; nextPiece.giant = giant;
-            nextPiece.shape = RotationShapes.SharedShape(type, giant);
+            nextPiece.type = type; nextPiece.color = !string.IsNullOrEmpty(color) ? color : type;
+            nextPiece.shape = RotationShapes.SharedShape(type);
             Render(nextPiece);
         }
         public void Render(RotationPiece piece)
@@ -71,12 +71,11 @@ namespace Rotation.Battle
             if (piece != null)
             {
                 Layout(piece.shape, area, settings.PreviewPadding, positions, out float size);
-                var sprite = settings.Sprite(piece.color, piece.giant);
-                if (sprite != null) for (int i = 0; i < positions.Length; i += piece.giant ? 4 : 1)
+                var sprite = settings.Sprite(piece.color);
+                if (sprite != null) for (int i = 0; i < positions.Length; i++)
                 {
                     var position = positions[i];
-                    if (piece.giant) position = (positions[i] + positions[i+1] + positions[i+2] + positions[i+3]) / 4;
-                    pool.Draw(position, Vector2.one * size * (piece.giant ? 2 : 1) * (1 - settings.CellGapRatio), sprite, Color.white);
+                    pool.Draw(position, Vector2.one * size * (1 - settings.CellGapRatio), sprite, Color.white);
                 }
                 var item = items?.IsVisible(piece.effectId) == true ? items.Get(piece.effectId) : null; var overlay = item != null ? itemSprites?.Get(item.SpriteName) : null;
                 if (overlay != null) foreach (var position in positions) pool.Draw(position, Vector2.one * size * .72f, overlay, Color.white);

@@ -132,34 +132,6 @@ namespace Rotation.Battle
                     }
                 }
         }
-        public void SplitGiant(RotationBoardFrame frame)
-        {
-            if (frame?.SplitGiants == null) return;
-            foreach (var pair in frame.SplitGiants)
-            {
-                var split = pair.Value;
-                for (int i = 0; i < 20; i++)
-                {
-                    bool horizontal = (i & 1) == 0;
-                    float along = (Random01() - .5f) * 1.6f;
-                    float across = (Random01() - .5f) * .28f;
-                    float dx = horizontal ? along : across;
-                    float dy = horizontal ? across : along;
-                    float speed = 2.4f + Random01() * 3.8f;
-                    if (count == Capacity) { first = (first + 1) % Capacity; count--; }
-                    particles[(first + count++) % Capacity] = new Particle
-                    {
-                        X = split.CenterX + dx * .55f,
-                        Y = split.CenterY + dy * .55f,
-                        VelocityX = dx * speed + (Random01() - .5f) * 1.8f,
-                        VelocityY = dy * speed + 1.4f + Random01() * 1.6f,
-                        Gravity = 9.5f, InitialSize = .11f + Random01() * .13f,
-                        Life = settings.fallParticleLife * (.95f + Random01() * .35f),
-                        Opacity = .88f + Random01() * .12f, Whiten = .35f + Random01() * .45f, Color = split.Color
-                    };
-                }
-            }
-        }
         private void Add(Particle particle)
         {
             if (count == Capacity) { first = (first + 1) % Capacity; count--; }

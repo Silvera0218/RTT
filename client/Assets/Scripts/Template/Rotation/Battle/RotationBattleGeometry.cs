@@ -108,16 +108,6 @@ namespace Rotation.Battle
             }
             return result;
         }
-        internal static int LogicalBlockCount(IEnumerable<RotationBoardCell> cells)
-        {
-            int count = 0;
-            HashSet<int> groups = null;
-            foreach (var cell in cells)
-            {
-                if (cell.giantGroup == 0) count++;
-                else if ((groups ?? (groups = new HashSet<int>())).Add(cell.giantGroup)) count++;
-            }
-            return count;
-        }
+        internal static int LogicalBlockCount(IEnumerable<RotationBoardCell> cells) => cells.Count();
     }
 }

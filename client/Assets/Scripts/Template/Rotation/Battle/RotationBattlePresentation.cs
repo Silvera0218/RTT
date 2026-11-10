@@ -16,7 +16,6 @@ namespace Rotation.Battle
     public sealed class RotationBattlePresentation : ScriptableObject
     {
         [SerializeField] private RotationColorBinding[] colors;
-        [SerializeField] private RotationColorBinding[] giantColors;
         [SerializeField] private RotationScoreStyle scoreStyle;
         [SerializeField] private Sprite axisSprite;
         [SerializeField] private Sprite pivotSprite;
@@ -69,13 +68,12 @@ namespace Rotation.Battle
         public float Duration(RotationBattleEventKind kind) => kind == RotationBattleEventKind.Rotate ? rotateSeconds
             : kind == RotationBattleEventKind.Clear ? clearSeconds : kind == RotationBattleEventKind.Compact ? compactSeconds
             : kind == RotationBattleEventKind.Spread ? motion.spreadSeconds : 0;
-        public Sprite Sprite(string id, bool giant = false)
+        public Sprite Sprite(string id)
         {
             if (RotationShapes.IsCement(id)) return AxisSprite;
             if (RotationShapes.IsWater(id)) return WaterSprite;
-            var palette = giant ? giantColors : colors;
-            if (palette != null)
-                foreach (var binding in palette)
+            if (colors != null)
+                foreach (var binding in colors)
                     if (binding != null && binding.id == id && binding.sprite != null) return binding.sprite;
             resources.Error("colors/" + id, "Sprite unavailable; its draw is skipped.");
             return null;

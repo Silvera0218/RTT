@@ -422,7 +422,6 @@ namespace Rotation.Battle
         public float ActiveOffsetY, TurnDegrees;
         public bool Resolving, FreezeProjection;
         public string NextPreview;
-        public bool NextPreviewGiant;
         public string NextPreviewColor;
         public float Radius, MinY, MaxY;
         public RotationCompactTimeline Compact;
