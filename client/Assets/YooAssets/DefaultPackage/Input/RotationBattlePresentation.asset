@@ -47,6 +47,7 @@ MonoBehaviour:
   outlineWidth: 8
   outlineDashPixels: 25
   outlineColor: {r: 1, g: 1, b: 1, a: 0.65}
+  targetFillColor: {r: 0.06, g: 0.10, b: 0.16, a: 0.13}
   ghostAlpha: 1
   rotateSeconds: 2
   clearSeconds: 0.34

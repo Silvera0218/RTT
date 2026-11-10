@@ -18,6 +18,7 @@ namespace Rotation.Battle
         private readonly float verticalOffsetCells;
         private RotationCell[] contourCells = Array.Empty<RotationCell>();
         private RotationOutlineRun[] contourRuns = Array.Empty<RotationOutlineRun>();
+        private readonly List<RectInt> fillRows = new List<RectInt>();
         private readonly RotationOutlineReveal outlineReveal = new RotationOutlineReveal();
         private readonly System.Random introRandom = new System.Random();
         private string introLevel;
@@ -89,7 +90,8 @@ namespace Rotation.Battle
             PrepareParticles();
             // Shaft images: a full custom 7x7 shaft plus the hollow-shaft pivot marker.
             int shaft = (2 * RotationAxisGeometry.CustomRadius + 1) * (2 * RotationAxisGeometry.CustomRadius + 1) + 1;
-            pool.Reserve(checked(2 * (model.BoardCapacity + 32) + model.OutlineCapacity
+            int outline = model.OutlineCapacity; // Four possible edges and at most one fill span per target cell.
+            pool.Reserve(checked(2 * (model.BoardCapacity + 32) + outline + outline / 4
                 + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages + 1));
         }
 
@@ -97,7 +99,7 @@ namespace Rotation.Battle
         {
             PrepareParticles();
             PrepareContour(frame.Target);
-            int count = contourRuns.Length + frame.Axis.Length + 1 + frame.Ghost.Length;
+            int count = fillRows.Count + contourRuns.Length + frame.Axis.Length + 1 + frame.Ghost.Length;
             for (int i = 0; i < frame.Displayed.Count; i++)
             {
                 var cell = frame.Displayed[i];
@@ -113,6 +115,16 @@ namespace Rotation.Battle
             if (!ReferenceEquals(target, contourCells) && !target.SequenceEqual(contourCells))
             {
                 contourRuns = RotationOutlineGeometry.BuildRuns(target);
+                fillRows.Clear();
+                foreach (var cell in target.OrderBy(c => c.y).ThenBy(c => c.x))
+                {
+                    int last = fillRows.Count - 1;
+                    if (last >= 0 && fillRows[last].y == cell.y && fillRows[last].xMax == cell.x)
+                    {
+                        var row = fillRows[last]; row.width++; fillRows[last] = row;
+                    }
+                    else fillRows.Add(new RectInt(cell.x, cell.y, 1, 1));
+                }
                 outlineReveal.Finish();
             }
             contourCells = target;
@@ -243,6 +255,8 @@ namespace Rotation.Battle
             projectionOrigin = origin; cellPitch = size;
             Vector2 cellSize = Vector2.one * size * (1 - settings.CellGapRatio);
             pool.Begin();
+            foreach (var row in fillRows)
+                pool.Draw(Position(row.x + (row.width - 1) * .5f, row.y), new Vector2(row.width * size, size), null, settings.TargetFillColor);
             var outlineSprite = settings.OutlineSprite;
             if (outlineSprite != null)
             {
