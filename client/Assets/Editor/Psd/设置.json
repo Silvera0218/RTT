@@ -250,7 +250,7 @@
     {
       "id": "1",
       "name": "1",
-      "exportName": "1",
+      "exportName": "Select",
       "sourceName": "1",
       "sourceLayerPath": "设置/组 5/组 7/1",
       "sourceHasChildren": false,
@@ -280,7 +280,7 @@
     {
       "id": "2",
       "name": "2",
-      "exportName": "2",
+      "exportName": "Unselect",
       "sourceName": "2",
       "sourceLayerPath": "设置/组 5/组 7/2",
       "sourceHasChildren": false,

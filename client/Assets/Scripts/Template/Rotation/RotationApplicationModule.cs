@@ -19,6 +19,8 @@ namespace Rotation
         private Battle.RotationBattleFlow battles;
         private RotationTelemetryService telemetry;
         private RotationTelemetryLifecycle telemetryLifecycle;
+        private RotationBackendPresence presence;
+        private RotationCloudSave cloud;
         private readonly UnityEngine.EventSystems.EventSystem eventSystem;
         private readonly UnityEngine.Transform servicesRoot;
         public RotationApplicationModule(UnityEngine.EventSystems.EventSystem eventSystem, UnityEngine.Transform servicesRoot)
@@ -38,7 +40,13 @@ namespace Rotation
             settings.ApplyAudio();
             audio = new RotationAudioService(registry.Resolve<IAssetService>());
             registry.Register(audio);
-            var backend = new HttpBackendClient();
+            var gatewaySettings = RotationTelemetryGatewaySettings.LoadOptional();
+            var loginDebug = gatewaySettings != null && gatewaySettings.DebugEventLogging
+                ? new RotationTelemetryDebugLog(message => UnityEngine.Debug.Log(message)) : null;
+            var backend = new HttpBackendClient(loginDebug == null ? null : loginDebug.Message);
+            System.Action<string> backendLog = message => UnityEngine.Debug.Log("[Rotation.Backend] " + message);
+            presence = new RotationBackendPresence(backend, backend, backendLog);
+            cloud = new RotationCloudSave(backend, new PlayerPrefsStringStore(), backendLog);
             registry.Register<IBackendClient>(backend);
             data = new DataManager(registry.Resolve<IAssetService>());
             var provider = new ResourcesConfigAssetProvider(registry.Resolve<IAssetService>());
@@ -53,9 +61,10 @@ namespace Rotation
             var telemetryObject = new UnityEngine.GameObject("RotationTelemetryLifecycle");
             telemetryObject.transform.SetParent(servicesRoot, false);
             telemetryLifecycle = telemetryObject.AddComponent<RotationTelemetryLifecycle>();
-            telemetryLifecycle.Initialize(CheckpointTelemetry, OnApplicationPause);
+            telemetryLifecycle.Initialize(CheckpointTelemetry, OnApplicationPause,
+                () => { if (presence != null) _ = presence.TickAsync(UnityEngine.Time.realtimeSinceStartupAsDouble); });
             registry.Register(new LoginFlowController(registry.Resolve<IUIViewLoader>(),
-                registry.Resolve<ILoadingOverlayService>(), registry.Resolve<IUISpriteAtlasService>(), backend, battles, telemetry));
+                registry.Resolve<ILoadingOverlayService>(), registry.Resolve<IUISpriteAtlasService>(), backend, battles, telemetry, presence, cloud));
         }
         public IEnumerable<IStartupStep> CreateStartupSteps() { yield return this; }
         public async Task ExecuteAsync(IServiceScope scope, CancellationToken token)
@@ -93,28 +102,52 @@ namespace Rotation
         {
             battles?.CheckpointTelemetrySession();
             telemetry?.Flush();
+            if (cloud != null) _ = cloud.FlushAsync();
         }
         public void OnApplicationPause(bool paused)
         {
-            telemetry?.SetApplicationPaused(paused);
-            haptics?.SetPaused(paused); battles?.SetApplicationPaused(paused);
-            if (paused) battles?.Save();
-            CheckpointTelemetry();
+            try
+            {
+                telemetry?.SetApplicationPaused(paused);
+                haptics?.SetPaused(paused); battles?.SetApplicationPaused(paused);
+                if (paused) battles?.Save();
+                CheckpointTelemetry();
+            }
+            finally
+            {
+                if (presence != null) _ = presence.SetPausedAsync(paused);
+            }
         }
         public void OnApplicationQuit()
         {
             telemetryLifecycle?.Stop();
-            battles?.Save();
-            if (battles != null) battles.RecordTelemetryLogout();
-            else telemetry?.RecordRoleLogout(0, 0, 0);
-            telemetry?.Flush();
+            try
+            {
+                battles?.Save();
+                if (battles != null) battles.RecordTelemetryLogout();
+                else telemetry?.RecordRoleLogout(0, 0, 0);
+                telemetry?.Flush();
+                if (cloud != null) _ = cloud.FlushAsync();
+            }
+            finally
+            {
+                if (presence != null) _ = presence.StopAsync();
+            }
         }
         public void Shutdown()
         {
             telemetryLifecycle?.Stop();
             if (telemetryLifecycle != null) UnityEngine.Object.Destroy(telemetryLifecycle.gameObject);
-            battles?.Save(); battles?.CheckpointTelemetrySession();
-            haptics?.Dispose(); battles?.Dispose(); telemetry?.Dispose(); RuntimeAudio.Clear(); audio?.Dispose();
+            try
+            {
+                battles?.Save(); battles?.CheckpointTelemetrySession();
+                if (cloud != null) _ = cloud.FlushAsync();
+            }
+            finally
+            {
+                presence?.Dispose();
+                haptics?.Dispose(); battles?.Dispose(); telemetry?.Dispose(); RuntimeAudio.Clear(); audio?.Dispose();
+            }
         }
     }
 }

@@ -28,6 +28,8 @@ namespace MiniGameKit.Backend
 
         /// <summary>登录接口返回的客户端出口 IP；后端未返回时为空。</summary>
         public string IpAddress;
+        public string SdkUserId;
+        public int RoleSessionVersion;
 
         /// <summary>展示名（登录接口不返回，由存档/排行榜写入时补充）。</summary>
         public string Name;
@@ -126,6 +128,26 @@ namespace MiniGameKit.Backend
         public int game_id;
         public string platform;
         public string code;
+        public string sdk_user_id;
+    }
+
+    [Serializable]
+    internal sealed class PresenceRequestDto
+    {
+        public string account_id;
+        public int game_id;
+        public long tm;
+        public string secret;
+        public string sdk_user_id;
+        public string session_id;
+    }
+
+    [Serializable]
+    internal sealed class RoleSessionResponseDto
+    {
+        public bool ok;
+        public string err;
+        public string session_id;
     }
 
     /// <summary>仅含 token 的请求体（用于 /v1/data/get）。</summary>
@@ -194,6 +216,7 @@ namespace MiniGameKit.Backend
         public long tm;
         public string secret;
         public string ip_address;
+        public int role_session_version;
     }
 
     /// <summary>/v1/data/get 响应的标量部分（game_data 对象另行手工提取）。</summary>

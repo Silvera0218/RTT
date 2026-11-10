@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using System.Text;
 
 namespace Rotation.Telemetry
 {
@@ -22,6 +23,9 @@ namespace Rotation.Telemetry
         }
         private State state;
         private readonly Action<string> write;
+        private readonly HashSet<string> identities = new HashSet<string>(StringComparer.Ordinal);
+        [Serializable] private sealed class Envelope { public string eventJson; }
+        [Serializable] private sealed class EventIdentity { public string log_id; }
         public int Count => state.pending.Count;
         public string Head => Count == 0 ? null : state.pending[0];
 
@@ -31,22 +35,27 @@ namespace Rotation.Telemetry
             state = string.IsNullOrEmpty(saved) ? new State() : JsonUtility.FromJson<State>(saved);
             if (state == null || state.pending == null || state.pending.Exists(string.IsNullOrEmpty))
                 throw new FormatException("Invalid telemetry outbox.");
+            foreach (string data in state.pending) identities.Add(Identity(data));
             if (!string.IsNullOrEmpty(state.session))
             {
                 var recovered = Copy();
                 // Reserve one recovery entry even when the normal queue is full.
-                if (!recovered.pending.Contains(recovered.session)) recovered.pending.Add(recovered.session);
+                string id = Identity(recovered.session);
+                if (!identities.Contains(id)) recovered.pending.Add(recovered.session);
                 recovered.session = null;
                 Commit(recovered);
+                identities.Add(id);
             }
         }
 
         public void Enqueue(string data)
         {
             if (string.IsNullOrEmpty(data)) throw new ArgumentException("Empty telemetry envelope.");
-            if (state.pending.Contains(data)) return;
+            string id = Identity(data);
+            if (identities.Contains(id)) return;
             if (Count >= Capacity) throw new InvalidOperationException("Telemetry outbox is full; existing events retained.");
             var next = Copy(); next.pending.Add(data); Commit(next);
+            identities.Add(id);
         }
         public void Checkpoint(string data)
         {
@@ -55,16 +64,36 @@ namespace Rotation.Telemetry
         public void EndSession(string data)
         {
             var next = Copy();
-            if (!next.pending.Contains(data)) next.pending.Add(data);
+            string id = Identity(data);
+            if (!identities.Contains(id)) next.pending.Add(data);
             next.session = null;
             Commit(next);
+            identities.Add(id);
         }
         public void Acknowledge(string data)
         {
             if (Head != data) return;
             var next = Copy(); next.pending.RemoveAt(0); Commit(next);
+            identities.Remove(Identity(data));
+        }
+        // A rejected event stays durable but cannot monopolize the sending slot.
+        public void Defer(string data)
+        {
+            if (Head != data || Count < 2) return;
+            var next = Copy(); next.pending.RemoveAt(0); next.pending.Add(data); Commit(next);
         }
         private State Copy() => new State { pending = new List<string>(state.pending), session = state.session };
+        private static string Identity(string data)
+        {
+            try
+            {
+                var envelope = JsonUtility.FromJson<Envelope>(Encoding.UTF8.GetString(Convert.FromBase64String(data)));
+                string id = JsonUtility.FromJson<EventIdentity>(envelope.eventJson)?.log_id;
+                if (!string.IsNullOrEmpty(id)) return "log:" + id;
+            }
+            catch { /* Keep legacy/unreadable envelopes available for diagnosis/retry. */ }
+            return "data:" + data;
+        }
         private void Commit(State next)
         {
             write(JsonUtility.ToJson(next));

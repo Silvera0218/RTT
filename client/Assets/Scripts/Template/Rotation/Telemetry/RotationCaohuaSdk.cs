@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using UnityEngine;
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 #if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
 using CH;
 #endif
@@ -22,6 +23,19 @@ namespace Rotation.Telemetry
         private RotationTelemetryAccountContext roleAccount;
         public string UserId { get; private set; }
         private bool tutorialStarted, tutorialFinished, loaded;
+        private RotationTelemetryPendingStore eventStore;
+        private bool eventDrainQueued;
+        private bool CanUseSdk
+        {
+            get
+            {
+#if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
+                return settings != null && settings.SdkEnabled;
+#else
+                return false;
+#endif
+            }
+        }
 
         public RotationCaohuaSdk(RotationTelemetryGatewaySettings settings, Action<string> diagnostic)
         { this.settings = settings; this.diagnostic = diagnostic; }
@@ -53,8 +67,8 @@ namespace Rotation.Telemetry
                     { "gv", Application.version }, { "user_action_set_id", settings.TencentUserActionSetId },
                     { "secret_key", settings.TencentSecretKey }
                 };
-                await CallAsync("Init", init);
-                Reply login = await CallAsync("Login", null);
+                await CallWithRetryAsync("Init", init);
+                Reply login = await CallWithRetryAsync("Login", null);
                 if (string.IsNullOrWhiteSpace(login.ui) || string.IsNullOrWhiteSpace(login.t))
                     throw new InvalidOperationException("SDK login callback is missing ui/t.");
                 await CallAsync("Track", new Dictionary<string, object> { { "type", "START_APP" } });
@@ -73,20 +87,38 @@ namespace Rotation.Telemetry
             ClearAccount();
             hasAccount = true; accountKey = key;
             roleAccount = account;
+            OpenEventStore();
             int current = generation;
             Queue(async () =>
             {
-                Reply reply = await CallAsync("EnterGame", new Dictionary<string, object>
+                Reply reply = await CallWithRetryAsync("EnterGame", new Dictionary<string, object>
                 {
                     { "cr", account.RoleCpId }, { "rn", account.RoleName },
                     { "ps", settings.ServerId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
                     { "pn", settings.ServerName }, { "rl", settings.SdkRoleLevel }, { "vl", settings.SdkVipLevel }
-                });
+                }, current);
                 if (string.IsNullOrWhiteSpace(reply.ri) || string.IsNullOrWhiteSpace(reply.si))
                     throw new InvalidOperationException("SDK role callback is missing ri/si.");
                 if (generation == current) roleReady = true;
             }, current);
+            ScheduleEventDrain();
             ListenForShares();
+        }
+
+        private bool OpenEventStore()
+        {
+            if (eventStore != null) return true;
+            if (disposed || !hasAccount || !CanUseSdk) return false;
+            try
+            {
+                string storageKey = "Rotation.Telemetry.SdkEvents.v1." + RotationTelemetryPayloadBuilder.CreateLifeId(
+                    roleAccount.PlayerId.Length + ":" + roleAccount.PlayerId + roleAccount.RoleCpId + ":" + settings.CaohuaWechatId,
+                    settings.CaohuaAppId, "sdk-events");
+                eventStore = new RotationTelemetryPendingStore(LocalPrefs.GetString(storageKey, string.Empty), json =>
+                { LocalPrefs.SetString(storageKey, json); LocalPrefs.Save(); });
+                return true;
+            }
+            catch (Exception error) { Report("Event storage retained for retry", error); return false; }
         }
 
         public void ClearAccount()
@@ -94,6 +126,7 @@ namespace Rotation.Telemetry
             StopListeningForShares();
             generation++; roleReady = hasAccount = false; accountKey = null;
             tutorialStarted = tutorialFinished = loaded = false;
+            eventStore = null; eventDrainQueued = false;
         }
 
         public void UpdateRoleName(string name)
@@ -106,12 +139,12 @@ namespace Rotation.Telemetry
             Queue(async () =>
             {
                 if (!roleReady) return;
-                await CallAsync("UpdateRole", new Dictionary<string, object>
+                await CallWithRetryAsync("UpdateRole", new Dictionary<string, object>
                 {
                     { "cr", account.RoleCpId }, { "rn", name },
                     { "ps", settings.ServerId.ToString(System.Globalization.CultureInfo.InvariantCulture) },
                     { "pn", settings.ServerName }, { "rl", settings.SdkRoleLevel }, { "vl", settings.SdkVipLevel }
-                });
+                }, generation);
             }, generation);
         }
 
@@ -151,15 +184,47 @@ namespace Rotation.Telemetry
 
         public void Track(string type, Dictionary<string, object> parameters = null)
         {
-            if (disposed || !hasAccount) return;
-            var payload = new Dictionary<string, object> { { "type", type } };
-            if (parameters != null) payload.Add("params", parameters);
-            Queue(async () => { if (roleReady) await CallAsync("Track", payload); }, generation);
+            if (!OpenEventStore()) return;
+            try
+            {
+                eventStore.Enqueue(new RotationTelemetryEventData(type,
+                    parameters ?? new Dictionary<string, object>(), DateTime.UtcNow), false);
+                ScheduleEventDrain();
+            }
+            catch (Exception error) { Report("Event persistence", error); }
         }
+
+        private void ScheduleEventDrain()
+        {
+            if (disposed || stopped || !CanUseSdk || pending >= 128 || eventDrainQueued || eventStore == null || eventStore.Count == 0) return;
+            eventDrainQueued = true;
+            int current = generation;
+            var store = eventStore;
+            Queue(async () =>
+            {
+                try
+                {
+                    int batch = 0;
+                    while (!disposed && !stopped && current == generation && roleReady && store.Count > 0)
+                    {
+                        var value = store.Head.ToEvent();
+                        var payload = new Dictionary<string, object> { { "type", value.EventName } };
+                        if (value.Properties.Count > 0) payload.Add("params", value.Properties);
+                        await CallAsync("Track", payload);
+                        // trackByTX has no ingestion receipt. This confirms invocation only.
+                        store.RemoveHead();
+                        if (++batch % 8 == 0) await Task.Yield();
+                    }
+                }
+                finally { if (current == generation) eventDrainQueued = false; }
+            }, current);
+        }
+
+        public void Flush() { if (OpenEventStore()) ScheduleEventDrain(); }
 
         private void Queue(Func<Task> operation, int current)
         {
-            if (disposed || stopped || settings == null || !settings.SdkEnabled) return;
+            if (disposed || stopped || !CanUseSdk) return;
             if (pending >= 128) { diagnostic("[Caohua] Pending event limit reached; event skipped."); return; }
             pending++;
             tail = RunAsync(tail, operation, current);
@@ -182,6 +247,32 @@ namespace Rotation.Telemetry
         {
             public int code;
             public string ui, t, ri, si;
+        }
+
+        private sealed class CallbackFailure : Exception
+        {
+            public readonly int Code;
+            public CallbackFailure(int code) { Code = code; }
+        }
+
+        private async Task<Reply> CallWithRetryAsync(string operation, Dictionary<string, object> payload, int accountGeneration = -1)
+        {
+            int attempts = 0;
+            while (!disposed && !stopped && (accountGeneration < 0 || accountGeneration == generation))
+            {
+                try { return await CallAsync(operation, payload); }
+                catch (CallbackFailure failure)
+                {
+                    // A completed failure callback has released the vendor slot. A timeout
+                    // has not, and deliberately never enters this retry path.
+                    int delay = Math.Min(120, 30 * (1 << Math.Min(2, attempts++)));
+                    diagnostic("[Caohua] " + operation + " rejected; code=" + failure.Code + "; retrySeconds=" + delay);
+                    double deadline = Time.realtimeSinceStartupAsDouble + delay;
+                    while (!disposed && !stopped && (accountGeneration < 0 || accountGeneration == generation)
+                        && Time.realtimeSinceStartupAsDouble < deadline) await Task.Yield();
+                }
+            }
+            throw new OperationCanceledException();
         }
 
         private async Task<Reply> CallAsync(string operation, Dictionary<string, object> payload)
@@ -233,7 +324,7 @@ namespace Rotation.Telemetry
             }
             CHResult reply = await completion.Task;
             if (reply == null || reply.code != 200)
-                throw new InvalidOperationException("SDK " + operation + " failed; code=" + (reply?.code ?? -1));
+                throw new CallbackFailure(reply?.code ?? -1);
             return new Reply { code = reply.code, ui = reply.getStr("ui"), t = reply.getStr("t"),
                 ri = reply.getStr("ri"), si = reply.getStr("si") };
 #else

@@ -1,4 +1,6 @@
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 using System;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
@@ -15,7 +17,8 @@ namespace Rotation
 
         public static RotationPlayerProfile Load(string account)
         {
-            try { return JsonUtility.FromJson<RotationPlayerProfile>(PlayerPrefs.GetString(Key(account), "")) ?? new RotationPlayerProfile(); }
+            try { return JsonUtility.FromJson<RotationPlayerProfile>(LocalPrefs.GetString(Key(account), "")) ?? new RotationPlayerProfile(); }
+            catch (IOException) { throw; }
             catch { return new RotationPlayerProfile(); }
         }
 
@@ -23,11 +26,11 @@ namespace Rotation
         {
             if (string.IsNullOrWhiteSpace(nickName)) throw new InvalidOperationException("Profile nickname is missing.");
             nickName = nickName.Trim();
-            PlayerPrefs.SetString(Key(account), JsonUtility.ToJson(this));
-            PlayerPrefs.Save();
+            LocalPrefs.SetString(Key(account), JsonUtility.ToJson(this));
+            LocalPrefs.Save();
         }
 
-        private static string Key(string account)
+        internal static string Key(string account)
         {
             if (string.IsNullOrWhiteSpace(account)) throw new ArgumentException("Profile requires an account.");
             using (var sha = SHA256.Create())

@@ -1,3 +1,4 @@
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -90,7 +91,7 @@ namespace MiniGameKit.Sample
         private bool TryRestoreLocal()
         {
             if (localSaveKey == null) return false;
-            string json = PlayerPrefs.GetString(localSaveKey, string.Empty);
+            string json = LocalPrefs.GetString(localSaveKey, string.Empty);
             if (string.IsNullOrWhiteSpace(json)) return false;
             try
             {
@@ -109,8 +110,8 @@ namespace MiniGameKit.Sample
 
         private void WriteLocal(string key)
         {
-            PlayerPrefs.SetString(key, SerializeSave());
-            PlayerPrefs.Save();
+            LocalPrefs.SetString(key, SerializeSave());
+            LocalPrefs.Save();
         }
 
         public async Task<int> SaveAsync(CancellationToken token)

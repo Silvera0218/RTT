@@ -1,3 +1,4 @@
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -269,16 +270,16 @@ namespace MiniGameKit.Backend
 
         private void Load()
         {
-            gameDataJson = PlayerPrefs.GetString(Key("GameData"), "{}");
+            gameDataJson = LocalPrefs.GetString(Key("GameData"), "{}");
             if (string.IsNullOrEmpty(gameDataJson))
             {
                 gameDataJson = "{}";
             }
 
-            dataVersion = PlayerPrefs.GetInt(Key("DataVersion"), 0);
-            playerName = PlayerPrefs.GetString(Key("Name"), string.Empty);
+            dataVersion = LocalPrefs.GetInt(Key("DataVersion"), 0);
+            playerName = LocalPrefs.GetString(Key("Name"), string.Empty);
 
-            string scoreJson = PlayerPrefs.GetString(Key("Scores"), string.Empty);
+            string scoreJson = LocalPrefs.GetString(Key("Scores"), string.Empty);
             if (!string.IsNullOrEmpty(scoreJson))
             {
                 try
@@ -305,9 +306,9 @@ namespace MiniGameKit.Backend
 
         private void Persist()
         {
-            PlayerPrefs.SetString(Key("GameData"), gameDataJson ?? "{}");
-            PlayerPrefs.SetInt(Key("DataVersion"), dataVersion);
-            PlayerPrefs.SetString(Key("Name"), playerName ?? string.Empty);
+            LocalPrefs.SetString(Key("GameData"), gameDataJson ?? "{}");
+            LocalPrefs.SetInt(Key("DataVersion"), dataVersion);
+            LocalPrefs.SetString(Key("Name"), playerName ?? string.Empty);
 
             ScoreTable table = new ScoreTable();
             foreach (KeyValuePair<string, int> kv in scores)
@@ -315,8 +316,8 @@ namespace MiniGameKit.Backend
                 table.entries.Add(new ScoreEntry { key = kv.Key, score = kv.Value });
             }
 
-            PlayerPrefs.SetString(Key("Scores"), JsonUtility.ToJson(table));
-            PlayerPrefs.Save();
+            LocalPrefs.SetString(Key("Scores"), JsonUtility.ToJson(table));
+            LocalPrefs.Save();
         }
 
         [Serializable]

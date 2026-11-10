@@ -90,6 +90,19 @@ MonoBehaviour:
         FilterRuleName: RotationUiAssetFilter
         AssetTags: ui
         UserData: 
+    - GroupName: FontsAssets
+      GroupDesc:
+      AssetTags:
+      ActiveRuleName: EnableGroup
+      Collectors:
+      - CollectPath: Assets/YooAssets/Fonts
+        CollectorGUID: 5b6f8e7b7b4a4e4c9f4f59f5b7b82510
+        CollectorType: 2
+        AddressRuleName: TemplateAddressRule
+        PackRuleName: PackSeparately
+        FilterRuleName: MiniGameKitFontDependencyFilterRule
+        AssetTags: fonts
+        UserData:
     - GroupName: InputAssets
       GroupDesc: 
       AssetTags: 

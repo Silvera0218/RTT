@@ -1,3 +1,4 @@
+using LocalPrefs = MiniGameKit.Core.PersistentPlayerPrefs;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -147,7 +148,8 @@ namespace Rotation.Telemetry
     public sealed class RotationTelemetryGatewaySink : IRotationTelemetrySink, IRotationTelemetrySessionSink, IDisposable
     {
         private readonly RotationTelemetryGatewayConfiguration config;
-        private readonly RotationTelemetryOutbox outbox;
+        private RotationTelemetryOutbox outbox;
+        private readonly string storageKey;
         private readonly string deviceId;
         private readonly string lifeId;
         private readonly Action<string> diagnostic;
@@ -168,39 +170,47 @@ namespace Rotation.Telemetry
             this.debugLog = debugLog;
             deviceId = string.IsNullOrWhiteSpace(UnityEngine.SystemInfo.deviceUniqueIdentifier) ? Guid.NewGuid().ToString("N") : UnityEngine.SystemInfo.deviceUniqueIdentifier;
             lifeId = RotationTelemetryPayloadBuilder.CreateLifeId(deviceId, config.MiddlewareAppId, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
-            string key = "Rotation.Telemetry.Outbox.v1." + RotationTelemetryPayloadBuilder.CreateLifeId(
+            storageKey = "Rotation.Telemetry.Outbox.v1." + RotationTelemetryPayloadBuilder.CreateLifeId(
                 config.Endpoint + "|" + config.PlatformChannelId + "|" + config.ChannelAppId, config.MiddlewareAppId, "outbox");
-            outbox = new RotationTelemetryOutbox(PlayerPrefs.GetString(key, string.Empty), json =>
-            {
-                PlayerPrefs.SetString(key, json);
-                PlayerPrefs.Save();
-            });
+            // A temporary read failure must not permanently replace this sink with a
+            // disabled sink. Track/Flush will retry opening the same untouched store.
+            try { OpenOutbox(); }
+            catch (Exception error) { diagnostic("Telemetry outbox opening deferred: " + error.GetType().Name); }
+        }
+
+        private void OpenOutbox()
+        {
+            if (outbox != null) return;
+            outbox = new RotationTelemetryOutbox(LocalPrefs.GetString(storageKey, string.Empty), json =>
+            { LocalPrefs.SetString(storageKey, json); LocalPrefs.Save(); });
+            debugLog?.Message("outbox_opened", "pending=" + outbox.Count + " endpoint=" + config.Endpoint
+                + " game=" + config.MiddlewareAppId + " platform=" + config.PlatformChannelId);
         }
 
         public void SetAccount(string value) { accountId = value == null ? string.Empty : value.Trim(); }
         public void ClearAccount() { accountId = string.Empty; }
         public void Track(RotationTelemetryEventData telemetryEvent)
         {
-            if (disposed || string.IsNullOrWhiteSpace(accountId)) return;
-            try
-            {
-                RotationTelemetryGatewayEnvelope envelope = RotationTelemetryPayloadBuilder.Build(config, accountId, telemetryEvent, lifeId,
-                    new DateTimeOffset(telemetryEvent.EventTimeUtc).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), deviceId);
-                outbox.Enqueue(envelope.Data);
-                debugLog?.Event("queued", telemetryEvent);
-                StartWorker();
-            }
-            catch (Exception exception) { diagnostic("Rotation telemetry payload failed: " + exception.GetType().Name); }
+            if (disposed || string.IsNullOrWhiteSpace(accountId))
+                throw new InvalidOperationException("Telemetry gateway account unavailable.");
+            OpenOutbox();
+            RotationTelemetryGatewayEnvelope envelope = RotationTelemetryPayloadBuilder.Build(config, accountId, telemetryEvent, lifeId,
+                new DateTimeOffset(telemetryEvent.EventTimeUtc).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), deviceId);
+            outbox.Enqueue(envelope.Data);
+            debugLog?.Event("queued", telemetryEvent);
+            StartWorker();
         }
         private string BuildEnvelope(RotationTelemetryEventData value) => RotationTelemetryPayloadBuilder.Build(config,
             accountId, value, lifeId, new DateTimeOffset(value.EventTimeUtc).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), deviceId).Data;
         public void CheckpointSession(RotationTelemetryEventData snapshot)
         {
-            if (!disposed && !string.IsNullOrWhiteSpace(accountId)) outbox.Checkpoint(BuildEnvelope(snapshot));
+            if (disposed || string.IsNullOrWhiteSpace(accountId)) return;
+            OpenOutbox(); outbox.Checkpoint(BuildEnvelope(snapshot));
         }
         public void EndSession(RotationTelemetryEventData snapshot)
         {
             if (disposed || string.IsNullOrWhiteSpace(accountId)) return;
+            OpenOutbox();
             outbox.EndSession(BuildEnvelope(snapshot));
             StartWorker();
         }
@@ -209,20 +219,32 @@ namespace Rotation.Telemetry
 
         private void StartWorker()
         {
-            if (disposed || sending || outbox.Count == 0 || Time.realtimeSinceStartupAsDouble < nextAttempt) return;
+            if (disposed || sending || Time.realtimeSinceStartupAsDouble < nextAttempt) return;
+            try { OpenOutbox(); }
+            catch (Exception error)
+            {
+                nextAttempt = Time.realtimeSinceStartupAsDouble + 30;
+                diagnostic("Telemetry outbox opening retained for retry: " + error.GetType().Name);
+                return;
+            }
+            if (outbox.Count == 0) return;
             sending = true;
             _ = ProcessQueueAsync();
         }
 
         private async Task ProcessQueueAsync()
         {
+            bool deferred = false;
             try
             {
-                while (!disposed && outbox.Count > 0)
+                // Visit each queued event at most once per pass, including rejected ones.
+                int remaining = Math.Min(32, outbox.Count);
+                while (!disposed && outbox.Count > 0 && remaining-- > 0)
                 {
                     string data = outbox.Head;
                     debugLog?.Envelope("sending", data);
                     bool accepted = false;
+                    bool responseReceived = false;
                     try
                     {
                         using (var request = UnityWebRequest.Post(config.Endpoint, new Dictionary<string, string> { { "data", data } }))
@@ -233,6 +255,7 @@ namespace Rotation.Telemetry
                             var operation = request.SendWebRequest();
                             while (!operation.isDone && !disposed) await Task.Yield();
                             if (disposed) return;
+                            responseReceived = request.result == UnityWebRequest.Result.Success;
                             int? code = request.result == UnityWebRequest.Result.Success
                                 ? JsonUtility.FromJson<Reply>(request.downloadHandler.text)?.code : null;
                             accepted = request.result == UnityWebRequest.Result.Success && code == 200;
@@ -249,15 +272,29 @@ namespace Rotation.Telemetry
                     finally { activeRequest = null; }
                     if (!accepted)
                     {
-                        failures = Math.Min(4, failures + 1);
-                        nextAttempt = Time.realtimeSinceStartupAsDouble + 15 * (1 << (failures - 1));
+                        deferred = true;
+                        outbox.Defer(data);
                         diagnostic("Rotation telemetry not acknowledged; persisted event retained for retry.");
-                        return;
+                        if (!responseReceived) break;
                     }
-                    failures = 0; nextAttempt = 0;
                 }
             }
-            finally { sending = false; }
+            catch (Exception error)
+            {
+                deferred = true;
+                diagnostic("Telemetry queue retained: " + error.GetType().Name);
+            }
+            finally
+            {
+                if (deferred)
+                {
+                    failures = Math.Min(4, failures + 1);
+                    nextAttempt = Time.realtimeSinceStartupAsDouble + 15 * (1 << (failures - 1));
+                }
+                else { failures = 0; nextAttempt = 0; }
+                sending = false;
+                if (!deferred && !disposed) StartWorker();
+            }
         }
     }
 

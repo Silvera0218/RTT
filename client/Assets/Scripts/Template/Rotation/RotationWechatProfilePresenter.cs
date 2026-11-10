@@ -24,7 +24,10 @@ namespace Rotation
         private readonly Canvas canvas;
 #if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
         private double nextGeometryUpdate;
+        private double nextNativeRetry;
 #endif
+        private Result pendingProfile;
+        private double nextProfileSaveAttempt;
         private RotationPlayerProfile profile;
         private UnityWebRequest download;
         private Sprite ownedSprite;
@@ -49,12 +52,14 @@ namespace Rotation
             if (disposed) return;
 #if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
             if (!interactive) { Hide(); return; }
-            if (unavailable) return;
             try
             {
                 // Poll before updating geometry; the platform callback never manipulates Unity UI directly.
                 string json = RotationProfilePoll(id);
-                if (!string.IsNullOrEmpty(json)) Apply(JsonUtility.FromJson<Result>(json));
+                if (!string.IsNullOrEmpty(json))
+                { pendingProfile = JsonUtility.FromJson<Result>(json); nextProfileSaveAttempt = 0; }
+                TryApplyPendingProfile();
+                if (unavailable && Time.realtimeSinceStartupAsDouble < nextNativeRetry) return;
                 if (Time.realtimeSinceStartupAsDouble < nextGeometryUpdate) return;
                 nextGeometryUpdate = Time.realtimeSinceStartupAsDouble + .25;
                 target.GetWorldCorners(corners);
@@ -68,12 +73,36 @@ namespace Rotation
                 if (RotationProfileShow(id, left, upper, right - left, lower - upper) == 0)
                 {
                     unavailable = true;
+                    nextNativeRetry = Time.realtimeSinceStartupAsDouble + 5;
                     if (string.IsNullOrWhiteSpace(profile.nickName)) label.text = "微信资料暂不可用";
                     Debug.LogWarning("[Rotation.Profile] Native profile button unavailable.");
                 }
+                else if (unavailable)
+                {
+                    unavailable = false;
+                    if (pendingProfile == null) RefreshName();
+                }
             }
-            catch (Exception e) { Hide(); unavailable = true; Debug.LogWarning("[Rotation.Profile] " + e.GetType().Name); }
+            catch (Exception e)
+            {
+                Hide(); unavailable = true; nextNativeRetry = Time.realtimeSinceStartupAsDouble + 5;
+                Debug.LogWarning("[Rotation.Profile] " + e.GetType().Name);
+            }
 #endif
+        }
+
+        private void TryApplyPendingProfile()
+        {
+            if (pendingProfile == null || disposed || Time.realtimeSinceStartupAsDouble < nextProfileSaveAttempt) return;
+            try { Apply(pendingProfile); pendingProfile = null; }
+            catch (System.IO.IOException)
+            {
+                // The consent callback was already consumed. Retain its result until a
+                // confirmed write succeeds, without requiring another authorization tap.
+                nextProfileSaveAttempt = Time.realtimeSinceStartupAsDouble + 2;
+                label.text = "微信资料保存失败，稍后重试";
+                Debug.LogWarning("[Rotation.Profile] stage=profile_save_pending");
+            }
         }
 
         private void Apply(Result result)
@@ -81,14 +110,18 @@ namespace Rotation
             if (result == null || result.id != id || disposed) return;
             if (result.ok != 1 || string.IsNullOrWhiteSpace(result.nickName))
             {
-                if (string.IsNullOrWhiteSpace(profile.nickName)) label.text = "未授权，点击头像重试";
+                if (string.IsNullOrWhiteSpace(profile.nickName)) label.text = result.denied == 1
+                    ? "未授权，点击头像重试" : "未取得微信资料，点击重试";
+                Debug.LogWarning("[Rotation.Profile] stage=profile_rejected denied=" + (result.denied == 1));
                 return;
             }
             var next = new RotationPlayerProfile { nickName = result.nickName.Trim(), avatarUrl = result.avatarUrl ?? "" };
             next.Save(account);
             profile = next;
             RefreshName();
-            nameChanged?.Invoke(profile.DisplayName);
+            try { nameChanged?.Invoke(profile.DisplayName); }
+            catch (Exception error) { Debug.LogWarning("[Rotation.Profile] stage=name_sync_failed error=" + error.GetType().Name); }
+            Debug.Log("[Rotation.Profile] stage=profile_applied hasAvatar=" + !string.IsNullOrWhiteSpace(profile.avatarUrl));
             _ = LoadAvatarAsync(profile.avatarUrl);
         }
 
@@ -110,7 +143,9 @@ namespace Rotation
         {
             int current = ++revision;
             download?.Abort();
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return;
+            if (string.IsNullOrWhiteSpace(url)) return;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            { Debug.LogWarning("[Rotation.Profile] stage=avatar_url_rejected requires_https=True"); return; }
             UnityWebRequest request = null;
             try
             {
@@ -119,11 +154,16 @@ namespace Rotation
                 while (!operation.isDone && !disposed && current == revision) await Task.Yield();
                 if (disposed || current != revision) return;
                 if (request.result != UnityWebRequest.Result.Success)
-                { Debug.LogWarning("[Rotation.Profile] Avatar download failed; tap the avatar to retry."); return; }
+                {
+                    Debug.LogWarning("[Rotation.Profile] stage=avatar_download_failed result=" + request.result
+                        + " http=" + request.responseCode);
+                    return;
+                }
                 Texture2D texture = DownloadHandlerTexture.GetContent(request);
                 Sprite sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(.5f, .5f));
                 ReleaseAvatar(); ownedTexture = texture; ownedSprite = sprite;
                 avatar.sprite = sprite; avatar.color = Color.white; avatar.preserveAspect = true;
+                Debug.Log("[Rotation.Profile] stage=avatar_applied");
             }
             catch (Exception e) { if (!disposed && current == revision) Debug.LogWarning("[Rotation.Profile] Avatar load: " + e.GetType().Name); }
             finally { if (download == request) download = null; request?.Dispose(); }
@@ -133,7 +173,7 @@ namespace Rotation
         {
 #if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
             nextGeometryUpdate = 0;
-            RotationProfileClose(id);
+            RotationProfileHide(id);
 #endif
         }
         private void ReleaseAvatar()
@@ -146,13 +186,18 @@ namespace Rotation
         {
             if (disposed) return;
             disposed = true; revision++; Hide(); download?.Abort();
+            pendingProfile = null;
+#if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
+            RotationProfileClose(id);
+#endif
             if (avatar != null) { avatar.sprite = placeholder; avatar.color = placeholderColor; }
             ReleaseAvatar();
         }
-        [Serializable] private sealed class Result { public int id, ok; public string nickName, avatarUrl; }
+        [Serializable] private sealed class Result { public int id, ok, denied; public string nickName, avatarUrl; }
 #if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
         [DllImport("__Internal")] private static extern int RotationProfileShow(int id, float x, float y, float width, float height);
         [DllImport("__Internal")] private static extern string RotationProfilePoll(int id);
+        [DllImport("__Internal")] private static extern void RotationProfileHide(int id);
         [DllImport("__Internal")] private static extern void RotationProfileClose(int id);
 #endif
     }
