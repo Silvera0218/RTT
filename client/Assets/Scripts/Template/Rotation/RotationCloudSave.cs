@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using MiniGameKit.Backend;
 using MiniGameKit.Core;
+using Rotation.Battle;
 using UnityEngine;
 
 namespace Rotation
@@ -13,12 +14,37 @@ namespace Rotation
     /// <summary>Account-scoped three-way sync. Discarded branches are backed up before replacement.</summary>
     public sealed class RotationCloudSave
     {
+        private const int SchemaVersion = 2;
+        // Named business sections on the wire; local PlayerPrefs strings never enter this DTO.
+        [Serializable] private sealed class Payload
+        {
+            public int schema_version;
+            public string account_id;
+            public RotationBattleSaveService.CloudSlot[] battle;
+            public RotationBattleSaveService.CloudSlot[] tutorial;
+            public Progress progress;
+            public Profile profile;
+            public RotationChallengeCounters counters;
+        }
+        [Serializable] private sealed class Progress
+        {
+            public int best_score, best_level, total_challenges, tutorial_challenges;
+            public bool tutorial_completed;
+        }
+        [Serializable] private sealed class Profile
+        {
+            public bool present;
+            public string nickName, avatarUrl;
+        }
+        [Serializable] private sealed class LocalProfile
+        {
+            public string nickName, avatarUrl;
+        }
         [Serializable] private sealed class Snapshot
         {
             public int schema_version;
             public string account_id;
             public string[] values;
-            public int counter_version;
             public RotationChallengeCounters counters;
         }
         [Serializable] private sealed class RestoreJournal
@@ -57,7 +83,7 @@ namespace Rotation
             ct.ThrowIfCancellationRequested();
             account = accountId;
             root = RotationChallengeCounters.Root(savePrefix);
-            cloudKey = savePrefix + ".Rotation.Cloud.v1.";
+            cloudKey = savePrefix + ".Rotation.Cloud.v2.";
             keys = Suffixes.Select(s => root + s).Concat(new[] { profileKey }).ToArray();
             checkpointKey = cloudKey + "Acknowledged";
             restoreKey = cloudKey + "Restoring";
@@ -114,8 +140,7 @@ namespace Rotation
             bool placeholder = value.DataVersion == 0 && IsInitialPlaceholder(value.GameDataJson);
             string json = placeholder ? "{}" : value.GameDataJson;
             var parsed = Decode(json);
-            forceWrite = placeholder || string.IsNullOrWhiteSpace(json) || json.Trim() == "{}"
-                || JsonUtility.FromJson<Snapshot>(json).counter_version == 0;
+            forceWrite = placeholder || string.IsNullOrWhiteSpace(json) || json.Trim() == "{}";
             remote = parsed; version = value.DataVersion; refresh = false;
             string pending = store.GetString(cloudKey + "PendingUpload");
             if (!string.IsNullOrEmpty(pending) && Encode(Decode(pending)) == Encode(remote))
@@ -196,8 +221,8 @@ namespace Rotation
 
         private Snapshot Merge(Snapshot local, Snapshot server, Snapshot previous, int pinned, out int cloudBranches)
         {
-            var result = new Snapshot { schema_version = 1, account_id = account,
-                values = (string[])local.values.Clone(), counter_version = 1 };
+            var result = new Snapshot { schema_version = SchemaVersion, account_id = account,
+                values = (string[])local.values.Clone() };
             int chosen = 0;
             void Group(int start, int count, int bit)
             {
@@ -279,14 +304,58 @@ namespace Rotation
 
         private Snapshot Capture()
         {
-            var result = new Snapshot { schema_version = 1, account_id = account,
-                values = keys.Select(k => store.GetString(k) ?? string.Empty).ToArray(), counter_version = 1,
+            var result = new Snapshot { schema_version = SchemaVersion, account_id = account,
+                values = keys.Select(k => store.GetString(k) ?? string.Empty).ToArray(),
                 counters = RotationChallengeCounters.Read(store, root) };
-            SetCounterValues(result); return result;
+            foreach (int i in new[] { 0, 1, 6, 7, 9 })
+            {
+                try
+                {
+                    if (i != 9) RotationBattleSaveService.ToCloudSlot(result.values[i], i == 1 || i == 7 ? 1 : 0);
+                    else if (!string.IsNullOrEmpty(result.values[i])) JsonUtility.FromJson<LocalProfile>(result.values[i]);
+                }
+                catch (Exception error) when (error is FormatException || error is ArgumentException)
+                {
+                    // Preserve the local reader's healthy-slot fallback. A damaged slot must not
+                    // prevent login or be uploaded as valid state with a newly generated checksum.
+                    string backupKey = cloudKey + "InvalidLocalValue." + i;
+                    if (store.GetString(backupKey) != result.values[i])
+                    {
+                        store.SetString(backupKey, result.values[i]); store.Save();
+                        log("invalid local save value backed up; omitted from cloud index=" + i);
+                    }
+                    result.values[i] = string.Empty;
+                }
+            }
+            SetCounterValues(result);
+            // Compare canonical local representations after object transport, so JSON formatting
+            // and Unity's inline-null representation cannot create false concurrent edits.
+            return Decode(Encode(result));
         }
         private static bool IsEmpty(Snapshot snapshot) => snapshot.values.Where((v, i) => i != 2 && i != 3 && i != 4 && i != 8).All(string.IsNullOrEmpty)
             && new[] { 2, 3, 4, 8 }.All(i => RotationChallengeCounters.Number(snapshot.values[i]) == 0);
-        private static string Encode(Snapshot snapshot) => JsonUtility.ToJson(snapshot);
+        private static string Encode(Snapshot snapshot)
+        {
+            RotationBattleSaveService.CloudSlot[] Slots(int start) => Enumerable.Range(0, 2)
+                .Select(i => RotationBattleSaveService.ToCloudSlot(snapshot.values[start + i], i))
+                .Where(slot => slot != null).ToArray();
+            var profile = string.IsNullOrEmpty(snapshot.values[9]) ? null
+                : JsonUtility.FromJson<LocalProfile>(snapshot.values[9]);
+            return JsonUtility.ToJson(new Payload
+            {
+                schema_version = SchemaVersion, account_id = snapshot.account_id,
+                battle = Slots(0), tutorial = Slots(6), counters = snapshot.counters,
+                progress = new Progress
+                {
+                    best_score = RotationChallengeCounters.Number(snapshot.values[2]),
+                    best_level = RotationChallengeCounters.Number(snapshot.values[3]),
+                    total_challenges = snapshot.counters.Main, tutorial_challenges = snapshot.counters.Tutorial,
+                    tutorial_completed = snapshot.values[5] == "done"
+                },
+                profile = new Profile { present = profile != null,
+                    nickName = profile?.nickName ?? string.Empty, avatarUrl = profile?.avatarUrl ?? string.Empty }
+            });
+        }
         private static void SetCounterValues(Snapshot snapshot)
         {
             snapshot.values[4] = snapshot.counters.Main.ToString(CultureInfo.InvariantCulture);
@@ -297,23 +366,48 @@ namespace Rotation
 
         private Snapshot Decode(string json)
         {
-            Snapshot snapshot;
+            var snapshot = new Snapshot { schema_version = SchemaVersion, account_id = account,
+                values = keys.Select(k => string.Empty).ToArray() };
             if (string.IsNullOrWhiteSpace(json) || json.Trim() == "{}")
-                snapshot = new Snapshot { schema_version = 1, account_id = account, values = keys.Select(k => string.Empty).ToArray() };
-            else snapshot = JsonUtility.FromJson<Snapshot>(json);
-            if (snapshot == null || snapshot.schema_version != 1 || snapshot.account_id != account
-                || snapshot.values == null || snapshot.values.Length != keys.Length || snapshot.counter_version < 0 || snapshot.counter_version > 1)
-                throw new InvalidOperationException("Unknown cloud save schema or account; remote data retained.");
-            for (int i = 0; i < snapshot.values.Length; i++) snapshot.values[i] = snapshot.values[i] ?? string.Empty;
-            foreach (int i in new[] { 2, 3, 4, 8 }) RotationChallengeCounters.Number(snapshot.values[i]);
-            if (snapshot.counter_version == 0)
-                snapshot.counters = RotationChallengeCounters.Legacy(snapshot.values[4], snapshot.values[8]);
-            if (snapshot.counters == null) throw new FormatException("Missing cloud challenge counters.");
+            {
+                snapshot.counters = RotationChallengeCounters.Legacy("0", "0");
+                snapshot.values[2] = snapshot.values[3] = "0";
+                SetCounterValues(snapshot); return snapshot;
+            }
+            var payload = JsonUtility.FromJson<Payload>(json);
+            if (payload == null || payload.schema_version != SchemaVersion)
+                throw new InvalidOperationException("Unknown cloud save schema; schema 2 required. Reset old 1003 test saves on the server.");
+            if (payload.account_id != account)
+                throw new InvalidOperationException("Cloud save account mismatch; remote data retained.");
+            if (payload.battle == null || payload.tutorial == null || payload.progress == null
+                || payload.profile == null || payload.counters == null)
+                throw new FormatException("Missing cloud save sections.");
+            void Slots(RotationBattleSaveService.CloudSlot[] slots, int start)
+            {
+                if (slots.Length > 2) throw new FormatException("Too many cloud battle slots.");
+                foreach (var slot in slots)
+                {
+                    string raw = RotationBattleSaveService.FromCloudSlot(slot);
+                    if (!string.IsNullOrEmpty(snapshot.values[start + slot.slot]))
+                        throw new FormatException("Duplicate cloud battle slot.");
+                    snapshot.values[start + slot.slot] = raw;
+                }
+            }
+            Slots(payload.battle, 0); Slots(payload.tutorial, 6);
+            var progress = payload.progress;
+            if (progress.best_score < 0 || progress.best_level < 0 || progress.total_challenges < 0 || progress.tutorial_challenges < 0)
+                throw new FormatException("Invalid cloud progress.");
+            snapshot.values[2] = progress.best_score.ToString(CultureInfo.InvariantCulture);
+            snapshot.values[3] = progress.best_level.ToString(CultureInfo.InvariantCulture);
+            snapshot.values[5] = progress.tutorial_completed ? "done" : string.Empty;
+            if (payload.profile.present)
+                snapshot.values[9] = JsonUtility.ToJson(new LocalProfile
+                { nickName = payload.profile.nickName ?? string.Empty, avatarUrl = payload.profile.avatarUrl ?? string.Empty });
+            snapshot.counters = payload.counters;
             snapshot.counters.Validate();
-            if (snapshot.counters.Main != RotationChallengeCounters.Number(snapshot.values[4])
-                || snapshot.counters.Tutorial != RotationChallengeCounters.Number(snapshot.values[8]))
+            if (snapshot.counters.Main != progress.total_challenges || snapshot.counters.Tutorial != progress.tutorial_challenges)
                 throw new FormatException("Cloud challenge counters do not match their totals.");
-            snapshot.counter_version = 1; SetCounterValues(snapshot);
+            SetCounterValues(snapshot);
             return snapshot;
         }
 
@@ -322,16 +416,14 @@ namespace Rotation
             string raw = store.GetString(restoreKey);
             if (string.IsNullOrEmpty(raw)) return;
             var journal = JsonUtility.FromJson<RestoreJournal>(raw);
-            // Compatibility with the old journal, which stored just a snapshot.
-            if (journal?.target == null || journal.target.schema_version == 0) Restore(Decode(raw), true);
-            else
-            {
-                var target = Decode(Encode(journal.target));
-                // Live metadata restoration can fail while gameplay continues. Preserve challenges
-                // and records written since that attempt instead of replaying an older aggregate.
-                if (!journal.includeRuns) target = Merge(Capture(), target, null, 0, out _);
-                Restore(target, journal.includeRuns);
-            }
+            if (journal?.target == null || journal.target.schema_version != SchemaVersion
+                || journal.target.account_id != account)
+                throw new FormatException("Invalid cloud restore journal.");
+            var target = Decode(Encode(journal.target));
+            // Live metadata restoration can fail while gameplay continues. Preserve challenges
+            // and records written since that attempt instead of replaying an older aggregate.
+            if (!journal.includeRuns) target = Merge(Capture(), target, null, 0, out _);
+            Restore(target, journal.includeRuns);
         }
 
         private void Restore(Snapshot snapshot, bool includeRuns)

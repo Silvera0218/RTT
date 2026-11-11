@@ -25,6 +25,47 @@ namespace Rotation.Battle
             public string payload;
             public string checksum;
         }
+        // Cloud transport uses an object, while local rotating slots retain their checksum envelope.
+        [Serializable]
+        internal sealed class CloudSlot
+        {
+            public int slot;
+            public int version;
+            public long generation;
+            public string configHash;
+            public RotationRunState state;
+        }
+
+        internal static CloudSlot ToCloudSlot(string raw, int slot)
+        {
+            if (string.IsNullOrEmpty(raw)) return null;
+            if (raw.Length > MaximumSlotLength) throw new FormatException("Local battle slot is too large.");
+            var envelope = JsonUtility.FromJson<Envelope>(raw);
+            if (envelope == null || envelope.version != 1 || envelope.generation <= 0
+                || string.IsNullOrEmpty(envelope.configHash) || string.IsNullOrEmpty(envelope.payload)
+                || envelope.checksum != Checksum(envelope))
+                throw new FormatException("Local battle slot checksum or metadata is invalid.");
+            var state = JsonUtility.FromJson<RotationRunState>(envelope.payload);
+            if (state == null || state.version != 1) throw new FormatException("Invalid battle state.");
+            // The typed wire state omits retired fields. Apply the existing local piece
+            // conversion before those flags disappear, including the failed piece used by revive.
+            MigrateLegacyBlocks(state, JsonUtility.FromJson<LegacyBlocks>(envelope.payload));
+            return new CloudSlot { slot = slot, version = envelope.version, generation = envelope.generation,
+                configHash = envelope.configHash, state = state };
+        }
+
+        internal static string FromCloudSlot(CloudSlot slot)
+        {
+            if (slot == null || slot.slot < 0 || slot.slot > 1 || slot.version != 1 || slot.generation <= 0
+                || string.IsNullOrEmpty(slot.configHash) || slot.state == null || slot.state.version != 1)
+                throw new FormatException("Invalid cloud battle slot.");
+            var envelope = new Envelope { version = slot.version, generation = slot.generation,
+                configHash = slot.configHash, payload = JsonUtility.ToJson(slot.state) };
+            envelope.checksum = Checksum(envelope);
+            string raw = JsonUtility.ToJson(envelope);
+            if (raw.Length > MaximumSlotLength) throw new FormatException("Cloud battle slot is too large.");
+            return raw;
+        }
         // Read-only v5 compatibility data. These retired fields never enter the live model or new saves.
         [Serializable]
         private sealed class LegacyPiece { public bool giant; }
