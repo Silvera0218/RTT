@@ -27,6 +27,12 @@
 
 自定义埋点网关仍在同一资产中配置：中间件游戏id→Middleware App Id，平台渠道ID→Platform Channel Id，投放渠道id→Advertising Channel Id，投放子渠道ID→Advertising Sub Channel Id，渠道应用id→Channel App Id。Game Key 使用单独分配的 `game_key`，不能用 SDK appkey/appsecret 代替。Production Batch 和 Middleware Version 留空即可使用游戏版本号。未取得 game_key 时保持网关 Is Enabled 关闭，可以独立开启 Sdk Enabled。
 
+## 角色身份约定
+
+角色身份沿用屎壳郎 `CreateStableRoleId`：对 UTF-8 编码的 `http-json-role|` 加登录 `account_id` 计算 MD5，取前 6 字节按大端转为正整数（最小为 1），以十进制字符串作为 `role_cp_id`。自定义网关 `cpRoleId` 和草花 SDK `EnterGame/UpdateRole` 的 `cr` 使用同一结果。`player_id` 仍为草花 SDK 用户 ID；登录鉴权、存档账号和网关 `pfuid` 仍使用原始游戏账号，不要求登录接口新增字段。
+
+游戏尚处于测试阶段，本次不迁移旧角色标识对应的埋点缓存、计数或看板历史记录，也不主动删除测试缓存。验收以更新客户端后新产生的事件为准；网关账号映射仍沿用屎壳郎协议。
+
 ## 运行和发布
 
 1. 启动时通过 `CHGameManager.CommonFunctionSync` 初始化腾讯广告，再调用供应商 `Init`、`Login`，成功后调用 START_APP。`Login` 内部沿用供应商的 WASM token 设置及原生回调流程。真实参数、SDK token 和原始响应不输出到项目日志。

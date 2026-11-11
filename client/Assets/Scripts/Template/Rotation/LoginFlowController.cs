@@ -129,8 +129,8 @@ namespace Rotation
                                 DateTime serverTime = session.Tm > 0
                                     ? DateTimeOffset.FromUnixTimeSeconds(session.Tm).UtcDateTime
                                     : DateTime.UtcNow;
-                                bool firstAccount = telemetry.SetAccount(new RotationTelemetryAccountContext(
-                                    session.AccountId, session.AccountId, roleName,
+                                bool firstAccount = telemetry.SetAccount(RotationTelemetryAccountContext.FromGameAccount(
+                                    session.AccountId, roleName,
                                     manual ? "guest" : RotationPlatform.Current == RotationPlatformKind.Wechat ? "wechat" : "douyin",
                                     serverTime));
                                 if (firstAccount) telemetry.RecordRoleCreateSuccess(true);

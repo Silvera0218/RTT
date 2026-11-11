@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Rotation.Telemetry
 {
@@ -39,6 +42,23 @@ namespace Rotation.Telemetry
 
     public readonly struct RotationTelemetryAccountContext
     {
+        // Same 48-bit MD5 role identity as beetle's CreateStableRoleId and the server.
+        public static RotationTelemetryAccountContext FromGameAccount(
+            string accountId, string roleName, string loginMethod, DateTime serverTimeUtc)
+        {
+            if (string.IsNullOrWhiteSpace(accountId))
+                throw new ArgumentException("Account id is required.", nameof(accountId));
+            long roleId = 0;
+            using (MD5 md5 = MD5.Create())
+            {
+                byte[] hash = md5.ComputeHash(Encoding.UTF8.GetBytes("http-json-role|" + accountId));
+                for (int i = 0; i < 6; i++) roleId = (roleId << 8) | hash[i];
+            }
+            return new RotationTelemetryAccountContext(accountId,
+                Math.Max(1, roleId).ToString(CultureInfo.InvariantCulture), roleName,
+                loginMethod, serverTimeUtc);
+        }
+
         public RotationTelemetryAccountContext(
             string playerId,
             string roleCpId,
