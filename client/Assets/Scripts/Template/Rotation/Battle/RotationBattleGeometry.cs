@@ -70,6 +70,45 @@ namespace Rotation.Battle
             }
             return missing > 0;
         }
+        internal static RotationCell[] FindEnclosedTargets(HashSet<RotationCell> occupied, RotationCell[] target,
+            RotationBattleRules rules, bool water, List<RotationCell> activeCells,
+            ref byte[] marks, ref int[] queue)
+        {
+            if (target == null || target.Length == 0) return Array.Empty<RotationCell>();
+            int width = rules.MaxX - rules.MinX + 1;
+            int capacity = checked(width * (rules.MaxY - rules.MinY + 1));
+            if (marks.Length < capacity) { marks = new byte[capacity]; queue = new int[capacity]; }
+            else Array.Clear(marks, 0, capacity);
+            var visited = marks; var pending = queue; int count = 0;
+            int Index(int x, int y) => (y - rules.MinY) * width + x - rules.MinX;
+            foreach (var cell in occupied)
+                if (rules.InBounds(cell.x, cell.y)) visited[Index(cell.x, cell.y)] = 1;
+            foreach (var cell in target)
+                if (rules.InBounds(cell.x, cell.y)) visited[Index(cell.x, cell.y)] |= 4;
+            void Visit(int x, int y)
+            {
+                if (!rules.InBounds(x, y)) return;
+                int index = Index(x, y);
+                if ((visited[index] & 3) != 0) return;
+                visited[index] |= 2; pending[count++] = index;
+            }
+            for (int x = rules.MinX; x <= rules.MaxX; x++) { Visit(x, rules.MinY); Visit(x, rules.MaxY); }
+            for (int y = rules.MinY; y <= rules.MaxY; y++) { Visit(rules.MinX, y); Visit(rules.MaxX, y); }
+            foreach (var cell in activeCells) Visit(cell.x, cell.y);
+            var directions = water ? SpreadDirections : Neighbours;
+            for (int i = 0; i < count; i++)
+            {
+                int x = pending[i] % width + rules.MinX, y = pending[i] / width + rules.MinY;
+                foreach (var direction in directions) Visit(x + direction.x, y + direction.y);
+            }
+            List<RotationCell> enclosed = null;
+            foreach (var cell in target)
+            {
+                if (rules.InBounds(cell.x, cell.y) && (visited[Index(cell.x, cell.y)] & 3) != 0) continue;
+                (enclosed ?? (enclosed = new List<RotationCell>())).Add(cell);
+            }
+            return enclosed == null ? Array.Empty<RotationCell>() : enclosed.ToArray();
+        }
         internal static List<List<RotationBoardCell>> ColorGroups(IEnumerable<RotationBoardCell> cells)
         {
             var remaining = cells.Where(c => !c.IsCement).ToDictionary(c => c.Position);

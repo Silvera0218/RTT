@@ -25,6 +25,7 @@ namespace Rotation.Battle
         internal void RestoreItemOperation(RotationRunState previous)
         {
             RescueHintSlot = -1;
+            enclosedDeadlockCells = Array.Empty<RotationCell>();
             state = previous;
             events.Clear(); settlement = Settlement.None; pendingPhase = -1;
             CancelDeadlockCheck(); deadlockDirty = true;

@@ -38,6 +38,9 @@ namespace Rotation.Battle
         private const double DeadlockMillisecondsPerFrame = 0.5;
         internal bool HasPendingDeadlock => deadlockDirty || deadlockSearch != null;
         internal int RescueHintSlot { get; private set; } = -1;
+        private const string ClosedDeadlockReason = "轮廓空格已封闭，旋转和现有道具无法解围";
+        private RotationCell[] enclosedDeadlockCells = Array.Empty<RotationCell>();
+        internal RotationCell[] EnclosedDeadlockCells => enclosedDeadlockCells;
         private int pendingPhase = -1;
         private enum Settlement { None, Clear, Rotate }
         private Settlement settlement;
@@ -105,7 +108,10 @@ namespace Rotation.Battle
             : this(document, rules, saved?.randomState ?? 0, catalog)
         {
             this.itemDemonstration = itemDemonstration;
-            ValidateState(saved); state = saved.Clone(); InitializeItems(); events.Clear(); CheckClosedDeadlock();
+            ValidateState(saved); state = saved.Clone(); InitializeItems(); events.Clear();
+            enclosedDeadlockCells = state.status == RotationRunStatus.Lost && state.reason == ClosedDeadlockReason
+                ? FindCurrentEnclosedTargets() : Array.Empty<RotationCell>();
+            CheckClosedDeadlock();
         }
 
         internal static RotationBattleSimulation CreateItemDemonstration(RotationLevelDocument document,
@@ -160,6 +166,7 @@ namespace Rotation.Battle
             rewardId = null;
             events.Clear();
             if (IsTutorial || state.status != RotationRunStatus.LevelComplete) return false;
+            enclosedDeadlockCells = Array.Empty<RotationCell>();
             state.levelIndex++; state.phaseIndex = 0; state.axisTurns = 0;
             InitializeItems();
             rewardId = GrantStageItem();
@@ -200,6 +207,7 @@ namespace Rotation.Battle
                 RemoveBoardCells(c => entryCells.Contains(c.Position)); RepackRadially();
             }
             RemoveBoardCells(c => entryCells.Contains(c.Position));
+            enclosedDeadlockCells = Array.Empty<RotationCell>();
             state.status = RotationRunStatus.Playing; state.reason = null; state.failedPiece = state.current = null;
             state.chain = state.clearStreak = 0; settlement = Settlement.None; pendingPhase = -1;
             if (!CheckClear())
@@ -631,7 +639,7 @@ namespace Rotation.Battle
             bool tools = DropsRemaining > 0 && state.current != null && (ItemCount(RotationItemCatalog.BombId) > 0
                 || ItemCount(RotationItemCatalog.RefillId) > 0);
             if ((!water || state.board.Count == 0 || DropsRemaining == 0) && !tools)
-            { Fail("轮廓空格已封闭，旋转和现有道具无法解围"); return; }
+            { Fail(ClosedDeadlockReason, FindCurrentEnclosedTargets()); return; }
             // Only the worker's immutable source snapshot is captured, never the live board.
             closedWaterCache = new HashSet<RotationRunState>(DeadlockStateComparer.Water);
             closedRescueCache = new HashSet<RotationRunState>(DeadlockStateComparer.Full);
@@ -674,7 +682,7 @@ namespace Rotation.Battle
                         return false;
                     }
                     if (result == DeadlockResult.Open) return false;
-                    events.Clear(); Fail("轮廓空格已封闭，旋转和现有道具无法解围"); return true;
+                    events.Clear(); Fail(ClosedDeadlockReason, FindCurrentEnclosedTargets()); return true;
                 }
                 if ((System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0
                     >= System.Diagnostics.Stopwatch.Frequency * DeadlockMillisecondsPerFrame) break;
@@ -869,8 +877,21 @@ namespace Rotation.Battle
             return deadlockWorker;
         }
 
-        private void Fail(string reason)
-        { CancelDeadlockCheck(); state.failedPiece = state.current?.Clone(); state.status = RotationRunStatus.Lost; state.current = null; state.reason = reason; Emit(RotationBattleEventKind.Lose, state.board); }
+        private RotationCell[] FindCurrentEnclosedTargets()
+        {
+            collision.Clear();
+            foreach (var cell in state.board) collision.Add(cell.Position);
+            foreach (var cell in PresentationAxis) collision.Add(cell);
+            enclosureActive.Clear();
+            var piece = state.current ?? state.failedPiece;
+            if (piece != null)
+                foreach (var cell in piece.shape)
+                    enclosureActive.Add(new RotationCell(cell.x + piece.x, cell.y + piece.y));
+            return RotationBattleGeometry.FindEnclosedTargets(collision, CurrentPhase.cells,
+                rules, RotationShapes.IsWaterLevel(state.levelIndex), enclosureActive, ref enclosureMarks, ref enclosureQueue);
+        }
+        private void Fail(string reason, RotationCell[] enclosedCells = null)
+        { CancelDeadlockCheck(); enclosedDeadlockCells = enclosedCells ?? Array.Empty<RotationCell>(); state.failedPiece = state.current?.Clone(); state.status = RotationRunStatus.Lost; state.current = null; state.reason = reason; Emit(RotationBattleEventKind.Lose, state.board, enclosedCells: enclosedDeadlockCells); }
         private void RotateBoard(int direction)
         {
             var before = state.board.Select(c => c.Clone()).ToArray();
@@ -888,26 +909,26 @@ namespace Rotation.Battle
         private void Emit(RotationBattleEventKind kind, RotationBoardCell[] beforeSnapshot,
             IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, IEnumerable<RotationCompactStep> steps = null,
             RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
-            RotationClearSource clearSource = RotationClearSource.Perfect)
+            RotationClearSource clearSource = RotationClearSource.Perfect, RotationCell[] enclosedCells = null)
         {
             if (deadlockProbe) return;
             events.Add(RotationBattleEvent.FromOwnedBeforeSnapshot(kind, beforeSnapshot, state.board, cells, direction, points, CurrentPhase.cells, steps,
                 Math.Max(state.chain, state.clearStreak), state.levelScore, state.lives, effect, scoreBreakdown, clearSource,
                 kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null,
-                CurrentLevel.AxisCells(state.axisTurns - (kind == RotationBattleEventKind.Rotate ? direction : 0))));
+                CurrentLevel.AxisCells(state.axisTurns - (kind == RotationBattleEventKind.Rotate ? direction : 0)), enclosedCells));
         }
 
         private void Emit(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
             IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, IEnumerable<RotationCompactStep> steps = null,
             RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
-            RotationClearSource clearSource = RotationClearSource.Perfect)
+            RotationClearSource clearSource = RotationClearSource.Perfect, RotationCell[] enclosedCells = null)
         {
             if (deadlockProbe) return;
             events.Add(new RotationBattleEvent(kind, before, state.board, cells, direction, points, CurrentPhase.cells, steps,
                 Math.Max(state.chain, state.clearStreak), state.levelScore, state.lives, effect, scoreBreakdown, clearSource,
                 kind == RotationBattleEventKind.Clear && scoreBreakdown.Color > 0 ? scoreColorIds : null,
                 // Rotate replays start from the pre-turn shaft and turn it together with the board.
-                CurrentLevel.AxisCells(state.axisTurns - (kind == RotationBattleEventKind.Rotate ? direction : 0))));
+                CurrentLevel.AxisCells(state.axisTurns - (kind == RotationBattleEventKind.Rotate ? direction : 0)), enclosedCells));
         }
 
         public void ValidateState(RotationRunState saved)

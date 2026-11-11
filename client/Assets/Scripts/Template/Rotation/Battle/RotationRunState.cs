@@ -132,16 +132,17 @@ namespace Rotation.Battle
         public RotationCell[] Target { get; }
         /// <summary>Shaft cells at the start of this event; Rotate replays turn them with the board.</summary>
         public RotationCell[] Axis { get; }
+        public RotationCell[] EnclosedCells { get; }
         public RotationCompactStep[] Steps { get; }
         public RotationBattleEvent(RotationBattleEventKind kind, IEnumerable<RotationBoardCell> before,
             IEnumerable<RotationBoardCell> after, IEnumerable<RotationBoardCell> cells = null, int direction = 0, int points = 0, RotationCell[] target = null,
             IEnumerable<RotationCompactStep> steps = null, int combo = 0, int scoreAfter = 0,
             int lives = 0, RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null,
-            RotationCell[] axis = null)
+            RotationCell[] axis = null, RotationCell[] enclosedCells = null)
             : this(kind, before.Select(c => c.Clone()).ToArray(), after.Select(c => c.Clone()).ToArray(),
                 cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>(), direction, points, target, steps,
-                combo, scoreAfter, lives, effect, scoreBreakdown, clearSource, colorBonusCellIds, axis)
+                combo, scoreAfter, lives, effect, scoreBreakdown, clearSource, colorBonusCellIds, axis, enclosedCells)
         { }
 
         // The simulation owns this already-cloned before snapshot. Keeping it avoids cloning the
@@ -153,17 +154,17 @@ namespace Rotation.Battle
             IEnumerable<RotationCompactStep> steps = null, int combo = 0, int scoreAfter = 0,
             int lives = 0, RotationItemEffect? effect = null, RotationScoreBreakdown scoreBreakdown = default,
             RotationClearSource clearSource = RotationClearSource.Perfect, ISet<int> colorBonusCellIds = null,
-            RotationCell[] axis = null)
+            RotationCell[] axis = null, RotationCell[] enclosedCells = null)
             => new RotationBattleEvent(kind, beforeSnapshot, after.Select(c => c.Clone()).ToArray(),
                 cells?.Select(c => c.Clone()).ToArray() ?? Array.Empty<RotationBoardCell>(), direction, points, target, steps,
-                combo, scoreAfter, lives, effect, scoreBreakdown, clearSource, colorBonusCellIds, axis);
+                combo, scoreAfter, lives, effect, scoreBreakdown, clearSource, colorBonusCellIds, axis, enclosedCells);
 
         private RotationBattleEvent(RotationBattleEventKind kind, RotationBoardCell[] before,
             RotationBoardCell[] after, RotationBoardCell[] cells, int direction, int points, RotationCell[] target,
             IEnumerable<RotationCompactStep> steps, int combo, int scoreAfter,
             int lives, RotationItemEffect? effect, RotationScoreBreakdown scoreBreakdown,
             RotationClearSource clearSource, ISet<int> colorBonusCellIds,
-            RotationCell[] axis)
+            RotationCell[] axis, RotationCell[] enclosedCells)
         {
             Axis = axis == null ? RotationAxisGeometry.Cells(RotationAxisGeometry.Point) : (RotationCell[])axis.Clone();
             Kind = kind; Before = before; After = after; Cells = cells;
@@ -176,6 +177,7 @@ namespace Rotation.Battle
             Combo = combo; ScoreAfter = scoreAfter; ScoreBefore = scoreAfter - points;
             Lives = lives; Effect = effect;
             Target = target == null ? Array.Empty<RotationCell>() : (RotationCell[])target.Clone();
+            EnclosedCells = enclosedCells == null || enclosedCells.Length == 0 ? Array.Empty<RotationCell>() : (RotationCell[])enclosedCells.Clone();
             Steps = steps?.ToArray() ?? Array.Empty<RotationCompactStep>();
         }
     }

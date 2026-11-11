@@ -10,6 +10,7 @@ namespace Rotation.Battle
     {
         internal RotationCell[] Target;
         internal RotationCell[] Axis;
+        internal RotationCell[] Enclosed = Array.Empty<RotationCell>();
         internal string LevelId;
         internal RotationBoardCell[] Active, Ghost;
         internal IReadOnlyList<RotationBoardCell> Displayed;
@@ -38,6 +39,7 @@ namespace Rotation.Battle
             PieceSerial = model.PieceSerial;
             Axis = model.PresentationAxis;
             Target = model.PresentationTarget;
+            Enclosed = model.PresentationState.status == RotationRunStatus.Lost ? model.EnclosedDeadlockCells : Array.Empty<RotationCell>();
             int count = model.PresentationState.current?.shape.Length ?? 0;
             if (count > 0 && activeBuffer.Length != count)
             { activeBuffer = CreatePieceBuffer(count); ghostBuffer = CreatePieceBuffer(count); }
@@ -53,6 +55,8 @@ namespace Rotation.Battle
             PieceSerial = model.PieceSerial;
             Animation = animation; Axis = animation?.Axis ?? model.PresentationAxis;
             Target = animation?.Target ?? model.Target;
+            Enclosed = animation != null ? animation.EnclosedCells
+                : (model.PresentationState.status == RotationRunStatus.Lost ? model.EnclosedDeadlockCells : Array.Empty<RotationCell>());
             Active = animation == null && showActive ? model.ActiveCells() : Array.Empty<RotationBoardCell>();
             Ghost = animation == null && showActive ? model.Ghost() : Array.Empty<RotationBoardCell>();
             Displayed = animation?.Before ?? model.Snapshot.board.ToArray();
