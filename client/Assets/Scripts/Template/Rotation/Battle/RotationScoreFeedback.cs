@@ -36,6 +36,7 @@ namespace Rotation.Battle
         private float jetAge = -1, jetSeconds, jetPower, jetEmit, jetRing;
         private RotationScoreFlowGraphic flow;
         public bool IsBusy { get; private set; }
+        public int DisplayedScore { get; private set; }
 
         public void ValidateBindings()
         {
@@ -78,7 +79,7 @@ namespace Rotation.Battle
         {
             Cancel(); goal = Mathf.Max(1, scoreGoal); fullPlayed = score >= goal;
             progress.minValue = 0; progress.maxValue = goal;
-            progress.SetValueWithoutNotify(Mathf.Clamp(score, 0, goal));
+            SetDisplayedScore(score);
             flow?.SetFlowing(score >= goal);
             flow?.Tick(0);
         }
@@ -87,7 +88,7 @@ namespace Rotation.Battle
             if (entry.Points <= 0) return;
             Cancel();
             beforeScore = entry.ScoreBefore; afterScore = entry.ScoreAfter; credited = 0; overflowHit = false;
-            progress.SetValueWithoutNotify(Mathf.Clamp(beforeScore, 0, goal));
+            SetDisplayedScore(beforeScore);
             unit = Mathf.Max(.01f, overlay.rect.width / 480f);
             cellSize = board.CellWorldSize / Mathf.Max(.001f, overlay.lossyScale.x);
             sourceCount = Mathf.Min(starts.Length, entry.Cells.Length); diamondCount = colorCount = 0;
@@ -214,7 +215,7 @@ namespace Rotation.Battle
             for (int i = 0; i < waveCount; i++) if (waves[i].Credited != waves[i].Points) complete = false;
             if (IsBusy && complete)
             {
-                progress.SetValueWithoutNotify(Mathf.Clamp(afterScore, 0, goal));
+                SetDisplayedScore(afterScore);
                 if (!fullPlayed && afterScore >= goal) { fullPlayed = true; RotationAudioService.Play(RotationSound.Full); }
                 IsBusy = false;
             }
@@ -237,8 +238,14 @@ namespace Rotation.Battle
         }
         private void DisplayCredit()
         {
-            progress.SetValueWithoutNotify((float)Math.Min(goal, beforeScore + credited));
+            SetDisplayedScore((int)(beforeScore + credited));
             if (!overflowHit && afterScore >= goal && beforeScore + credited >= goal) Overflow();
+        }
+        private void SetDisplayedScore(int score)
+        {
+            // The bar stops at the goal; the number continues through every queued clear.
+            DisplayedScore = score;
+            if (progress != null) progress.SetValueWithoutNotify(Mathf.Clamp(score, 0, goal));
         }
         /// <summary>
         /// The award fills/spills past the goal: for 1.5s the score keeps ramming out of the bar's right end. A bow wave
@@ -347,7 +354,7 @@ namespace Rotation.Battle
         }
         public void Cancel()
         {
-            if (IsBusy && progress != null) progress.SetValueWithoutNotify(Mathf.Clamp(afterScore, 0, goal));
+            if (IsBusy) SetDisplayedScore(afterScore);
             count = scoreCount = decorationCount = sourceCount = diamondCount = colorCount = waveCount = launched = 0;
             elapsed = 0; credited = 0; IsBusy = false;
             jetAge = -1;

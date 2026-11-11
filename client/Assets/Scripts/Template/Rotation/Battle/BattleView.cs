@@ -173,15 +173,19 @@ namespace Rotation.Battle
                     itemAdVisibleMask |= 1 << i;
             }
             controller.ObserveItemAdPlacement(itemAdVisibleMask);
-            if (totalScore != null && styledScore && (!hudReady || renderedTotal != state.totalScore))
-                totalScore.SetCharArray(scoreBuffer, 0, presentation.ScoreStyle.Format(state.totalScore, scoreBuffer));
-            if (levelScore != null && (!hudReady || renderedLevel != state.levelScore)) RotationScoreStyle.SetNumber(levelScore, state.levelScore, numberBuffer);
+            // The model settles the whole chain before its animations play. Keep pending
+            // awards out of both HUD numbers until their score particles arrive.
+            int displayedLevel = visual != null && visual.Resolving ? scoreFeedback.DisplayedScore : state.levelScore;
+            int displayedTotal = state.totalScore - state.levelScore + displayedLevel;
+            if (totalScore != null && styledScore && (!hudReady || renderedTotal != displayedTotal))
+                totalScore.SetCharArray(scoreBuffer, 0, presentation.ScoreStyle.Format(displayedTotal, scoreBuffer));
+            if (levelScore != null && (!hudReady || renderedLevel != displayedLevel)) RotationScoreStyle.SetNumber(levelScore, displayedLevel, numberBuffer);
             if (goalScore != null && (!hudReady || renderedGoal != model.Goal)) RotationScoreStyle.SetNumber(goalScore, model.Goal, numberBuffer);
             if (dropCount != null && (!hudReady || renderedDrops != model.DropsRemaining)) ShowDropCount(model.DropsRemaining);
             effects.RefreshScore();
             if (hearts != null && (!hudReady || renderedLives != state.lives))
                 for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
-            renderedTotal = state.totalScore; renderedLevel = state.levelScore; renderedGoal = model.Goal;
+            renderedTotal = displayedTotal; renderedLevel = displayedLevel; renderedGoal = model.Goal;
             renderedDrops = model.DropsRemaining; renderedLives = state.lives; hudReady = true;
             current?.Render(visual != null && visual.Resolving ? null : state.current);
             string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;
