@@ -23,6 +23,7 @@ namespace Rotation.Battle
             state = new RotationRunState { randomState = seed, lives = rules.InitialLives,
                 levelIndex = index };
             events.Clear(); settlement = Settlement.None; pendingPhase = -1; resolving = false;
+            enclosedDeadlockCells = Array.Empty<Levels.RotationCell>();
             catalog.DeveloperItemsEnabled = includeLegacy;
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
             if (allItems) DevelopmentSetAllItems(includeLegacy);

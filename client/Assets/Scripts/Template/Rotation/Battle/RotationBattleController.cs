@@ -14,6 +14,7 @@ namespace Rotation.Battle
     public sealed partial class RotationBattleController : IDisposable
     {
         private const float TutorialTransitionSeconds = 2f;
+        private const float DeadlockRevealSeconds = 2.4f;
         private static readonly (KeyCode key, RotationBattleCommand command)[] Keys =
         { (KeyCode.LeftArrow, RotationBattleCommand.Left), (KeyCode.RightArrow, RotationBattleCommand.Right),
             (KeyCode.DownArrow, RotationBattleCommand.Down), (KeyCode.UpArrow, RotationBattleCommand.Rotate), (KeyCode.Space, RotationBattleCommand.HardDrop) };
@@ -452,7 +453,9 @@ namespace Rotation.Battle
             {
                 var entry = animationQueue.Dequeue();
                 PlayEventSound(entry);
-                float duration = entry.Kind == RotationBattleEventKind.Phase ? .10f : view.Presentation.Duration(entry.Kind);
+                float duration = entry.Kind == RotationBattleEventKind.Phase ? .10f
+                    : entry.Kind == RotationBattleEventKind.Lose && entry.EnclosedCells.Length > 0 ? DeadlockRevealSeconds
+                    : view.Presentation.Duration(entry.Kind);
                 if (duration <= 0) continue;
                 animation = entry; animationTime = 0; animationDuration = duration; break;
             }

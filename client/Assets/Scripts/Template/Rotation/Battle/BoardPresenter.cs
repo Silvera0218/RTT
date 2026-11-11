@@ -28,6 +28,8 @@ namespace Rotation.Battle
         private readonly RotationFallTrail trail;
         private readonly RotationFallParticles fallParticles;
         private readonly RotationScoreParticleGraphic fallGraphic;
+        private readonly RotationDeadlockGlowGraphic deadlockGlow;
+        private bool renderedDeadlock;
         private readonly RotationAxisFeedback axisFeedback = new RotationAxisFeedback();
         private Image axisPivotImage, axisInnerImage, axisGlowImage;
         private float axisGlowOpacity = 1f;
@@ -70,6 +72,10 @@ namespace Rotation.Battle
             var rect = (RectTransform)node.transform; rect.SetParent(root, false);
             rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = rect.offsetMax = Vector2.zero;
             fallGraphic = node.GetComponent<RotationScoreParticleGraphic>(); fallGraphic.raycastTarget = false;
+            var deadlockNode = new GameObject("DeadlockGlow", typeof(RectTransform), typeof(CanvasRenderer), typeof(RotationDeadlockGlowGraphic));
+            var deadlockRect = (RectTransform)deadlockNode.transform; deadlockRect.SetParent(root, false);
+            deadlockRect.anchorMin = Vector2.zero; deadlockRect.anchorMax = Vector2.one; deadlockRect.offsetMin = deadlockRect.offsetMax = Vector2.zero;
+            deadlockGlow = deadlockNode.GetComponent<RotationDeadlockGlowGraphic>(); deadlockGlow.raycastTarget = false;
         }
 
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
@@ -88,6 +94,7 @@ namespace Rotation.Battle
         internal void Prewarm(RotationBattleSimulation model)
         {
             PrepareParticles();
+            deadlockGlow.Prewarm(model.OutlineCapacity);
             // Shaft images: a full custom 7x7 shaft plus the hollow-shaft pivot marker.
             int shaft = (2 * RotationAxisGeometry.CustomRadius + 1) * (2 * RotationAxisGeometry.CustomRadius + 1) + 1;
             int outline = model.OutlineCapacity; // Four possible edges and at most one fill span per target cell.
@@ -99,6 +106,7 @@ namespace Rotation.Battle
         {
             PrepareParticles();
             PrepareContour(frame.Target);
+            deadlockGlow.Prewarm(Math.Max(8, contourRuns.Length));
             int count = fillRows.Count + contourRuns.Length + frame.Axis.Length + 1 + frame.Ghost.Length;
             for (int i = 0; i < frame.Displayed.Count; i++)
             {
@@ -179,6 +187,7 @@ namespace Rotation.Battle
             pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects();
             particlesDirty = trackParticleFrame = false; particleFrame = null;
             outlineReveal.Finish(); introLevel = null;
+            deadlockGlow.Clear(); renderedDeadlock = false;
             spawnSerial = -1; spawnLevel = null;
         }
         internal void BeginAxisTurn(bool successful) { axisFeedback.BeginTurn(successful); ApplyAxisFeedback(); }
@@ -370,6 +379,20 @@ namespace Rotation.Battle
             activeFrame = frame; activeFrameOffset = activeOffset; activeFixedDemo = fixedDemo;
             RenderActive(frame, activeOffset, fixedDemo);
             pool.End();
+            var enclosed = fixedDemo ? Array.Empty<RotationCell>() : frame.Enclosed;
+            if (enclosed != null && enclosed.Length > 0)
+            {
+                deadlockGlow.Render(enclosed, origin, size, animation != null && animation.Kind == RotationBattleEventKind.Lose, progress);
+                int topIndex = fallGraphic.transform.GetSiblingIndex() == root.childCount - 1 ? root.childCount - 2 : root.childCount - 1;
+                if (deadlockGlow.transform.GetSiblingIndex() < topIndex)
+                    deadlockGlow.rectTransform.SetAsLastSibling();
+                renderedDeadlock = true;
+            }
+            else if (renderedDeadlock)
+            {
+                deadlockGlow.Clear();
+                renderedDeadlock = false;
+            }
             RenderParticles();
         }
         private void RenderActive(RotationBoardFrame frame, float activeOffset, bool fixedDemo)
@@ -496,7 +519,7 @@ namespace Rotation.Battle
         public void Dispose()
         {
             axisFeedback.Reset(); axisPivotImage = axisInnerImage = axisGlowImage = null;
-            pool.Dispose(); UnityEngine.Object.Destroy(fallGraphic.gameObject);
+            pool.Dispose(); UnityEngine.Object.Destroy(deadlockGlow.gameObject); UnityEngine.Object.Destroy(fallGraphic.gameObject);
         }
     }
 }
