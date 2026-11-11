@@ -78,7 +78,19 @@ namespace Rotation.Telemetry
             this.write = write ?? throw new ArgumentNullException(nameof(write));
             state = string.IsNullOrEmpty(saved) ? new State() : JsonUtility.FromJson<State>(saved);
             if (state?.pending == null) throw new FormatException("Invalid pending telemetry store.");
+            // Retire legacy client logout before parsing it: only the server reports
+            // session closure. Keep every other event's original payload and identity.
+            var retained = Copy();
+            int removed = retained.pending.RemoveAll(entry => entry != null && entry.name == "role_logout");
+            bool retiredCheckpoint = retained.checkpoint != null && retained.checkpoint.name == "role_logout";
+            if (retiredCheckpoint) retained.checkpoint = null;
+            if (removed > 0 || retiredCheckpoint) Commit(retained);
             foreach (var entry in state.pending) entry.ToEvent();
+            // Unity serializes inline class nulls as objects with default fields.
+            // A cleared checkpoint can therefore reload with utc=""; it is not an
+            // event and must not reach DateTime.Parse. Only accept the entirely
+            // empty sentinel, leaving malformed real events untouched for diagnosis.
+            if (IsEmptyCheckpoint(state.checkpoint)) state.checkpoint = null;
             if (state.checkpoint != null)
             {
                 state.checkpoint.ToEvent();
@@ -86,8 +98,13 @@ namespace Rotation.Telemetry
             }
         }
 
+        private static bool IsEmptyCheckpoint(Entry entry) => entry != null
+            && string.IsNullOrEmpty(entry.name) && string.IsNullOrEmpty(entry.utc)
+            && !entry.endSession && (entry.fields == null || entry.fields.Count == 0);
+
         public void Enqueue(RotationTelemetryEventData value, bool endSession)
         {
+            if (value.EventName == "role_logout") return;
             string logId = value.Properties.TryGetValue("log_id", out var id) ? id as string : null;
             if (!string.IsNullOrEmpty(logId) && state.pending.Exists(entry => entry.fields.Exists(
                 field => field.key == "log_id" && field.value == logId))) return;
@@ -97,7 +114,7 @@ namespace Rotation.Telemetry
             Commit(next);
         }
         public void Checkpoint(RotationTelemetryEventData value)
-        { var next = Copy(); next.checkpoint = Entry.FromEvent(value, true); Commit(next); }
+        { if (value.EventName == "role_logout") return; var next = Copy(); next.checkpoint = Entry.FromEvent(value, true); Commit(next); }
         public void RemoveHead()
         { if (Count == 0) return; var next = Copy(); next.pending.RemoveAt(0); Commit(next); }
         public void ClearCheckpoint()

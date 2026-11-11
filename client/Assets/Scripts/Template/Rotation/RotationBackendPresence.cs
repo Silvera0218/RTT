@@ -67,7 +67,9 @@ namespace Rotation
             if (paused == value) return Task.CompletedTask;
             paused = value;
             nextAccount = nextRole = 0;
-            return value ? CloseRoleAsync() : Task.CompletedTask;
+            // Like beetle, hiding suspends heartbeats without ending the role session.
+            // Resume checks the existing session; the server owns timeout expiry.
+            return Task.CompletedTask;
         }
 
         public Task StopAsync()

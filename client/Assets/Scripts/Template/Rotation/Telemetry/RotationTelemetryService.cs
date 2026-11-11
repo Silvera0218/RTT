@@ -28,7 +28,6 @@ namespace Rotation.Telemetry
         private int challengeCount;
         private int activePveLevel;
         private bool disposed;
-        private string sessionLogId;
         private bool sessionEnded;
         private bool applicationPaused;
         private int sessionBestPoints, sessionBestLevel;
@@ -78,7 +77,6 @@ namespace Rotation.Telemetry
             accountReady = true;
             attribution?.SetAccount(account);
             challengeActive = false; activePveLevel = 0; pveAdCount = 0;
-            sessionLogId = Guid.NewGuid().ToString("N");
             sessionEnded = false;
             sessionBestPoints = sessionBestLevel = 0;
             try { sink.SetAccount(account.PlayerId); } catch (Exception e) { diagnostic("Telemetry account binding failed: " + e.GetType().Name); }
@@ -144,22 +142,16 @@ namespace Rotation.Telemetry
 
         public void RecordRoleLogout(int onlineDurationSeconds, int bestPoints, int bestLevel)
         {
+            // Compatibility entry point: only close the local clock. Backend presence
+            // owns logout reporting, including timeout recovery when the app is killed.
             if (disposed || !accountReady || sessionEnded) return;
             if (context is IRotationTelemetryOnlineTime onlineTime)
             {
                 try { onlineTime.EndOnlineSession(); }
                 catch (Exception e) { diagnostic("Telemetry online time save failed: " + e.GetType().Name); }
-                onlineDurationSeconds = onlineTime.SessionOnlineSeconds;
             }
             UpdateSessionBest(bestPoints, bestLevel);
-            if (!TryCreateEvent(RotationTelemetryEventCatalog.RoleLogout, LogoutProperties(onlineDurationSeconds), out var value, sessionLogId)) return;
-            try
-            {
-                if (sink is IRotationTelemetrySessionSink sessions) sessions.EndSession(value);
-                else sink.Track(value);
-                sessionEnded = true;
-            }
-            catch (Exception error) { diagnostic("Telemetry logout retained in session checkpoint: " + error.GetType().Name); }
+            sessionEnded = true;
         }
 
         private void UpdateSessionBest(int points, int level)
@@ -167,25 +159,16 @@ namespace Rotation.Telemetry
             sessionBestPoints = Math.Max(sessionBestPoints, points);
             sessionBestLevel = Math.Max(sessionBestLevel, level);
         }
-        private Dictionary<string, object> LogoutProperties(int duration) => new Dictionary<string, object>
-        {
-            { "online_duration", Math.Max(0, duration) },
-            { "best_points", sessionBestPoints }, { "best_level", sessionBestLevel },
-        };
         public void CheckpointSession(int bestPoints, int bestLevel, bool captureWhilePaused = false)
         {
             if (disposed || !accountReady || sessionEnded || applicationPaused && !captureWhilePaused) return;
             UpdateSessionBest(bestPoints, bestLevel);
             try
             {
-                int duration = 0;
                 if (context is IRotationTelemetryOnlineTime onlineTime)
                 {
-                    onlineTime.SaveOnlineTime(); duration = onlineTime.SessionOnlineSeconds;
+                    onlineTime.SaveOnlineTime();
                 }
-                if (sink is IRotationTelemetrySessionSink sessions
-                    && TryCreateEvent(RotationTelemetryEventCatalog.RoleLogout, LogoutProperties(duration), out var value, sessionLogId))
-                    sessions.CheckpointSession(value);
             }
             catch (Exception error) { diagnostic("Telemetry session checkpoint failed: " + error.GetType().Name); }
         }

@@ -25,7 +25,7 @@ namespace Rotation.Telemetry
         private readonly Action<string> write;
         private readonly HashSet<string> identities = new HashSet<string>(StringComparer.Ordinal);
         [Serializable] private sealed class Envelope { public string eventJson; }
-        [Serializable] private sealed class EventIdentity { public string log_id; }
+        [Serializable] private sealed class EventIdentity { public string log_id, event_name; }
         public int Count => state.pending.Count;
         public string Head => Count == 0 ? null : state.pending[0];
 
@@ -35,6 +35,11 @@ namespace Rotation.Telemetry
             state = string.IsNullOrEmpty(saved) ? new State() : JsonUtility.FromJson<State>(saved);
             if (state == null || state.pending == null || state.pending.Exists(string.IsNullOrEmpty))
                 throw new FormatException("Invalid telemetry outbox.");
+            var retained = Copy();
+            int removed = retained.pending.RemoveAll(IsClientLogout);
+            bool retiredSession = IsClientLogout(retained.session);
+            if (retiredSession) retained.session = null;
+            if (removed > 0 || retiredSession) Commit(retained);
             foreach (string data in state.pending) identities.Add(Identity(data));
             if (!string.IsNullOrEmpty(state.session))
             {
@@ -51,6 +56,7 @@ namespace Rotation.Telemetry
         public void Enqueue(string data)
         {
             if (string.IsNullOrEmpty(data)) throw new ArgumentException("Empty telemetry envelope.");
+            if (IsClientLogout(data)) return;
             string id = Identity(data);
             if (identities.Contains(id)) return;
             if (Count >= Capacity) throw new InvalidOperationException("Telemetry outbox is full; existing events retained.");
@@ -59,10 +65,12 @@ namespace Rotation.Telemetry
         }
         public void Checkpoint(string data)
         {
+            if (IsClientLogout(data)) return;
             var next = Copy(); next.session = data; Commit(next);
         }
         public void EndSession(string data)
         {
+            if (IsClientLogout(data)) return;
             var next = Copy();
             string id = Identity(data);
             if (!identities.Contains(id)) next.pending.Add(data);
@@ -83,6 +91,16 @@ namespace Rotation.Telemetry
             var next = Copy(); next.pending.RemoveAt(0); next.pending.Add(data); Commit(next);
         }
         private State Copy() => new State { pending = new List<string>(state.pending), session = state.session };
+        private static bool IsClientLogout(string data)
+        {
+            if (string.IsNullOrEmpty(data)) return false;
+            try
+            {
+                var envelope = JsonUtility.FromJson<Envelope>(Encoding.UTF8.GetString(Convert.FromBase64String(data)));
+                return JsonUtility.FromJson<EventIdentity>(envelope.eventJson)?.event_name == "role_logout";
+            }
+            catch { return false; } // Do not discard unidentifiable data as part of this migration.
+        }
         private static string Identity(string data)
         {
             try
