@@ -9337,6 +9337,7 @@ MonoBehaviour:
   - {fileID: 8184354946919458793}
   - {fileID: 5901354198590800080}
   - {fileID: 4505544919281894846}
+  spineClearBurst: 1
 --- !u!114 &920210000000000001
 MonoBehaviour:
   m_ObjectHideFlags: 0
