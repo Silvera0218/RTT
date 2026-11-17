@@ -40,6 +40,7 @@ namespace Rotation.Battle
         private readonly PointerSample[] pointer = new PointerSample[2];
         private KeySample[] keys;
         private InputSourceFrame frame;
+        private InputSourceFrame rawFrame;
         private int capturedFrame;
         private bool captured, ownsPointer;
         private int primaryId;
@@ -51,7 +52,19 @@ namespace Rotation.Battle
         public RotationBattleInputSource(IInputSource source, IPointerBlocker blocker = null, float wheelStep = .06f)
         { this.source = source; zoom = new RotationViewZoomGesture(blocker, wheelStep); }
         public void CancelZoomGesture() { zoom.Cancel(); ownsPointer = false; }
-        public bool CanPress(int id) { Capture(); return ownsPointer && primaryId == id; }
+        public bool CanPress(int id)
+        {
+            Capture();
+            if (zoom.SuppressPointer) return false;
+            // UI buttons own their contacts independently from the board's primary pointer.
+            for (int i = 0; i < rawFrame.PointerCount; i++)
+            {
+                var sample = rawFrame.GetPointer(i);
+                if (sample.PointerId == id && sample.Phase != PointerPhase.Ended && sample.Phase != PointerPhase.Canceled)
+                    return true;
+            }
+            return false;
+        }
         public bool IsKeyHeld(UnityEngine.KeyCode key)
         {
             var sampled = Capture();
@@ -62,7 +75,7 @@ namespace Rotation.Battle
         public InputSourceFrame Capture()
         {
             if (captured && capturedFrame == FrameId) return frame;
-            var raw = source.Capture();
+            var raw = rawFrame = source.Capture();
             HasActivity = raw.PointerCount > 0 || raw.ScrollDelta != 0;
             for (int i = 0; i < raw.KeyCount; i++) HasActivity |= raw.GetKey(i).IsHeld;
             zoom.Capture(raw);
@@ -103,8 +116,9 @@ namespace Rotation.Battle
     {
         private readonly IPointerBlocker blocker;
         private readonly float wheelStep;
-        private readonly HashSet<int> eligible = new HashSet<int>();
+        private readonly List<int> eligible = new List<int>(10);
         private bool multiTouch;
+        private bool waitForRelease;
         private int firstId = -1, secondId = -1;
         private float previousDistance;
         public float Factor { get; private set; } = 1;
@@ -115,24 +129,30 @@ namespace Rotation.Battle
         public void Capture(InputSourceFrame frame)
         {
             Factor = 1;
+            PruneContacts(frame);
             int active = 0, candidates = 0;
             PointerSample first = default, second = default;
             for (int i = 0; i < frame.PointerCount; i++)
             {
                 var pointer = frame.GetPointer(i);
                 if (pointer.Device != PointerDevice.Touch) continue;
-                if (pointer.Phase == PointerPhase.Ended || pointer.Phase == PointerPhase.Canceled)
-                { eligible.Remove(pointer.PointerId); continue; }
+                if (pointer.Phase == PointerPhase.Ended || pointer.Phase == PointerPhase.Canceled) continue;
                 active++;
-                if (pointer.Phase == PointerPhase.Began && !Blocked(pointer)) eligible.Add(pointer.PointerId);
-                if (!eligible.Contains(pointer.PointerId) || Blocked(pointer)) continue;
+                bool began = pointer.Phase == PointerPhase.Began;
+                if (!began && !eligible.Contains(pointer.PointerId)) continue;
+                // One UI hit test per candidate; contacts that began outside the board stay excluded.
+                if (Blocked(pointer)) continue;
+                if (began) eligible.Add(pointer.PointerId);
                 if (candidates == 0 || pointer.PointerId < first.PointerId)
                 { second = first; first = pointer; }
                 else if (candidates == 1 || pointer.PointerId < second.PointerId) second = pointer;
                 candidates++;
             }
-            SuppressPointer = multiTouch || active >= 2;
-            multiTouch = SuppressPointer && active > 0;
+            // Only contacts that began on the board can take over normal controls.
+            // Keep a pinch consumed until its board contacts end, even if one leaves the board.
+            multiTouch = (multiTouch || candidates >= 2) && eligible.Count > 0;
+            waitForRelease &= active > 0;
+            SuppressPointer = multiTouch || waitForRelease;
             if (candidates >= 2)
             {
                 float distance = Vector2.Distance(first.Position, second.Position);
@@ -148,10 +168,27 @@ namespace Rotation.Battle
                     Factor = (float)Math.Pow(1 + wheelStep, frame.ScrollDelta);
             }
         }
+        private void PruneContacts(InputSourceFrame frame)
+        {
+            // Some platform transitions omit Ended/Canceled. A recycled ID also needs fresh ownership.
+            for (int i = eligible.Count - 1; i >= 0; i--)
+            {
+                bool present = false;
+                for (int j = 0; j < frame.PointerCount; j++)
+                {
+                    var pointer = frame.GetPointer(j);
+                    if (pointer.Device == PointerDevice.Touch && pointer.PointerId == eligible[i]
+                        && (pointer.Phase == PointerPhase.Moved || pointer.Phase == PointerPhase.Stationary))
+                    { present = true; break; }
+                }
+                if (!present) eligible.RemoveAt(i);
+            }
+            if (eligible.Count == 0) multiTouch = false;
+        }
         public void Cancel()
         {
             eligible.Clear(); previousDistance = 0; firstId = secondId = -1;
-            multiTouch = SuppressPointer = true; Factor = 1;
+            multiTouch = false; waitForRelease = SuppressPointer = true; Factor = 1;
         }
     }
 }
