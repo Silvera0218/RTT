@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using MiniGameKit.UI;
 using TMPro;
 using UnityEngine;
@@ -12,7 +11,7 @@ namespace Rotation
     public sealed class MainView : MonoBehaviour, IUIViewLifecycle
     {
         [SerializeField] private Button continueButton, restartButton, settingButton;
-        [SerializeField] private TMP_Text restartText, bestScoreText, levelText, scoreText;
+        [SerializeField] private TMP_Text restartText;
         [SerializeField] private Image[] levelDigits;
         [SerializeField] private Image avatarImage;
         [SerializeField] private RectTransform avatarTarget;
@@ -35,9 +34,6 @@ namespace Rotation
             RequireBinding(restartButton, nameof(restartButton));
             RequireBinding(settingButton, nameof(settingButton));
             RequireBinding(restartText, nameof(restartText));
-            RequireBinding(bestScoreText, nameof(bestScoreText));
-            RequireBinding(levelText, nameof(levelText));
-            RequireBinding(scoreText, nameof(scoreText));
             if (levelDigits == null || levelDigits.Length != 2)
                 throw new InvalidOperationException("MainView.levelDigits must contain Tens and Ones.");
             for (int i = 0; i < levelDigits.Length; i++) RequireBinding(levelDigits[i], "levelDigits[" + i + "]");
@@ -55,8 +51,7 @@ namespace Rotation
             Unbind();
             RequireBinding(settingButton, nameof(settingButton));
             resources.Check(continueButton, nameof(continueButton)); resources.Check(restartButton, nameof(restartButton));
-            resources.Check(restartText, nameof(restartText)); resources.Check(bestScoreText, nameof(bestScoreText));
-            resources.Check(levelText, nameof(levelText)); resources.Check(scoreText, nameof(scoreText));
+            resources.Check(restartText, nameof(restartText));
             usableDigits = levelDigits != null && levelDigits.Length == 2 && levelDigits[0] != null
                 && levelDigits[1] != null && levelDigits[0] != levelDigits[1];
             if (!usableDigits) resources.Error("levelDigits", "Expected two different Images; digit display is skipped.");
@@ -72,7 +67,6 @@ namespace Rotation
                     if (digits[i] == null) resources.Error("num_" + i, "MainUI sprite unavailable; its display is skipped.");
                 }
                 continueGame = resume; restartGame = restart; openSettings = settings;
-                if (bestScoreText != null) bestScoreText.enabled = true;
                 if (continueButton != null) continueButton.onClick.AddListener(Continue);
                 if (restartButton != null) restartButton.onClick.AddListener(Restart);
                 if (settingButton != null) settingButton.onClick.AddListener(Settings);
@@ -85,13 +79,10 @@ namespace Rotation
         {
             hasProgress = progress.HasProgress;
             if (restartText != null) restartText.text = hasProgress ? "重新开始" : "开始游戏";
-            if (bestScoreText != null) bestScoreText.text = progress.BestScore.ToString(CultureInfo.InvariantCulture);
-            if (levelText != null) { levelText.text = hasProgress ? progress.LevelNumber == 0 ? "第0关 · 新手引导" : "第" + progress.LevelNumber.ToString(CultureInfo.InvariantCulture) + "关" : string.Empty; levelText.gameObject.SetActive(hasProgress); }
-            if (scoreText != null) { scoreText.text = hasProgress ? progress.TotalScore.ToString(CultureInfo.InvariantCulture) + "分" : string.Empty; scoreText.gameObject.SetActive(hasProgress); }
             int number = progress.DisplayLevelNumber;
             UpdateButtons();
             if (!usableDigits) return;
-            // The prefab has two decorative digit slots; levelText displays the full number.
+            // The prefab has two decorative digit slots.
             // Do not show a false "99" or index past the digit atlas for larger level numbers.
             if (number > 99)
             {

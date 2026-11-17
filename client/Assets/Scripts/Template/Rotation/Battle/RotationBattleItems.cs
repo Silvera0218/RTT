@@ -27,6 +27,7 @@ namespace Rotation.Battle
             RescueHintSlot = -1;
             enclosedDeadlockCells = Array.Empty<RotationCell>();
             state = previous;
+            InvalidateTargets();
             events.Clear(); settlement = Settlement.None; pendingPhase = -1;
             CancelDeadlockCheck(); deadlockDirty = true;
         }
@@ -75,7 +76,7 @@ namespace Rotation.Battle
         {
             PrepareCollision();
             bool missing = false;
-            foreach (var cell in CurrentPhase.cells) if (!collision.Contains(cell)) { missing = true; break; }
+            foreach (var cell in RemainingTargets) if (!collision.Contains(cell)) { missing = true; break; }
             if (!missing) return false;
             // Eligibility needs only one empty neighbouring cell, not a sorted spread result.
             if (state.board.Count == 0)
@@ -98,6 +99,7 @@ namespace Rotation.Battle
             if (!ItemsEnabled) return false;
             var item = catalog.Get(id);
             if (state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
+            if (item.Effect == RotationItemEffect.Diamond) return false;
             if (!catalog.IsVisible(id) || (!itemDemonstration && !catalog.IsUnlocked(item, state.levelIndex))) return false;
             if (item.Special) return !state.current.IsCement && !state.current.IsWater && item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
@@ -331,16 +333,10 @@ namespace Rotation.Battle
                     foreach (var c in state.board) if (!c.IsCement && c.color == color && !c.mirror) c.diamondMultiplier = Math.Max(c.diamondMultiplier, item.Amount);
                     break;
                 case RotationItemEffect.Blast:
-                    int snapshot = state.levelScore;
                     var removed = state.board.Where(c => !c.IsCement && c.color == color && !c.mirror).ToArray();
                     RemoveBoardCells(c => !c.IsCement && c.color == color && !c.mirror);
                     int points = Score(removed, out var breakdown);
-                    // Compound the configured percentage, then round once, as in v5.
-                    var denominator = System.Numerics.BigInteger.Pow(100, removed.Length);
-                    var growth = System.Numerics.BigInteger.Pow(100 + item.Amount, removed.Length) - denominator;
-                    int extra = checked((int)(((System.Numerics.BigInteger)snapshot * growth * 2 + denominator) / (denominator * 2)));
-                    state.totalScore = checked(state.totalScore + extra); state.levelScore = checked(state.levelScore + extra);
-                    Emit(RotationBattleEventKind.Clear, before, removed, points: checked(points + extra), effect: item.Effect, scoreBreakdown: breakdown.WithBlast(extra), clearSource: RotationClearSource.Blast); compact = true; break;
+                    Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: item.Effect, scoreBreakdown: breakdown, clearSource: RotationClearSource.Blast); compact = true; break;
             }
             // Landing powers are single-use; persistent diamond/mirror marks live on cells.
             foreach (var c in state.board) if (ids.Contains(c.id)) c.effectId = null;
@@ -369,14 +365,12 @@ namespace Rotation.Battle
             var breakdown = default(RotationScoreBreakdown);
             if (batch.Length > 0)
             {
-                points = Score(batch, out breakdown);
-                int extra = RotationBattleRules.Round(batch.Length * Math.Min(3, batch.Length / 3) * rules.PointsPerCell
-                    * (1 + rules.ComboStep * (Math.Max(state.chain, state.clearStreak) - 1)));
-                state.totalScore = checked(state.totalScore + extra); state.levelScore = checked(state.levelScore + extra); points += extra;
-                breakdown = breakdown.WithHeavy(extra);
+                points = Score(removed, out breakdown);
+
             }
             Emit(RotationBattleEventKind.Clear, before, batch, points: points, effect: item.Effect, scoreBreakdown: breakdown);
             Compact();
+            ApplyTargetPhase();
             double mean = landed.Count > 0 ? landed.Average(c => (double)c.x) : 0;
             int direction = item.RetainTorque ? mean >= rules.TorqueThreshold ? -1 : mean <= -rules.TorqueThreshold ? 1 : 0 : 0;
             if (CheckClear() || Complete()) return;

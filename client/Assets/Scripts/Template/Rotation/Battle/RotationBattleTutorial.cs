@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Rotation.Levels;
@@ -60,7 +60,7 @@ namespace Rotation.Battle
             var model = new RotationBattleSimulation(document, rules, 42u, catalog);
             if (!rules.InBounds(-2, -2) || !rules.InBounds(2, 7) || rules.TorqueThreshold > 1.5)
                 throw new InvalidOperationException("当前场地或重心阈值无法运行固定新手残局。");
-            model.state = new RotationRunState { randomState = 42u, lives = rules.InitialLives,
+            model.state = new RotationRunState { version = 2, randomState = 42u, lives = rules.InitialLives,
                 tutorialStep = RotationTutorialStep.Rotate, next = "O" };
             var colors = new[] { "L", "J", "S" };
             foreach (var cell in TutorialLevel.phases[0].cells)

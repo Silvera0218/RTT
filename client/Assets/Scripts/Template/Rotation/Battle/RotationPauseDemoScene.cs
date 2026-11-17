@@ -73,7 +73,7 @@ namespace Rotation.Battle
             state.next = "I"; state.bag = new List<string> { "I", "O", "T", "L", "J", "S", "Z" };
             state.current = new RotationPiece { type = "I", color = "T", shape = RotationShapes.Get("I"), x = 0, y = 5 };
             state.lives = rules.InitialLives;
-            state.totalScore = state.levelScore = item?.Effect == RotationItemEffect.Blast ? 1000 : 0;
+            state.targetProgress = 0;
             void Cell(int x, int y, string color) => state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = x, y = y, color = color });
             Cell(-1,0,"T"); Cell(1,0,"L"); Cell(-1,-1,"T"); Cell(0,-1,"T"); Cell(1,-1,"L");
             if (item?.Effect == RotationItemEffect.Dye) state.current.color = "I";
@@ -99,7 +99,7 @@ namespace Rotation.Battle
             var initial = model.Snapshot;
             var steps = new List<RotationPauseDemoStep>();
             string Numbers(RotationRunState value) => "生命 " + value.lives + "  次数 "
-                + (document.levels[stage].Drops + value.extraDrops - value.dropsUsed) + "  分数 " + value.levelScore;
+                + (document.levels[stage].Drops + value.extraDrops - value.dropsUsed) + "  目标完成 " + value.targetProgress;
             void Hold(float seconds, string label, bool active = true)
                 => steps.Add(new RotationPauseDemoStep(new RotationBoardFrame(model, showActive: active), seconds, label + "\n" + Numbers(model.Snapshot)));
             void Events()

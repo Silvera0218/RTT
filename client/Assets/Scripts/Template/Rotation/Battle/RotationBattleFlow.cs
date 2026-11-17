@@ -48,7 +48,7 @@ namespace Rotation.Battle
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("BattleFlow");
         public RotationBattleFlow(IUIViewLoader loader, IUISpriteAtlasService atlases, ILoadingOverlayService loading, DataManager data, EventSystem eventSystem, RotationSettingsService settings, RotationTelemetryService telemetry)
         { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.settings = settings ?? throw new ArgumentNullException(nameof(settings)); this.telemetry = telemetry ?? throw new ArgumentNullException(nameof(telemetry)); }
-        public void BindMain(MainView main, SpriteAtlas mainAtlas)
+        internal Func<RotationBattleSaveService.CloudSlot[], bool, RotationBattleSaveService.CloudSlot[]> PrepareSaveMigration()
         {
             levels = data.GetContainer<RotationLevelConfigContainer>().CreateSnapshot();
             var constants = data.GetContainer<ConstCfgs>();
@@ -62,8 +62,13 @@ namespace Rotation.Battle
                 .OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => "rotation.battle." + p.Key.Substring("rotation_battle_".Length) + "=" + p.Value.value));
             saves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items);
-            CheckpointTelemetrySession();
             tutorialSaves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items, tutorial: true);
+            return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
+        }
+        public void BindMain(MainView main, SpriteAtlas mainAtlas)
+        {
+            if (saves == null) PrepareSaveMigration();
+            CheckpointTelemetrySession();
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
             main.BindProfile(LocalAccountPrefs.CurrentAccountName, telemetry.UpdateRoleName);
@@ -89,7 +94,7 @@ namespace Rotation.Battle
             if (!saves.TutorialCompleted && read != RotationSaveReadResult.Valid
                 && tutorialSaves.Read(out var guide) == RotationSaveReadResult.Valid)
             { state = guide; read = RotationSaveReadResult.Valid; }
-            main.Render(new RotationMainProgress(read == RotationSaveReadResult.Valid ? state : null, saves.BestTotalScore));
+            main.Render(new RotationMainProgress(read == RotationSaveReadResult.Valid ? state : null));
         }
         private void Continue() => Enter(false);
         private void Restart() => Enter(true);
@@ -163,8 +168,16 @@ namespace Rotation.Battle
                     if (!restart) return;
                     state = null; restartRun = true;
                 }
-                if (restartRun) state = null;
-                else if (!new RotationMainProgress(state, saves.BestTotalScore).HasProgress)
+                if (restartRun && read == RotationSaveReadResult.Valid && state != null
+                    && state.tutorialStep == RotationTutorialStep.None
+                    && (state.status == RotationRunStatus.Lost || state.status == RotationRunStatus.Playing))
+                {
+                    var retry = new RotationBattleSimulation(levels, rules, state, items).BuildLevelStart(state, state.levelIndex, false);
+                    if (!saves.Save(retry)) throw new InvalidOperationException("本关重开未能保存：" + saves.LastError);
+                    state = retry;
+                }
+                else if (restartRun) state = null;
+                else if (!new RotationMainProgress(state).HasProgress)
                 { RefreshMain(); return; }
                 while (true)
                 {
@@ -288,8 +301,8 @@ namespace Rotation.Battle
                 {
                     int totalChallenge = state == null ? saves.BeginChallenge() : saves.TotalChallenges;
                     if (totalChallenge <= 0) totalChallenge = saves.BeginChallenge();
-                    telemetry.RecordChallengeStart(totalChallenge, saves.BestTotalScore, saves.BestLevel);
-                    telemetry.RecordPveStart(model.Snapshot.levelIndex + 1);
+                    telemetry.RecordChallengeStart(totalChallenge, 0, saves.BestLevel);
+                    if (model.Status == RotationRunStatus.Playing) telemetry.RecordPveStart(model.Snapshot.levelIndex + 1);
                 }
                 else
                 {
@@ -426,19 +439,24 @@ namespace Rotation.Battle
                     return;
                 }
                 var owner = controller;
-                var action = await ShowSettlement(owner, token);
-                if (disposed || owner != controller) return;
-                if (action != SettleAction.Revive && action != SettleAction.NextLevel) RecordPveEnd(owner);
-                switch (action)
+                while (!disposed && owner == controller)
                 {
-                    case SettleAction.NextLevel: break;
-                    case SettleAction.Restart:
-                        telemetry.RecordChallengeEnd(owner.Snapshot.totalScore, owner.Snapshot.levelIndex + 1, owner.AdCounts,
-                            saves.BestTotalScore, saves.BestLevel);
-                        Start(null);
-                        break;
-                    case SettleAction.ReturnHall: Leave(); break;
-                    case SettleAction.Revive: controller.Resume(); break;
+                    var action = await ShowSettlement(owner, token);
+                    if (disposed || owner != controller) return;
+                    if (action == SettleAction.Restart)
+                    {
+                        // End the old attempt before beginning the same level again; the run counter is unchanged.
+                        var failed = owner.Snapshot;
+                        if (!owner.TryRetryCurrentLevel(out string error))
+                        { await Choice("保存失败", error, "返回结算", null, token); continue; }
+                        telemetry.RecordPveEnd(failed.levelIndex + 1, 0, 0, false, failed.levelRevives);
+                        telemetry.RecordPveStart(failed.levelIndex + 1);
+                        owner.Resume(); return;
+                    }
+                    if (action != SettleAction.Revive && action != SettleAction.NextLevel) RecordPveEnd(owner);
+                    if (action == SettleAction.ReturnHall) Leave();
+                    else if (action == SettleAction.Revive) controller.Resume();
+                    return;
                 }
             }
             catch (OperationCanceledException) { if (!disposed && controller == dialogOwner) Leave(); }
@@ -508,25 +526,40 @@ namespace Rotation.Battle
                     if (!display.Success) telemetry.RecordAdPlacementShown(RotationTelemetryAdTriggerIds.Revive);
                     var ads = new RotationReviveAdAdapter(RewardedAdServiceFactory.Create(view.AdSettings, false),
                         RotationPlatform.Current == RotationPlatformKind.Wechat);
+                    // The credit belongs to this failure settlement and survives a declined save retry.
+                    var reviveRetry = new RotationItemAdRetry();
                     if (!display.Success) ads.Preload();
                     while (true)
                     {
                         action = await view.WaitForActionAsync(request.Token);
                         if (action != SettleAction.Revive) break;
+                        bool revived = false;
                         try
                         {
-                            telemetry.RecordAdClicked(RotationTelemetryAdTriggerIds.Revive);
-                            var result = await ads.ShowAsync(request.Token);
-                            if (result == RewardedAdResult.Completed) owner.CountAdvertisement();
-                            telemetry.RecordAdvertisementPlay(RotationTelemetryAdTriggerIds.Revive, ToPlayResult(result));
-                            await view.WaitForForegroundAsync(request.Token);
-                            if (disposed || controller != owner || settle != lease || owner.Snapshot.status != RotationRunStatus.Lost)
-                                throw new OperationCanceledException();
-                            if (result == RewardedAdResult.Completed && owner.TryRevive()) return SettleAction.Revive;
-                            Debug.LogWarning("[Rotation.Revive] Reward not granted: " + result);
+                            await reviveRetry.RunAsync("revive", async adToken =>
+                            {
+                                try { telemetry.RecordAdClicked(RotationTelemetryAdTriggerIds.Revive); }
+                                catch (Exception error) { Debug.LogWarning("[Rotation.Revive.Telemetry] " + error); }
+                                var result = await ads.ShowAsync(adToken);
+                                adToken.ThrowIfCancellationRequested();
+                                if (disposed || controller != owner || settle != lease) throw new OperationCanceledException();
+                                if (result == RewardedAdResult.Completed) owner.CountAdvertisement();
+                                // Tracking failures must not discard an already earned reward.
+                                try { telemetry.RecordAdvertisementPlay(RotationTelemetryAdTriggerIds.Revive, ToPlayResult(result)); }
+                                catch (Exception error) { Debug.LogWarning("[Rotation.Revive.Telemetry] " + error); }
+                                if (result != RewardedAdResult.Completed) Debug.LogWarning("[Rotation.Revive] Reward not granted: " + result);
+                                return result == RewardedAdResult.Completed;
+                            }, view.WaitForForegroundAsync,
+                            () => !disposed && controller == owner && settle == lease && owner.Snapshot.status == RotationRunStatus.Lost,
+                            owner.TrySaveRevive,
+                            () => { revived = true; owner.PresentRevive(); },
+                            retryToken => Choice("复活保存失败", "进度暂未保存，仍停留在失败结算。本次广告资格已保留，重试无需再看广告。",
+                                "重试保存", "返回结算", retryToken), request.Token);
                         }
                         catch (OperationCanceledException) { throw; }
                         catch (Exception error) { Debug.LogError("[Rotation.Revive] " + error); }
+                        // A presentation error cannot consume the reward twice or leave the old failure page active.
+                        if (revived) return SettleAction.Revive;
                         view.SetBusy(false);
                     }
                 }
@@ -558,11 +591,10 @@ namespace Rotation.Battle
         {
             var info = owner.SettlementData;
             string message = info.Success ? "本关完成" : info.Reason;
-            message += "\n本轮总分：" + info.TotalScore;
             if (info.Success && !info.CanAdvance)
             { await Choice("本轮完成", message, "返回大厅", null, token); return SettleAction.ReturnHall; }
             bool proceed = await Choice(info.Success ? "本关完成" : "本轮结束", message,
-                info.CanAdvance ? "下一关" : "重新开始本轮", "返回大厅", token);
+                info.CanAdvance ? "下一关" : "重新开始本关", "返回大厅", token);
             return !proceed ? SettleAction.ReturnHall : info.CanAdvance ? SettleAction.NextLevel : SettleAction.Restart;
         }
         private async Task<bool> Choice(string title, string message, string primary, string secondary, CancellationToken token)
@@ -597,8 +629,8 @@ namespace Rotation.Battle
             {
                 var state = owner.Snapshot;
                 RecordPveEnd(owner);
-                telemetry.RecordChallengeEnd(state.totalScore, state.levelIndex + 1, owner.AdCounts,
-                    saves.BestTotalScore, saves.BestLevel);
+                telemetry.RecordChallengeEnd(0, state.levelIndex + 1, owner.AdCounts,
+                    0, saves.BestLevel);
             }
             request?.Cancel(); pausePage?.Dispose(); page?.Dispose(); owner?.Dispose();
             if (fluidTransition != null)
@@ -621,7 +653,7 @@ namespace Rotation.Battle
             var state = owner.Snapshot;
             if (state.status != RotationRunStatus.Lost && state.status != RotationRunStatus.LevelComplete
                 && state.status != RotationRunStatus.Won) telemetry.RecordPveExit();
-            telemetry.RecordPveEnd(state.levelIndex + 1, state.levelScore, owner.Goal,
+            telemetry.RecordPveEnd(state.levelIndex + 1, 0, 0,
                 state.status == RotationRunStatus.LevelComplete || state.status == RotationRunStatus.Won,
                 owner.RevivesNumber);
         }

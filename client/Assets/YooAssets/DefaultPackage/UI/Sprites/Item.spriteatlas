@@ -45,14 +45,13 @@ SpriteAtlas:
     secondaryTextureSettings: {}
     variantMultiplier: 1
     packables:
-    - {fileID: 21300000, guid: cfd2904c708b4c0caf052c06ab43ad16, type: 3}
-    - {fileID: 21300000, guid: 4f12673bd086447eb7ae944eb7bbd3db, type: 3}
     - {fileID: 21300000, guid: 358fd24f32097094bbae91986f5c4f18, type: 3}
     - {fileID: 21300000, guid: a2340b89a3c46fc4c9c1a9c97b5f51be, type: 3}
-    - {fileID: 21300000, guid: dba6128b82a92b94581e2560fb08ca60, type: 3}
     - {fileID: 21300000, guid: 6fff1159ee7b1534f942d77fdc890b3e, type: 3}
     - {fileID: 21300000, guid: a91fcd0a6bc6d024db02c5e81c421e41, type: 3}
     - {fileID: 21300000, guid: 72193075959bd664189f7da544197353, type: 3}
+    - {fileID: 21300000, guid: cfd2904c708b4c0caf052c06ab43ad16, type: 3}
+    - {fileID: 21300000, guid: 4f12673bd086447eb7ae944eb7bbd3db, type: 3}
     - {fileID: 21300000, guid: 53dfbd298454ff94abb40c4312edc089, type: 3}
     - {fileID: 21300000, guid: 75f2e4f910d2c6c44ab11fcc259f64f4, type: 3}
     - {fileID: 21300000, guid: b33b207d6b8ca53459849530a0c1ba7f, type: 3}
@@ -62,52 +61,10 @@ SpriteAtlas:
     bindAsDefault: 0
     isAtlasV2: 0
     cachedData: {fileID: 0}
-    packedSpriteRenderDataKeys:
-    - 50ddb374f6212924cad5c29bd398c14a: 21300000
-    - 72193075959bd664189f7da544197353: 21300000
-    - 525ca4b70bad6584eb5fb9a1eff3837e: 21300000
-    - 53dfbd298454ff94abb40c4312edc089: 21300000
-    - 6fff1159ee7b1534f942d77fdc890b3e: 21300000
-    - a2340b89a3c46fc4c9c1a9c97b5f51be: 21300000
-    - 75f2e4f910d2c6c44ab11fcc259f64f4: 21300000
-    - a91fcd0a6bc6d024db02c5e81c421e41: 21300000
-    - 4f12673bd086447eb7ae944eb7bbd3db: 21300000
-    - dba6128b82a92b94581e2560fb08ca60: 21300000
-    - cfd2904c708b4c0caf052c06ab43ad16: 21300000
-    - 3be13e5d8d28fe84f84c3c126358f5e6: 21300000
-    - b33b207d6b8ca53459849530a0c1ba7f: 21300000
-    - 358fd24f32097094bbae91986f5c4f18: 21300000
+    packedSpriteRenderDataKeys: []
   m_MasterAtlas: {fileID: 0}
-  m_PackedSprites:
-  - {fileID: 21300000, guid: 50ddb374f6212924cad5c29bd398c14a, type: 3}
-  - {fileID: 21300000, guid: 72193075959bd664189f7da544197353, type: 3}
-  - {fileID: 21300000, guid: 525ca4b70bad6584eb5fb9a1eff3837e, type: 3}
-  - {fileID: 21300000, guid: 53dfbd298454ff94abb40c4312edc089, type: 3}
-  - {fileID: 21300000, guid: 6fff1159ee7b1534f942d77fdc890b3e, type: 3}
-  - {fileID: 21300000, guid: a2340b89a3c46fc4c9c1a9c97b5f51be, type: 3}
-  - {fileID: 21300000, guid: 75f2e4f910d2c6c44ab11fcc259f64f4, type: 3}
-  - {fileID: 21300000, guid: a91fcd0a6bc6d024db02c5e81c421e41, type: 3}
-  - {fileID: 21300000, guid: 4f12673bd086447eb7ae944eb7bbd3db, type: 3}
-  - {fileID: 21300000, guid: dba6128b82a92b94581e2560fb08ca60, type: 3}
-  - {fileID: 21300000, guid: cfd2904c708b4c0caf052c06ab43ad16, type: 3}
-  - {fileID: 21300000, guid: 3be13e5d8d28fe84f84c3c126358f5e6, type: 3}
-  - {fileID: 21300000, guid: b33b207d6b8ca53459849530a0c1ba7f, type: 3}
-  - {fileID: 21300000, guid: 358fd24f32097094bbae91986f5c4f18, type: 3}
-  m_PackedSpriteNamesToIndex:
-  - square_mirror
-  - prop_shengming
-  - square_shousuo
-  - square_baozha
-  - prop_huankuai
-  - prop_buchong
-  - square_bianse
-  - prop_manyan
-  - prop_zhadan
-  - prop_chanzi
-  - prop_tongse
-  - square_zuanshi
-  - square_chaozhong
-  - prop_bianse
+  m_PackedSprites: []
+  m_PackedSpriteNamesToIndex: []
   m_RenderDataMap: {}
   m_Tag: Item
   m_IsVariant: 0

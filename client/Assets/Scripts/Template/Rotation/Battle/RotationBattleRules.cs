@@ -6,7 +6,7 @@ namespace Rotation.Battle
     /// <summary>Immutable rules snapshot; values originate in C_常量表.xlsx / ConstCfgs.</summary>
     public sealed class RotationBattleRules
     {
-        public const string Revision = "v5-ordinary-6";
+        public const string Revision = "targets-v2";
         public readonly int MinX, MaxX, MinY, MaxY, InitialLives, PointsPerCell;
         public readonly int LineMinimum, ConnectedMinimum, FirstBonus, SecondBonus, BonusEnd;
         public readonly int ReviveExtraDrops;

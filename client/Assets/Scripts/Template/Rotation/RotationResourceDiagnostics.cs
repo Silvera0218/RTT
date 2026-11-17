@@ -55,11 +55,25 @@ namespace Rotation
                 try
                 {
                     token.ThrowIfCancellationRequested();
-                    if (handle?.Asset == null || handle.Asset.spriteCount == 0)
+                    if (!HasUsableSprites(handle?.Asset))
                         throw new InvalidOperationException("必需图集缺失或为空：" + name);
                     return handle;
                 }
                 catch { handle?.Dispose(); throw; }
             });
+
+        private static bool HasUsableSprites(SpriteAtlas atlas)
+        {
+            if (atlas == null) return false;
+#if UNITY_EDITOR
+            // Match RotationAtlasSprites.Get: editor simulation reads source sprites,
+            // which remain usable when the atlas has no packed preview/cache.
+            foreach (var source in UnityEditor.U2D.SpriteAtlasExtensions.GetPackables(atlas))
+                if (source is Sprite sprite && sprite != null) return true;
+            return false;
+#else
+            return atlas.spriteCount > 0;
+#endif
+        }
     }
 }

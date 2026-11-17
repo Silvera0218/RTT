@@ -45,6 +45,7 @@ SpriteAtlas:
     secondaryTextureSettings: {}
     variantMultiplier: 1
     packables:
+    - {fileID: 21300000, guid: 3d637590b08239648920339af6d2979b, type: 3}
     - {fileID: 21300000, guid: ca0be37689bd4c14f9120741afe14f0b, type: 3}
     - {fileID: 21300000, guid: f80f906f8e5ebc246abca38101f9f58e, type: 3}
     - {fileID: 21300000, guid: c678a8d38b7fcd049b60e8b86f2b5865, type: 3}
@@ -59,16 +60,66 @@ SpriteAtlas:
     - {fileID: 21300000, guid: d0eba1dce0b105448bae7603417fb4b0, type: 3}
     - {fileID: 21300000, guid: 1ba51d886070efe49bfe98e6516f19e7, type: 3}
     - {fileID: 21300000, guid: 0d6bc520fc998a542bad41a7a12b5713, type: 3}
-    - {fileID: 21300000, guid: 799d20d596b700148a8579217fed4c97, type: 3}
     - {fileID: 21300000, guid: 959c8cb9c30b4f2d8832edbc2d0fb27d, type: 3}
-    - {fileID: 21300000, guid: 3d637590b08239648920339af6d2979b, type: 3}
+    - {fileID: 21300000, guid: 799d20d596b700148a8579217fed4c97, type: 3}
     bindAsDefault: 1
     isAtlasV2: 0
     cachedData: {fileID: 0}
-    packedSpriteRenderDataKeys: []
+    packedSpriteRenderDataKeys:
+    - 0d6bc520fc998a542bad41a7a12b5713: 21300000
+    - 8b71b740e592ec34ea057c2aecec6da1: 21300000
+    - 3d637590b08239648920339af6d2979b: 21300000
+    - 28f21a01dd2ab114dbce209ed1841abf: 21300000
+    - ab6a6992cc4badf4a8fcf90e26ecc4d9: 21300000
+    - 5d5d1d83e98c6e24c90d4767a942b5a8: 21300000
+    - c678a8d38b7fcd049b60e8b86f2b5865: 21300000
+    - 321dd184bec2ac742803535865f5606e: 21300000
+    - 799d20d596b700148a8579217fed4c97: 21300000
+    - ca0be37689bd4c14f9120741afe14f0b: 21300000
+    - 25af4fd62a4926240aeb87ec9805b28d: 21300000
+    - 733f933736c633b4e89fe530974cdb19: 21300000
+    - 1ba51d886070efe49bfe98e6516f19e7: 21300000
+    - 959c8cb9c30b4f2d8832edbc2d0fb27d: 21300000
+    - d0eba1dce0b105448bae7603417fb4b0: 21300000
+    - b83fb9edaf06a084185bc629687cf14d: 21300000
+    - f80f906f8e5ebc246abca38101f9f58e: 21300000
   m_MasterAtlas: {fileID: 0}
-  m_PackedSprites: []
-  m_PackedSpriteNamesToIndex: []
+  m_PackedSprites:
+  - {fileID: 21300000, guid: 0d6bc520fc998a542bad41a7a12b5713, type: 3}
+  - {fileID: 21300000, guid: 8b71b740e592ec34ea057c2aecec6da1, type: 3}
+  - {fileID: 21300000, guid: 3d637590b08239648920339af6d2979b, type: 3}
+  - {fileID: 21300000, guid: 28f21a01dd2ab114dbce209ed1841abf, type: 3}
+  - {fileID: 21300000, guid: ab6a6992cc4badf4a8fcf90e26ecc4d9, type: 3}
+  - {fileID: 21300000, guid: 5d5d1d83e98c6e24c90d4767a942b5a8, type: 3}
+  - {fileID: 21300000, guid: c678a8d38b7fcd049b60e8b86f2b5865, type: 3}
+  - {fileID: 21300000, guid: 321dd184bec2ac742803535865f5606e, type: 3}
+  - {fileID: 21300000, guid: 799d20d596b700148a8579217fed4c97, type: 3}
+  - {fileID: 21300000, guid: ca0be37689bd4c14f9120741afe14f0b, type: 3}
+  - {fileID: 21300000, guid: 25af4fd62a4926240aeb87ec9805b28d, type: 3}
+  - {fileID: 21300000, guid: 733f933736c633b4e89fe530974cdb19, type: 3}
+  - {fileID: 21300000, guid: 1ba51d886070efe49bfe98e6516f19e7, type: 3}
+  - {fileID: 21300000, guid: 959c8cb9c30b4f2d8832edbc2d0fb27d, type: 3}
+  - {fileID: 21300000, guid: d0eba1dce0b105448bae7603417fb4b0, type: 3}
+  - {fileID: 21300000, guid: b83fb9edaf06a084185bc629687cf14d, type: 3}
+  - {fileID: 21300000, guid: f80f906f8e5ebc246abca38101f9f58e, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - title-04-chu
+  - title-01-shi
+  - Bg
+  - progress-track
+  - blocks-blue-cluster
+  - blocks-green-cluster
+  - block-yellow-single
+  - blocks-orange-cluster
+  - "\u56FE\u5C42 2"
+  - block-cyan-single
+  - progress-frame
+  - progress-particles
+  - title-03-xiao
+  - title-main
+  - title-02-zhong
+  - progress-fill
+  - block-green-single
   m_RenderDataMap: {}
   m_Tag: Loading
   m_IsVariant: 0

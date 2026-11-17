@@ -32,9 +32,11 @@
         "height": 2480
       },
       "exportPath": "Assets/Resources/UI/Loading",
-      "tags": [],
+      "tags": [
+        "ignore"
+      ],
       "isContainer": false,
-      "exportable": true
+      "exportable": false
     },
     {
       "id": "健康游戏忠告",

@@ -117,6 +117,7 @@ namespace Rotation
                                 {
                                     State = LoginFlowState.LoadingCloud;
                                     loading.SetProgress(.7f, "正在同步游戏进度");
+                                    cloud.ConfigureMigration(battles.PrepareSaveMigration());
                                     await cloud.InitializeAsync(session.AccountId, LocalAccountPrefs.AccountKey("Save"),
                                         RotationPlayerProfile.Key(session.AccountId), token);
                                 }

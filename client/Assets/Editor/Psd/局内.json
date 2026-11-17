@@ -32,9 +32,11 @@
         "height": 2480
       },
       "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleUI",
-      "tags": [],
+      "tags": [
+        "ignore"
+      ],
       "isContainer": false,
-      "exportable": true
+      "exportable": false
     },
     {
       "id": "椭圆 1 拷贝",
@@ -152,9 +154,11 @@
         "height": 118
       },
       "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
-      "tags": [],
+      "tags": [
+        "ignore"
+      ],
       "isContainer": false,
-      "exportable": true
+      "exportable": false
     },
     {
       "id": "图层 6",
@@ -662,9 +666,11 @@
         "height": 80
       },
       "exportPath": "Assets/YooAssets/DefaultPackage/UI/BattleUI",
-      "tags": [],
+      "tags": [
+        "ignore"
+      ],
       "isContainer": false,
-      "exportable": true
+      "exportable": false
     },
     {
       "id": "40",

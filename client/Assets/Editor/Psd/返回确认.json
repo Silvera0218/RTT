@@ -24,7 +24,12 @@
       "hasLayerEffects": false,
       "renderSource": "raw",
       "anchor": "mm",
-      "imageTint": {"r": 0.0, "g": 0.0, "b": 0.0, "a": 1.0},
+      "imageTint": {
+        "r": 0.0,
+        "g": 0.0,
+        "b": 0.0,
+        "a": 1.0
+      },
       "opacity": 0.5019607843137255,
       "bounds": {
         "x": -37,

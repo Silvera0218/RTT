@@ -734,9 +734,11 @@
         "height": 128.0
       },
       "exportPath": "Assets/YooAssets/DefaultPackage/UI/Item",
-      "tags": [],
+      "tags": [
+        "ignore"
+      ],
       "isContainer": false,
-      "exportable": true
+      "exportable": false
     },
     {
       "id": "图层 10",

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using MiniGameKit.UI;
 using TMPro;
 using UnityEngine;
@@ -22,7 +22,7 @@ namespace Rotation.Battle
         [SerializeField] private Image cellTemplate;
         [SerializeField] private RectTransform currentPreview;
         [SerializeField] private RectTransform nextPreview;
-        [SerializeField] private TMP_Text totalScore, levelScore, goalScore, dropCount;
+        [SerializeField] private TMP_Text levelScore, goalScore, dropCount;
         [SerializeField] private Slider progress;
         [SerializeField] private Image[] hearts;
         [SerializeField] private Button pauseButton;
@@ -36,15 +36,13 @@ namespace Rotation.Battle
         private RotationBattleController controller;
         private BoardPresenter board;
         private BlockPreviewPresenter current, next;
-        private bool styledScore;
         private bool hudReady;
         private const float DropEchoSeconds = .38f;
         private Color dropNormalColor;
         private TMP_Text dropEcho;
         private float dropEchoLeft;
         private int rewardSlot = -1;
-        private int renderedTotal, renderedLevel, renderedGoal, renderedDrops, renderedLives;
-        private readonly char[] scoreBuffer = new char[240];
+        private int renderedLevel, renderedGoal, renderedDrops, renderedLives;
         private readonly char[] numberBuffer = new char[11];
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("UIPrefab/BattleView");
         public RotationBattlePresentation Presentation => presentation;
@@ -61,7 +59,7 @@ namespace Rotation.Battle
             if (itemReward == null) throw new InvalidOperationException("Battle item reward feedback is missing.");
             itemReward.ValidateBindings();
             if (presentation == null || boardRoot == null || cellTemplate == null || currentPreview == null || nextPreview == null
-                || totalScore == null || levelScore == null || goalScore == null || dropCount == null || progress == null
+                || levelScore == null || goalScore == null || dropCount == null || progress == null
                 || pauseButton == null || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null)
                 || itemGroup == null)
                 throw new InvalidOperationException("BattleView serialized bindings are missing.");
@@ -110,9 +108,7 @@ namespace Rotation.Battle
             }
             if (itemGroup != null) itemGroup.SetActive(false);
             cellTemplate.gameObject.SetActive(false);
-            styledScore = resources.PrepareScore(presentation.ScoreStyle, totalScore);
             hudReady = false;
-            if (totalScore != null) totalScore.enabled = styledScore;
             board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 5);
             if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
             if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation);
@@ -125,7 +121,7 @@ namespace Rotation.Battle
         }
         internal void Prewarm(RotationBattleSimulation model)
         {
-            board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal, model.BoardCapacity);
+            board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.targetProgress, model.Goal, model.BoardCapacity);
             RotationItemSlot.PrewarmHint();
             PrewarmDropEcho();
             if (model.ItemsEnabled) itemReward.Prewarm();
@@ -148,7 +144,7 @@ namespace Rotation.Battle
             if (!(cellTemplate is RotationCellImage)) throw new InvalidOperationException("Rebind BattleView: cellTemplate requires RotationCellImage.");
             presentation.ValidateRuntime();
             resources.Check(currentPreview, nameof(currentPreview)); resources.Check(nextPreview, nameof(nextPreview));
-            resources.Check(totalScore, nameof(totalScore)); resources.Check(levelScore, nameof(levelScore));
+            resources.Check(levelScore, nameof(levelScore));
             resources.Check(goalScore, nameof(goalScore));
             resources.Check(dropCount, nameof(dropCount)); resources.Check(progress, nameof(progress));
             resources.Check(pauseButton, nameof(pauseButton));
@@ -174,18 +170,15 @@ namespace Rotation.Battle
             }
             controller.ObserveItemAdPlacement(itemAdVisibleMask);
             // The model settles the whole chain before its animations play. Keep pending
-            // awards out of both HUD numbers until their score particles arrive.
-            int displayedLevel = visual != null && visual.Resolving ? scoreFeedback.DisplayedScore : state.levelScore;
-            int displayedTotal = state.totalScore - state.levelScore + displayedLevel;
-            if (totalScore != null && styledScore && (!hudReady || renderedTotal != displayedTotal))
-                totalScore.SetCharArray(scoreBuffer, 0, presentation.ScoreStyle.Format(displayedTotal, scoreBuffer));
+            // awards out of the level score until their score particles arrive.
+            int displayedLevel = visual != null && visual.Resolving ? scoreFeedback.DisplayedScore : state.targetProgress;
             if (levelScore != null && (!hudReady || renderedLevel != displayedLevel)) RotationScoreStyle.SetNumber(levelScore, displayedLevel, numberBuffer);
             if (goalScore != null && (!hudReady || renderedGoal != model.Goal)) RotationScoreStyle.SetNumber(goalScore, model.Goal, numberBuffer);
             if (dropCount != null && (!hudReady || renderedDrops != model.DropsRemaining)) ShowDropCount(model.DropsRemaining);
             effects.RefreshScore();
             if (hearts != null && (!hudReady || renderedLives != state.lives))
                 for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
-            renderedTotal = displayedTotal; renderedLevel = displayedLevel; renderedGoal = model.Goal;
+            renderedLevel = displayedLevel; renderedGoal = model.Goal;
             renderedDrops = model.DropsRemaining; renderedLives = state.lives; hudReady = true;
             current?.Render(visual != null && visual.Resolving ? null : state.current);
             string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;

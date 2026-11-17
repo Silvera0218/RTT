@@ -116,7 +116,7 @@ namespace Rotation.Battle
             int titleIndex = combo > 1 ? combo - 1 : entry.ClearSource == RotationClearSource.Blast ? 3
                 : entry.ClearSource == RotationClearSource.Glass ? 4 : entry.ClearSource == RotationClearSource.Tool ? 5
                 : entry.ClearSource == RotationClearSource.Fallback ? 6 : 0;
-            title.sprite = titles[titleIndex]; duration = 1.65f + .25f * Mathf.Max(0, count - 1);
+            title.sprite = titles[titleIndex]; title.enabled = true; duration = 1.65f + .25f * Mathf.Max(0, count - 1);
             for (int i = 0; i < tags.Length; i++)
             { tags[i].state = i == 0 ? 1 : 0; tags[i].pulseAge = 0; tags[i].root.gameObject.SetActive(i < count); }
             visible = true; gameObject.SetActive(true); root.SetAsLastSibling();

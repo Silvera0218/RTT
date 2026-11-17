@@ -998,9 +998,11 @@
         "height": 124
       },
       "exportPath": "Assets/YooAssets/DefaultPackage/UI/MainUI",
-      "tags": [],
+      "tags": [
+        "ignore"
+      ],
       "isContainer": false,
-      "exportable": true
+      "exportable": false
     },
     {
       "id": "999",

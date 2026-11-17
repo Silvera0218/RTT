@@ -43,7 +43,7 @@ namespace Rotation.Battle
     [Serializable]
     public sealed class RotationRunState
     {
-        public int version = 1;
+        public int version; // Required on the wire; constructors explicitly select the current version.
         public uint randomState;
         public List<string> bag = new List<string>();
         public List<RotationBoardCell> board = new List<RotationBoardCell>();
@@ -56,7 +56,13 @@ namespace Rotation.Battle
         public int levelIndex, phaseIndex;
         public int axisTurns;
         public string levelId, phaseId;
-        public int totalScore, levelScore, lives, dropsUsed;
+        // Frozen v1 compatibility fields. Never interpreted as target progress.
+        public int totalScore, levelScore;
+        public int lives, dropsUsed;
+        public int targetProgress;
+        public List<int> clearedTargetIndices = new List<int>();
+        // An old final victory is retained without fabricating a history of target clears.
+        public bool legacyVictory;
         public int extraDrops;
         // Optional v1 save fields: old saves start at zero; new saves retain telemetry across resume.
         public int levelRevives;
@@ -75,6 +81,7 @@ namespace Rotation.Battle
         {
             var result = (RotationRunState)MemberwiseClone();
             result.bag = new List<string>(bag);
+            result.clearedTargetIndices = clearedTargetIndices == null ? null : new List<int>(clearedTargetIndices);
             result.board = board.Select(c => c.Clone()).ToList();
             result.inventory = inventory?.Select(i => i?.Clone()).ToList() ?? new List<RotationInventoryEntry>();
             result.current = current?.Clone();
