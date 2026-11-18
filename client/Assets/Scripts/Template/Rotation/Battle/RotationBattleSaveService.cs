@@ -98,8 +98,10 @@ namespace Rotation.Battle
         private readonly RotationLevelDocument previousLevels, currentLevels;
         private readonly string previousConfigHash, previousV1Hash, previousV1OlderHash;
         // Exact source/destination documents for the reviewed 2026-11-18 level update.
-        private const string PreviousLevelHash = "749a571daf6be0d5bb3096dd73b9136f69097df924fef93008b6cc5d569aff64";
-        private const string UpdatedLevelHash = "44f3b7e30cdc7f2ca56d503144163a312a3cf8496fe8c8af7925ae9c4882b98c";
+        // Hash RotationLevelJson.Serialize: Unity JsonUtility pretty JSON plus the trailing LF.
+        // Compact/escaped JSON from a test serializer is not the persisted configHash format.
+        private const string PreviousLevelHash = "e4abb76995e91a3da3a06fe4ea46a6f35d4373862c7250156b7481506aeb0550";
+        private const string UpdatedLevelHash = "6685752ef43b4fcfdcaa9a762fe92a545b05f3dd8ba4b1bde0ff659aaf299c14";
         private bool writeBlocked;
         public string LastError { get; private set; }
         public bool TutorialCompleted => store.GetString(tutorialCompletedKey) == "done";

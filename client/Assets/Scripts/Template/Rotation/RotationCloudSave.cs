@@ -53,6 +53,8 @@ namespace Rotation
             public string[] values;
             public RotationChallengeCounters counters;
             [NonSerialized] public bool requiresMigration;
+            [NonSerialized] public bool requiresArchiveRewrite;
+            [NonSerialized] public bool discardedSlots;
         }
         [Serializable] private sealed class RestoreJournal
         {
@@ -61,6 +63,7 @@ namespace Rotation
         }
         [Serializable] private sealed class Backup
         {
+            public string kind;
             public string local, remote;
             public int data_version;
         }
@@ -77,7 +80,8 @@ namespace Rotation
         private string[] keys;
         private Snapshot baseline, remote;
         private int version, deferredRuns;
-        private bool ready, refresh, forceWrite, flushRequested, archiveAvailable;
+        private bool ready, refresh, forceWrite, flushRequested, archiveAvailable, retentionCompacted;
+        private string repairedCloudSource;
         private Task flushing = Task.CompletedTask;
         private string[] legacyKeys;
         private Func<RotationBattleSaveService.CloudSlot[], bool, RotationBattleSaveService.CloudSlot[]> migrate;
@@ -93,6 +97,8 @@ namespace Rotation
             await flushing;
             ct.ThrowIfCancellationRequested();
             remote = null; // Never recover a new account from the previous account's validated snapshot.
+            archiveAvailable = true;
+            retentionCompacted = false; repairedCloudSource = null;
             account = accountId;
             root = RotationChallengeCounters.Root(savePrefix);
             cloudKey = savePrefix + ".Rotation.Cloud.v2.";
@@ -119,6 +125,7 @@ namespace Rotation
                 log("cloud upload deferred; merged local progress retained: " + error.Err);
             }
             ready = true;
+            CompactRetainedBackups();
             log("cloud loaded account=" + account + " data_version=" + version);
         }
 
@@ -136,7 +143,7 @@ namespace Rotation
             while (ready && flushRequested)
             {
                 flushRequested = false;
-                try { await SyncAsync(CancellationToken.None, initializing: false); }
+                try { await SyncAsync(CancellationToken.None, initializing: false); CompactRetainedBackups(); }
                 catch (Exception error)
                 {
                     refresh = true; flushRequested = false;
@@ -158,15 +165,16 @@ namespace Rotation
             if (incomingSchema == 2 && store.GetString(cloudKey + "ConfirmedSchema3") == "done")
                 throw new InvalidOperationException("云端存档格式发生降级，已保留本地进度；请恢复新版云档后重试。");
             var parsed = Decode(json); // Validate account/schema before writing any account-scoped archive.
-            if (parsed.requiresMigration && string.IsNullOrEmpty(store.GetString(cloudKey + "LevelConfig20261118.RemoteSource")))
-            { store.SetString(cloudKey + "LevelConfig20261118.RemoteSource", json); store.Save(); }
-            if (incomingSchema == 2
-                && string.IsNullOrEmpty(store.GetString(cloudKey + "LegacySchema2")))
-            { store.SetString(cloudKey + "LegacySchema2", json); store.Save(); }
+            if (parsed.discardedSlots && archiveAvailable)
+            {
+                repairedCloudSource = json;
+                SaveRecoveryBackup(new Backup { kind = "repaired-cloud", remote = json, data_version = value.DataVersion });
+                archiveAvailable = false;
+            }
             if (incomingSchema == SchemaVersion && store.GetString(cloudKey + "ConfirmedSchema3") != "done")
             { store.SetString(cloudKey + "ConfirmedSchema3", "done"); store.Save(); }
             forceWrite = placeholder || string.IsNullOrWhiteSpace(json) || json.Trim() == "{}"
-                || incomingSchema == 2 || parsed.requiresMigration;
+                || incomingSchema == 2 || parsed.requiresMigration || parsed.requiresArchiveRewrite;
             remote = parsed; version = value.DataVersion; refresh = false;
             string pending = store.GetString(cloudKey + "PendingUpload");
             if (!string.IsNullOrEmpty(pending) && SameSnapshot(Decode(pending), remote))
@@ -182,8 +190,7 @@ namespace Rotation
 
         private async Task SyncAsync(CancellationToken ct, bool initializing)
         {
-            archiveAvailable = true;
-            if (!initializing) RecoverRestore();
+            if (!initializing) { archiveAvailable = true; repairedCloudSource = null; RecoverRestore(); }
             for (int attempt = 0; attempt < MaximumAttempts; attempt++)
             {
                 if (refresh) await ReadRemoteAsync(ct);
@@ -225,11 +232,11 @@ namespace Rotation
         {
             var local = Capture();
             var merged = Merge(local, remote, baseline, deferredRuns, out int cloudBranches);
-            if (Encode(local) != Encode(merged))
+            if (archiveAvailable && HasRunConflict(local, remote, baseline)
+                && (initializing || (cloudBranches & ~deferredRuns) != 0))
             {
-                bool archive = archiveAvailable && (initializing || (cloudBranches & ~deferredRuns) != 0);
-                BackupBranches(local, remote, archive);
-                if (archive) archiveAvailable = false;
+                SaveRecoveryBackup(new Backup { kind = "conflict", local = Encode(local, false), remote = Encode(remote, false), data_version = version });
+                archiveAvailable = false;
             }
             if (initializing)
             {
@@ -251,8 +258,7 @@ namespace Rotation
         private Snapshot Merge(Snapshot local, Snapshot server, Snapshot previous, int pinned, out int cloudBranches)
         {
             var result = new Snapshot { schema_version = SchemaVersion, account_id = account,
-                values = (string[])local.values.Clone(),
-                legacy_payload = !string.IsNullOrEmpty(server.legacy_payload) ? server.legacy_payload : local.legacy_payload };
+                values = (string[])local.values.Clone() };
             int chosen = 0;
             void Group(int start, int count, int bit)
             {
@@ -270,9 +276,6 @@ namespace Rotation
             Group(0, 2, 1); Group(6, 2, 2); Group(9, 1, 4);
             // Carry the original source of the selected run, rather than attaching another
             // device's old save to the migrated local run. Discarded branches remain in backups.
-            result.legacy_payload = (chosen & 1) != 0 ? server.legacy_payload : local.legacy_payload;
-            if (string.IsNullOrEmpty(result.legacy_payload))
-                result.legacy_payload = !string.IsNullOrEmpty(server.legacy_payload) ? server.legacy_payload : local.legacy_payload;
             result.level_config_archive = (chosen & 1) != 0 ? server.level_config_archive : local.level_config_archive;
             if (string.IsNullOrEmpty(result.level_config_archive))
                 result.level_config_archive = !string.IsNullOrEmpty(server.level_config_archive)
@@ -307,21 +310,72 @@ namespace Rotation
 
         private void Acknowledge(Snapshot value)
         {
-            string json = Encode(value);
+            string json = Encode(value, false); // The comparison baseline needs state, not another migration archive.
             if (store.GetString(checkpointKey) != json) { store.SetString(checkpointKey, json); store.Save(); }
             baseline = value;
         }
 
-        private void BackupBranches(Snapshot local, Snapshot server, bool archive)
+        private static bool HasRunConflict(Snapshot local, Snapshot server, Snapshot previous)
         {
-            string json = JsonUtility.ToJson(new Backup { local = Encode(local), remote = Encode(server), data_version = version });
-            if (archive)
+            foreach (int start in new[] { 0, 6 })
             {
-                int slot = RotationChallengeCounters.Number(store.GetString(cloudKey + "BackupIndex")) % 3;
-                store.SetString(cloudKey + "ConflictBackup." + slot, json);
-                store.SetString(cloudKey + "BackupIndex", ((slot + 1) % 3).ToString(CultureInfo.InvariantCulture));
+                bool Same(Snapshot a, Snapshot b) => b != null && a.values[start] == b.values[start] && a.values[start + 1] == b.values[start + 1];
+                bool Empty(Snapshot s) => string.IsNullOrEmpty(s.values[start]) && string.IsNullOrEmpty(s.values[start + 1]);
+                if (!Empty(local) && !Empty(server) && !Same(local, server) && !Same(local, previous) && !Same(server, previous)) return true;
             }
-            store.SetString(cloudKey + "LatestLocalBranch", json); store.Save();
+            return false;
+        }
+        private void SaveRecoveryBackup(Backup backup)
+        {
+            string json = JsonUtility.ToJson(backup);
+            string key = cloudKey + "RecoveryBackup";
+            if (store.GetString(key) == json) return;
+            store.SetString(key, json); store.Save();
+            if (store.GetString(key) != json) throw new IOException("恢复备份回读失败，保留原存档。");
+        }
+        private void CompactRetainedBackups()
+        {
+            // Retire diagnostic copies only after confirmed sync and completed local recovery.
+            // Maintenance failure must not block an otherwise playable account.
+            try
+            {
+                EnsureAccount();
+                if (retentionCompacted || refresh || forceWrite || remote == null || deferredRuns != 0
+                    || !string.IsNullOrEmpty(store.GetString(cloudKey + "PendingUpload"))
+                    || !string.IsNullOrEmpty(store.GetString(restoreKey))
+                    || store.GetString(cloudKey + "TargetsV2Committed") != "done") return;
+                string archive = remote.level_config_archive ?? string.Empty;
+                string sourceKey = cloudKey + "LevelConfig20261118.Source";
+                if (!string.IsNullOrEmpty(archive) && store.GetString(sourceKey) != archive)
+                { store.SetString(sourceKey, archive); store.Save(); }
+                if (!string.IsNullOrEmpty(archive) && store.GetString(sourceKey) != archive) return;
+                if (string.IsNullOrEmpty(store.GetString(cloudKey + "RecoveryBackup")))
+                {
+                    int newest = (RotationChallengeCounters.Number(store.GetString(cloudKey + "BackupIndex")) + 2) % 3;
+                    string previous = store.GetString(cloudKey + "ConflictBackup." + newest);
+                    if (string.IsNullOrEmpty(previous)) previous = store.GetString(cloudKey + "LatestLocalBranch");
+                    if (!string.IsNullOrEmpty(previous))
+                    {
+                        store.SetString(cloudKey + "RecoveryBackup", previous); store.Save();
+                        if (store.GetString(cloudKey + "RecoveryBackup") != previous) return;
+                    }
+                }
+                bool changed = false;
+                void Clear(string key)
+                {
+                    if (string.IsNullOrEmpty(store.GetString(key))) return;
+                    store.SetString(key, string.Empty); changed = true;
+                }
+                Clear(legacyKeys[0]); Clear(legacyKeys[1]);
+                foreach (string suffix in new[] { "LegacySchema2", "LegacyLocalSchema2", "LevelConfig20261118.LocalSource",
+                    "LevelConfig20261118.RemoteSource", "LatestLocalBranch", "BackupIndex", "ConflictBackup.0", "ConflictBackup.1", "ConflictBackup.2" })
+                    Clear(cloudKey + suffix);
+                foreach (int index in new[] { 0, 1, 6, 7, 9 }) Clear(cloudKey + "InvalidLocalValue." + index);
+                foreach (int index in new[] { 0, 1, 6, 7 }) Clear(cloudKey + "InvalidLocalRun." + index);
+                if (changed) store.Save();
+                retentionCompacted = true;
+            }
+            catch (Exception error) { log("backup cleanup deferred: " + error.Message); }
         }
 
         private void EnsureAccount()
@@ -346,13 +400,29 @@ namespace Rotation
             var result = new Snapshot { schema_version = SchemaVersion, account_id = account,
                 values = keys.Select(k => store.GetString(k) ?? string.Empty).ToArray(),
                 counters = RotationChallengeCounters.Read(store, root),
-                legacy_payload = store.GetString(cloudKey + "LegacySchema2"),
                 level_config_archive = store.GetString(cloudKey + "LevelConfig20261118.Source") };
+            if (string.IsNullOrEmpty(result.level_config_archive))
+                foreach (string suffix in new[] { "LevelConfig20261118.LocalSource", "LevelConfig20261118.RemoteSource", "LegacySchema2", "LegacyLocalSchema2" })
+                {
+                    string historicalSource = store.GetString(cloudKey + suffix);
+                    if (string.IsNullOrEmpty(historicalSource)) continue;
+                    result.level_config_archive = historicalSource; break;
+                }
             if (string.IsNullOrEmpty(result.values[0]) && string.IsNullOrEmpty(result.values[1])
                 && store.GetString(cloudKey + "TargetsV2Committed") != "done")
             { result.values[0] = store.GetString(legacyKeys[0]); result.values[1] = store.GetString(legacyKeys[1]); }
             bool hadBattle = !string.IsNullOrEmpty(result.values[0]) || !string.IsNullOrEmpty(result.values[1]);
             bool hadTutorial = !string.IsNullOrEmpty(result.values[6]) || !string.IsNullOrEmpty(result.values[7]);
+            var originalValues = (string[])result.values.Clone();
+            bool corruptionBackedUp = false;
+            void BackupCorruption()
+            {
+                if (corruptionBackedUp) return;
+                SaveRecoveryBackup(new Backup { kind = "corrupt-local", data_version = version, remote = repairedCloudSource,
+                    local = JsonUtility.ToJson(new Snapshot { schema_version = SchemaVersion, account_id = account,
+                        values = originalValues, counters = result.counters }) });
+                corruptionBackedUp = true; archiveAvailable = false;
+            }
             foreach (int i in new[] { 0, 1, 6, 7, 9 })
             {
                 try
@@ -364,12 +434,8 @@ namespace Rotation
                 {
                     // Preserve the local reader's healthy-slot fallback. A damaged slot must not
                     // prevent login or be uploaded as valid state with a newly generated checksum.
-                    string backupKey = cloudKey + "InvalidLocalValue." + i;
-                    if (store.GetString(backupKey) != result.values[i])
-                    {
-                        store.SetString(backupKey, result.values[i]); store.Save();
-                        log("invalid local save value backed up; omitted from cloud index=" + i);
-                    }
+                    BackupCorruption();
+                    log("invalid local save value backed up; omitted from cloud index=" + i);
                     result.values[i] = string.Empty;
                 }
             }
@@ -391,15 +457,14 @@ namespace Rotation
                     // Unknown configs/future versions throw InvalidOperationException and stay protected.
                     if (remote == null || string.IsNullOrEmpty(remote.values[start]) && string.IsNullOrEmpty(remote.values[start + 1]))
                         throw;
+                    BackupCorruption();
                     for (int i = start; i < start + 2; i++)
                     {
-                        string raw = result.values[i];
-                        if (!string.IsNullOrEmpty(raw)) store.SetString(cloudKey + "InvalidLocalRun." + i, raw);
                         result.values[i] = remote.values[i];
                     }
-                    store.Save(); recoveredLocal = true;
+                    recoveredLocal = true;
                     if (start == 0)
-                    { result.legacy_payload = remote.legacy_payload; result.level_config_archive = remote.level_config_archive; }
+                        result.level_config_archive = remote.level_config_archive;
                     log("invalid local run backed up; recovering validated cloud run index=" + start);
                 }
             }
@@ -408,19 +473,6 @@ namespace Rotation
             if (hadTutorial && string.IsNullOrEmpty(result.values[6]) && string.IsNullOrEmpty(result.values[7]))
                 ValidateLocalRun(6, true);
             SetCounterValues(result);
-            if (new[] { 0, 1, 6, 7 }.Any(i => !string.IsNullOrEmpty(result.values[i])
-                    && RotationBattleSaveService.ToCloudSlot(result.values[i], i % 2).state.version == 1))
-            {
-                // Archive the source once; never wrap an already archived payload recursively.
-                string original = store.GetString(cloudKey + "LegacyLocalSchema2");
-                if (string.IsNullOrEmpty(original))
-                {
-                    result.legacy_payload = null;
-                    original = Encode(result);
-                    store.SetString(cloudKey + "LegacyLocalSchema2", original); store.Save();
-                }
-                result.legacy_payload = original;
-            }
             // Compare canonical local representations after object transport, so JSON formatting
             // and Unity's inline-null representation cannot create false concurrent edits.
             string source = Encode(result);
@@ -432,9 +484,9 @@ namespace Rotation
                 ValidateLocalRun(0, hadBattle); ValidateLocalRun(6, hadTutorial);
                 source = Encode(result); normalized = Decode(source);
             }
-            if (normalized.requiresMigration && string.IsNullOrEmpty(store.GetString(cloudKey + "LevelConfig20261118.LocalSource")))
-            { store.SetString(cloudKey + "LevelConfig20261118.LocalSource", source); store.Save(); }
-            normalized.requiresMigration |= recoveredLocal;
+            if (normalized.discardedSlots) BackupCorruption();
+            normalized.requiresMigration |= recoveredLocal
+                || (normalized.level_config_archive ?? string.Empty) != (store.GetString(cloudKey + "LevelConfig20261118.Source") ?? string.Empty);
             return normalized;
         }
         private static bool SameSnapshot(Snapshot a, Snapshot b)
@@ -443,7 +495,7 @@ namespace Rotation
 
         private static bool IsEmpty(Snapshot snapshot) => snapshot.values.Where((v, i) => i != 2 && i != 3 && i != 4 && i != 8).All(string.IsNullOrEmpty)
             && new[] { 2, 3, 4, 8 }.All(i => RotationChallengeCounters.Number(snapshot.values[i]) == 0);
-        private static string Encode(Snapshot snapshot)
+        private static string Encode(Snapshot snapshot, bool includeArchive = true)
         {
             RotationBattleSaveService.CloudSlot[] Slots(int start) => Enumerable.Range(0, 2)
                 .Select(i => RotationBattleSaveService.ToCloudSlot(snapshot.values[start + i], i))
@@ -452,8 +504,9 @@ namespace Rotation
                 : JsonUtility.FromJson<LocalProfile>(snapshot.values[9]);
             return JsonUtility.ToJson(new Payload
             {
-                schema_version = SchemaVersion, account_id = snapshot.account_id, legacy_payload = snapshot.legacy_payload,
-                level_config_archive = snapshot.level_config_archive,
+                schema_version = SchemaVersion, account_id = snapshot.account_id,
+                level_config_archive = includeArchive
+                    ? !string.IsNullOrEmpty(snapshot.level_config_archive) ? snapshot.level_config_archive : snapshot.legacy_payload : null,
                 battle = Slots(0), tutorial = Slots(6), counters = snapshot.counters,
                 progress = new Progress
                 {
@@ -487,20 +540,24 @@ namespace Rotation
             var payload = JsonUtility.FromJson<Payload>(json);
             if (payload == null || payload.schema_version != 2 && payload.schema_version != SchemaVersion)
                 throw new InvalidOperationException("存档版本不受支持，请更新客户端或恢复已登记版本；原数据保留。");
-            snapshot.legacy_payload = payload.schema_version == 2 ? json : payload.legacy_payload;
-            snapshot.level_config_archive = payload.level_config_archive;
+            snapshot.level_config_archive = !string.IsNullOrEmpty(payload.level_config_archive) ? payload.level_config_archive : payload.legacy_payload;
+            snapshot.requiresArchiveRewrite = !string.IsNullOrEmpty(payload.legacy_payload);
             if (payload.account_id != account)
                 throw new InvalidOperationException("Cloud save account mismatch; remote data retained.");
             if (payload.battle == null || payload.tutorial == null || payload.progress == null
                 || payload.profile == null || payload.counters == null)
                 throw new FormatException("Missing cloud save sections.");
+            bool migratedRun = false;
             void Slots(RotationBattleSaveService.CloudSlot[] slots, int start)
             {
                 if (migrate == null) throw new InvalidOperationException("存档迁移配置尚未准备好。");
                 var original = slots;
                 slots = migrate(slots, start == 6);
-                snapshot.requiresMigration |= original.Length != slots.Length || slots.Any(slot => !original.Any(old =>
-                    old != null && old.slot == slot.slot && old.configHash == slot.configHash && old.state?.version == slot.state.version));
+                bool converted = slots.Any(slot => !original.Any(old => old != null && old.slot == slot.slot
+                    && old.configHash == slot.configHash && old.state?.version == slot.state.version));
+                migratedRun |= converted;
+                snapshot.discardedSlots |= slots.Length < original.Length;
+                snapshot.requiresMigration |= original.Length != slots.Length || converted;
                 if (slots.Length > 2) throw new FormatException("Too many cloud battle slots.");
                 foreach (var slot in slots)
                 {
@@ -532,10 +589,10 @@ namespace Rotation
             if (snapshot.counters.Main != progress.total_challenges || snapshot.counters.Tutorial != progress.tutorial_challenges)
                 throw new FormatException("Cloud challenge counters do not match their totals.");
             SetCounterValues(snapshot);
-            if (snapshot.requiresMigration && string.IsNullOrEmpty(snapshot.level_config_archive))
+            if (migratedRun || payload.schema_version == 2)
             {
-                // One bounded source archive; never wrap the previous archive recursively.
-                payload.level_config_archive = null;
+                // Keep the latest source, not an expanding chain of migration histories.
+                payload.level_config_archive = null; payload.legacy_payload = null;
                 snapshot.level_config_archive = JsonUtility.ToJson(payload);
             }
             return snapshot;
@@ -567,7 +624,6 @@ namespace Rotation
                     store.SetString(keys[i], snapshot.values[i]);
             if (includeRuns)
             {
-                if (!string.IsNullOrEmpty(snapshot.legacy_payload)) store.SetString(cloudKey + "LegacySchema2", snapshot.legacy_payload);
                 if (!string.IsNullOrEmpty(snapshot.level_config_archive))
                     store.SetString(cloudKey + "LevelConfig20261118.Source", snapshot.level_config_archive);
                 store.SetString(cloudKey + "TargetsV2Committed", "done");
