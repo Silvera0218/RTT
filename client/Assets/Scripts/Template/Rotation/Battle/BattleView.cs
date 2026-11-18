@@ -37,10 +37,10 @@ namespace Rotation.Battle
         private BoardPresenter board;
         private BlockPreviewPresenter current, next;
         private bool hudReady;
-        private const float DropEchoSeconds = .38f;
+        private const float DropCountShakeSeconds = .28f;
         private Color dropNormalColor;
-        private TMP_Text dropEcho;
-        private float dropEchoLeft;
+        private Vector3 dropCountBasePosition;
+        private float dropCountShakeLeft;
         private int rewardSlot = -1;
         private int renderedLevel, renderedGoal, renderedDrops, renderedLives;
         private readonly char[] numberBuffer = new char[11];
@@ -123,7 +123,6 @@ namespace Rotation.Battle
         {
             board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.targetProgress, model.Goal, model.BoardCapacity);
             RotationItemSlot.PrewarmHint();
-            PrewarmDropEcho();
             if (model.ItemsEnabled) itemReward.Prewarm();
         }
         public void ValidateRuntimeBindings()
@@ -192,36 +191,32 @@ namespace Rotation.Battle
             if (!hudReady) dropNormalColor = dropCount.color;
             RotationScoreStyle.SetNumber(dropCount, remaining, numberBuffer);
             dropCount.color = remaining < 5 ? new Color(1f, .20f, .24f, dropNormalColor.a) : dropNormalColor;
-            if (!hudReady) return;
-            if (dropEcho == null) return;
-            RotationScoreStyle.SetNumber(dropEcho, remaining, numberBuffer);
-            dropEcho.color = dropCount.color;
-            dropEcho.gameObject.SetActive(true);
-            dropEchoLeft = DropEchoSeconds;
-            TickDropEcho(0);
+            if (!hudReady || remaining >= renderedDrops)
+            { ResetDropCountShake(); return; }
+            if (dropCountShakeLeft <= 0) dropCountBasePosition = dropCount.rectTransform.anchoredPosition3D;
+            dropCountShakeLeft = DropCountShakeSeconds;
+            TickDropCountShake(0);
         }
-        private void PrewarmDropEcho()
+        private void ResetDropCountShake()
         {
-            if (dropEcho != null || dropCount == null) return;
-            dropEcho = Instantiate(dropCount, dropCount.transform.parent, false);
-            dropEcho.name = "DropCountEcho";
-            dropEcho.raycastTarget = false;
-            dropEcho.transform.SetSiblingIndex(dropCount.transform.GetSiblingIndex());
-            dropEcho.ForceMeshUpdate(ignoreActiveState: true);
-            dropEcho.gameObject.SetActive(false);
+            if (dropCountShakeLeft > 0 && dropCount != null)
+                dropCount.rectTransform.anchoredPosition3D = dropCountBasePosition;
+            dropCountShakeLeft = 0;
         }
-        private void TickDropEcho(float delta)
+        private void TickDropCountShake(float delta)
         {
-            if (dropEchoLeft <= 0) return;
-            dropEchoLeft = Mathf.Max(0, dropEchoLeft - delta);
-            float left = dropEchoLeft / DropEchoSeconds;
-            dropEcho.rectTransform.localScale = dropCount.rectTransform.localScale * (1f + 1.05f * left * left);
-            dropEcho.canvasRenderer.SetAlpha(.54f * left);
-            if (dropEchoLeft == 0) dropEcho.gameObject.SetActive(false);
+            if (dropCountShakeLeft <= 0 || dropCount == null) return;
+            dropCountShakeLeft = Mathf.Max(0, dropCountShakeLeft - delta);
+            if (dropCountShakeLeft == 0)
+            { dropCount.rectTransform.anchoredPosition3D = dropCountBasePosition; return; }
+            float t = 1f - dropCountShakeLeft / DropCountShakeSeconds;
+            float amplitude = (1f - t) * 10f;
+            dropCount.rectTransform.anchoredPosition3D = dropCountBasePosition
+                + new Vector3(Mathf.Sin(t * 42f) * amplitude, Mathf.Cos(t * 35f) * amplitude * .35f, 0);
         }
         public bool TickProjection(float delta)
         {
-            TickDropEcho(delta);
+            TickDropCountShake(delta);
             return board != null && board.TickProjection(delta);
         }
         internal void RefreshParticles() => board?.RefreshParticles();
@@ -296,8 +291,7 @@ namespace Rotation.Battle
         public void Unbind()
         {
             if (hudReady && dropCount != null) dropCount.color = dropNormalColor;
-            if (dropEcho != null) dropEcho.gameObject.SetActive(false);
-            dropEchoLeft = 0; hudReady = false;
+            ResetDropCountShake(); hudReady = false;
             rewardSlot = -1;
             pauseButton?.onClick.RemoveListener(Pause);
             if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.Clear();
