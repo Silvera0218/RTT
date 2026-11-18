@@ -37,16 +37,7 @@ namespace Rotation.Levels
         // Initial-orientation shaft cells, used only when axisShape is "custom".
         public RotationCell[] axisCells = Array.Empty<RotationCell>();
         public RotationPhaseConfig[] phases = Array.Empty<RotationPhaseConfig>();
-        public int Goal => phases[0].goal; // Legacy score budget; only v1 validation/editor export reads this.
-        public int TargetCount
-        {
-            get
-            {
-                int count = 0;
-                for (int i = 0; i < phases.Length; i++) count = checked(count + phases[i].cells.Length);
-                return count;
-            }
-        }
+        public int Goal => phases[0].goal;
         public int Drops => phases[0].drops;
         public RotationLevelConfig Clone() => new RotationLevelConfig
         { id = id, name = name, axisShape = axisShape, axisCells = axisCells == null ? Array.Empty<RotationCell>() : (RotationCell[])axisCells.Clone(),

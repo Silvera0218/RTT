@@ -49,6 +49,8 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 9ab28243f5954bd29a4247dab11b1287, type: 3}
     - {fileID: 21300000, guid: 3e8836c56e614dc0aa2dbbdbf4d7c778, type: 3}
     - {fileID: 21300000, guid: 8b6bdb9a6e774a2cbe859ff32e0cf6b5, type: 3}
+    - {fileID: 21300000, guid: da00365e6a6d36848b486b427753b6d1, type: 3}
+    - {fileID: 21300000, guid: 922170a536b62ee4183d222e2d980c23, type: 3}
     - {fileID: 21300000, guid: 68997332c57c86e4ebe2a890ca7550d8, type: 3}
     - {fileID: 21300000, guid: 136b77f90ad4420cb1a4993123345bac, type: 3}
     - {fileID: 21300000, guid: 5ec32afb653d4270bff3a615f04301df, type: 3}
@@ -59,6 +61,10 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 904f57077bd14c4d8f1265597d4aa1c6, type: 3}
     - {fileID: 21300000, guid: f5e26de05ebd4dafb65bcda3b23dd8d3, type: 3}
     - {fileID: 21300000, guid: 7dbdec4b41f34ec2b01fac4a2eca3587, type: 3}
+    - {fileID: 21300000, guid: 154ef8a2f54f57b4694d8ce8999c6b6f, type: 3}
+    - {fileID: 21300000, guid: 0e92a2c60a844614f8830f44508ece54, type: 3}
+    - {fileID: 21300000, guid: 169958d9d9982ea488779327dcc303ce, type: 3}
+    - {fileID: 21300000, guid: df0fb40747c4f894caf9c24043cfe4d6, type: 3}
     - {fileID: 21300000, guid: 741f66604a6bcf343bf8d7e47b465a05, type: 3}
     - {fileID: 21300000, guid: 97f22f2ac1582ce49969f2f1e43f1e05, type: 3}
     - {fileID: 21300000, guid: 3ce989b3277b21747b9f79bd36cc8778, type: 3}
@@ -67,6 +73,7 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 250573b86bcf4b445be3bd861c4e7771, type: 3}
     - {fileID: 21300000, guid: 7b75553f46f705b4ba118e1fe366c912, type: 3}
     - {fileID: 21300000, guid: 879a76bd99eb6a6488575bf0e7a7ecc1, type: 3}
+    - {fileID: 21300000, guid: 573ca78263466a5408ebb2cc6a9a180b, type: 3}
     - {fileID: 21300000, guid: 77fb13f498fe65c419fbf28db5043c82, type: 3}
     - {fileID: 21300000, guid: 333f324095e80154c80d517353b87765, type: 3}
     - {fileID: 21300000, guid: 8e835a7fa82f97a47a7277ef85aec2e9, type: 3}
@@ -77,8 +84,76 @@ SpriteAtlas:
     cachedData: {fileID: 0}
     packedSpriteRenderDataKeys: []
   m_MasterAtlas: {fileID: 0}
-  m_PackedSprites: []
-  m_PackedSpriteNamesToIndex: []
+  m_PackedSprites:
+  - {fileID: 21300000, guid: 492055ef563f4b098eabee89cb8b724f, type: 3}
+  - {fileID: 21300000, guid: 9ab28243f5954bd29a4247dab11b1287, type: 3}
+  - {fileID: 21300000, guid: 3e8836c56e614dc0aa2dbbdbf4d7c778, type: 3}
+  - {fileID: 21300000, guid: 8b6bdb9a6e774a2cbe859ff32e0cf6b5, type: 3}
+  - {fileID: 21300000, guid: da00365e6a6d36848b486b427753b6d1, type: 3}
+  - {fileID: 21300000, guid: 922170a536b62ee4183d222e2d980c23, type: 3}
+  - {fileID: 21300000, guid: 68997332c57c86e4ebe2a890ca7550d8, type: 3}
+  - {fileID: 21300000, guid: 136b77f90ad4420cb1a4993123345bac, type: 3}
+  - {fileID: 21300000, guid: 5ec32afb653d4270bff3a615f04301df, type: 3}
+  - {fileID: 21300000, guid: 0c60fbd8ec6f4e6ead92fea758b4a74d, type: 3}
+  - {fileID: 21300000, guid: c80fc78ed918403e9652827c79bf5e60, type: 3}
+  - {fileID: 21300000, guid: 00d26185826b47e19b6f0753234894a1, type: 3}
+  - {fileID: 21300000, guid: 09181b8e17cc427d996d6feb712a9919, type: 3}
+  - {fileID: 21300000, guid: 904f57077bd14c4d8f1265597d4aa1c6, type: 3}
+  - {fileID: 21300000, guid: f5e26de05ebd4dafb65bcda3b23dd8d3, type: 3}
+  - {fileID: 21300000, guid: 7dbdec4b41f34ec2b01fac4a2eca3587, type: 3}
+  - {fileID: 21300000, guid: 154ef8a2f54f57b4694d8ce8999c6b6f, type: 3}
+  - {fileID: 21300000, guid: 0e92a2c60a844614f8830f44508ece54, type: 3}
+  - {fileID: 21300000, guid: 169958d9d9982ea488779327dcc303ce, type: 3}
+  - {fileID: 21300000, guid: df0fb40747c4f894caf9c24043cfe4d6, type: 3}
+  - {fileID: 21300000, guid: 741f66604a6bcf343bf8d7e47b465a05, type: 3}
+  - {fileID: 21300000, guid: 97f22f2ac1582ce49969f2f1e43f1e05, type: 3}
+  - {fileID: 21300000, guid: 3ce989b3277b21747b9f79bd36cc8778, type: 3}
+  - {fileID: 21300000, guid: 8bab818f07467984cb8966b8d90d5887, type: 3}
+  - {fileID: 21300000, guid: 2e9739f8e00edb548bab2aac38d35dc9, type: 3}
+  - {fileID: 21300000, guid: 250573b86bcf4b445be3bd861c4e7771, type: 3}
+  - {fileID: 21300000, guid: 7b75553f46f705b4ba118e1fe366c912, type: 3}
+  - {fileID: 21300000, guid: 879a76bd99eb6a6488575bf0e7a7ecc1, type: 3}
+  - {fileID: 21300000, guid: 573ca78263466a5408ebb2cc6a9a180b, type: 3}
+  - {fileID: 21300000, guid: 77fb13f498fe65c419fbf28db5043c82, type: 3}
+  - {fileID: 21300000, guid: 333f324095e80154c80d517353b87765, type: 3}
+  - {fileID: 21300000, guid: 8e835a7fa82f97a47a7277ef85aec2e9, type: 3}
+  - {fileID: 21300000, guid: cadaf736be141be41900f933b8d48a4d, type: 3}
+  - {fileID: 21300000, guid: bdb10d8b7f7ca664188ff263b8ca0eef, type: 3}
+  m_PackedSpriteNamesToIndex:
+  - control_hard_drop
+  - control_left
+  - control_right
+  - control_rotate
+  - exec-194d79dc-4036-4214-954d-430f63d1d057
+  - gold-coin-brown-outline
+  - heart-powerup-purple-outline 拷贝 2
+  - item_ad_badge
+  - item_free_badge
+  - item_ring_background
+  - score_fill_gradient
+  - tutorial_action_guide
+  - tutorial_move_guide
+  - tutorial_swipe_down
+  - tutorial_swipe_left
+  - tutorial_swipe_right
+  - 上
+  - 下
+  - 下1
+  - 右
+  - 图层 16
+  - 圆角矩形 1 拷贝
+  - 圆角矩形 1
+  - 圆角矩形 3 拷贝 2
+  - 圆角矩形 3
+  - 圆角矩形 5 拷贝 5
+  - 圆角矩形 5 拷贝 6
+  - 圆角矩形 6 拷贝 2
+  - 左
+  - 暂停
+  - 椭圆 1 拷贝 2
+  - 粉色方块 拷贝
+  - 黄色方块 拷贝 2
+  - 黄色方块 拷贝 3
   m_RenderDataMap: {}
   m_Tag: BattleUI
   m_IsVariant: 0

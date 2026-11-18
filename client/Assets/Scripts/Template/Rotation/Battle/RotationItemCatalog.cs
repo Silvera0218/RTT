@@ -99,9 +99,9 @@ namespace Rotation.Battle
         internal bool HasUnlockedSpecial(int stage)
         {
             foreach (var item in items.Values)
-                if (item.Special && item.Effect != RotationItemEffect.Diamond && IsUnlocked(item, stage) && IsVisible(item.Id)) return true;
+                if (item.Special && IsUnlocked(item, stage) && IsVisible(item.Id)) return true;
             return false;
         }
-        public RotationItemDefinition[] Unlocked(int stage) => All.Where(i => i.Effect != RotationItemEffect.Diamond && IsUnlocked(i, stage) && IsVisible(i.Id)).ToArray();
+        public RotationItemDefinition[] Unlocked(int stage) => All.Where(i => IsUnlocked(i, stage) && IsVisible(i.Id)).ToArray();
     }
 }

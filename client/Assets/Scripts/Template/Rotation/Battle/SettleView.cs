@@ -16,7 +16,7 @@ namespace Rotation.Battle
         [SerializeField] private RotationSettlementEffects effects;
         public RotationSettlementEffects Effects => effects;
         [SerializeField] private Button nextLevelButton, returnButton, failReturnButton, restartButton, adButton;
-        [SerializeField] private TMP_Text reasonText, currentLevel;
+        [SerializeField] private TMP_Text reasonText, currentScore, historyScore, currentLevel;
         [SerializeField] private Image background;
         [SerializeField] private UISafeAreaAdapter safeArea;
         [SerializeField] private RewardedAdSettings adSettings;
@@ -36,7 +36,7 @@ namespace Rotation.Battle
             effects.ValidateBindings();
             if (successPanel == null || failPanel == null || background == null || safeArea == null
                 || nextLevelButton == null || returnButton == null || failReturnButton == null || restartButton == null || adButton == null
-                || reasonText == null || currentLevel == null)
+                || reasonText == null || currentScore == null || historyScore == null || currentLevel == null)
                 throw new InvalidOperationException("SettleView has missing serialized bindings. Run Rotation/Settlement/Rebind Prefab.");
             foreach (var button in new[] { nextLevelButton, returnButton, failReturnButton, restartButton, adButton })
                 if (button.targetGraphic == null || !button.targetGraphic.raycastTarget)
@@ -47,6 +47,7 @@ namespace Rotation.Battle
         {
             ValidateBindings(); successPanel.SetActive(false); failPanel.SetActive(false);
             reasonText.text = data.Reason;
+            currentScore.text = data.TotalScore.ToString(); historyScore.text = data.BestScore.ToString();
             currentLevel.text = data.Level.ToString();
             nextLevelButton.gameObject.SetActive(data.CanAdvance);
             SetBusy(false); successPanel.SetActive(data.Success); failPanel.SetActive(!data.Success);

@@ -68,6 +68,7 @@ namespace MiniGameKit.Template.Editor
                 Set(fields, "boardRoot", board); Set(fields, "cellTemplate", template);
                 Set(fields, "currentPreview", Node(root, "Panel/LeftArea/CurBlock"));
                 Set(fields, "nextPreview", Node(root, "Panel/LeftArea/NextBlock"));
+                Set(fields, "totalScore", Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
                 Set(fields, "levelScore", Get<TMP_Text>(root, "Panel/TopArea/Score/Cur"));
                 Set(fields, "goalScore", Get<TMP_Text>(root, "Panel/TopArea/Score/Aim"));
                 Set(fields, "dropCount", Get<TMP_Text>(root, "Panel/LeftArea/BlockCountBg/BlockCount"));
@@ -82,6 +83,7 @@ namespace MiniGameKit.Template.Editor
                 fields.ApplyModifiedPropertiesWithoutUndo();
                 RotationItemSetup.BindBattle(root);
                 RotationItemSetup.HideItemIcons(root);
+                ApplyScoreStyle(Get<TMP_Text>(root, "Panel/TopArea/TotalScore"));
                 Get<Graphic>(root, "Bg").raycastTarget = false;
                 RotationEffectsSetup.BindBattle(root);
                 RotationTutorialSetup.BindBattle(root);
@@ -97,6 +99,9 @@ namespace MiniGameKit.Template.Editor
                 Set(fields, "avatarTarget", Get<RectTransform>(root, "Panel/HeadBg"));
                 Set(fields, "profileName", Get<TMP_Text>(root, "Panel/ProfileName"));
                 Set(fields, "restartText", Get<TMP_Text>(root, "Panel/RestartBtn/Text"));
+                Set(fields, "bestScoreText", Get<TMP_Text>(root, "Panel/BrownText"));
+                Set(fields, "levelText", Get<TMP_Text>(root, "Panel/LevelText"));
+                Set(fields, "scoreText", Get<TMP_Text>(root, "Panel/ScoreText"));
                 var level = Get<HorizontalLayoutGroup>(root, "Panel/Level");
                 level.childForceExpandWidth = level.childForceExpandHeight = false;
                 SetArray(fields, "levelDigits", new[] { MainDigit(root, "Tens"), MainDigit(root, "Ones") });
@@ -131,6 +136,7 @@ namespace MiniGameKit.Template.Editor
             var scoreStyle = AssetDatabase.LoadAssetAtPath<RotationScoreStyle>(ScoreStylePath);
             if (scoreStyle == null) throw new InvalidOperationException("Rotation score style is missing.");
             scoreStyle.Validate();
+            ValidateScoreStyle(Get<TMP_Text>(battle, "Panel/TopArea/TotalScore"), scoreStyle);
             foreach (string path in new[] { "Panel/Btn", "Panel/RestartBtn", "Panel/SettingBtn" })
             {
                 var button = Get<Button>(main, path);
@@ -208,6 +214,8 @@ namespace MiniGameKit.Template.Editor
                 area.anchorMax = new Vector2(area.anchorMax.x, 1);
                 area.sizeDelta = new Vector2(area.sizeDelta.x, 0);
             }
+            var down = root.transform.Find("Panel/DownArea/DownBtn");
+            if (down != null) down.gameObject.SetActive(false);
             // Preserve PSD sizes and centered movement spacing; lower the controls for thumb reach.
             SetControl(root, "Panel/DownArea/LeftBtn", "control_left", new Vector2(.5f, 0), new Vector2(-146.5f, 249.5f), new Vector2(252, 171));
             SetControl(root, "Panel/DownArea/RightBtn", "control_right", new Vector2(.5f, 0), new Vector2(146.5f, 249.5f), new Vector2(252, 171));
@@ -243,6 +251,9 @@ namespace MiniGameKit.Template.Editor
                 if (area.anchorMin.y != 0 || area.anchorMax.y != 1 || area.sizeDelta.y != 0)
                     throw new InvalidOperationException("Battle side controls must anchor to the screen bottom.");
             }
+            var down = root.transform.Find("Panel/DownArea/DownBtn");
+            if (down != null && down.gameObject.activeSelf)
+                throw new InvalidOperationException("The slow drop control must remain hidden.");
             if (Get<Image>(root, "Panel/RightArea/RotateBtn").sprite?.name != "control_rotate"
                 || Get<Image>(root, "Panel/RightArea/FastDropBtn").sprite?.name != "control_hard_drop")
                 throw new InvalidOperationException("Battle action controls require the PSD sprites.");
@@ -256,6 +267,20 @@ namespace MiniGameKit.Template.Editor
             var sound = button.GetComponent<RotationButtonSound>();
             if (sound != null) UnityEngine.Object.DestroyImmediate(sound);
             return binding;
+        }
+        private static void ApplyScoreStyle(TMP_Text text)
+        {
+            var style = AssetDatabase.LoadAssetAtPath<RotationScoreStyle>(ScoreStylePath);
+            if (style == null) throw new InvalidOperationException("Rotation score style is missing.");
+            style.Validate(); style.Apply(text);
+            string digits = System.Text.RegularExpressions.Regex.Replace(text.text ?? string.Empty, "<[^>]*>", string.Empty);
+            if (int.TryParse(digits, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int value))
+                text.text = style.Format(value);
+        }
+        private static void ValidateScoreStyle(TMP_Text text, RotationScoreStyle style)
+        {
+            if (!text.richText || text.overrideColorTags || text.enableVertexGradient || text.color != Color.white || text.fontSharedMaterial != style.Material)
+                throw new InvalidOperationException("Score text style is invalid: " + text.name);
         }
         private static Image MainDigit(GameObject root, string name)
         {

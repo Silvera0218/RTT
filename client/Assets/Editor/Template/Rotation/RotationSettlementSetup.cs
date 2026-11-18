@@ -15,8 +15,8 @@ namespace MiniGameKit.Template.Editor
         public const string Path = "Assets/YooAssets/DefaultPackage/UIPrefab/SettleView.prefab";
         private static readonly string[] Buttons = { "SuccessPanel/NextLevelBtn", "SuccessPanel/ReturnBtn", "FailPanel/RestartBtn", "FailPanel/AdBtn", "FailPanel/ReturnBtn" };
         private static readonly string[] ButtonFields = { "nextLevelButton", "returnButton", "restartButton", "adButton", "failReturnButton" };
-        private static readonly string[] Texts = { "FailPanel/ReasonText", "FailPanel/CurLevel" };
-        private static readonly string[] TextFields = { "reasonText", "currentLevel" };
+        private static readonly string[] Texts = { "FailPanel/ReasonText", "FailPanel/CurScore", "FailPanel/HistoryScore", "FailPanel/CurLevel" };
+        private static readonly string[] TextFields = { "reasonText", "currentScore", "historyScore", "currentLevel" };
 
         [MenuItem("MiniGameKit/Rotation/Settlement/Rebind Prefab")]
         public static void Rebind()

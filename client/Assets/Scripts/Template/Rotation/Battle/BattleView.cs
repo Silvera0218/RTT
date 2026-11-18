@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using MiniGameKit.UI;
 using TMPro;
 using UnityEngine;
@@ -22,7 +22,7 @@ namespace Rotation.Battle
         [SerializeField] private Image cellTemplate;
         [SerializeField] private RectTransform currentPreview;
         [SerializeField] private RectTransform nextPreview;
-        [SerializeField] private TMP_Text levelScore, goalScore, dropCount;
+        [SerializeField] private TMP_Text totalScore, levelScore, goalScore, dropCount;
         [SerializeField] private Slider progress;
         [SerializeField] private Image[] hearts;
         [SerializeField] private Button pauseButton;
@@ -36,13 +36,18 @@ namespace Rotation.Battle
         private RotationBattleController controller;
         private BoardPresenter board;
         private BlockPreviewPresenter current, next;
+        private bool styledScore;
         private bool hudReady;
-        private const float DropEchoSeconds = .38f;
-        private Color dropNormalColor;
-        private TMP_Text dropEcho;
-        private float dropEchoLeft;
+        private Color dropCountBaseColor = Color.white;
+        private bool dropCountColorCached;
+        private Vector3 dropCountBasePos;
+        private bool dropCountBasePosCached;
+        private float dropCountShakeUntil = -1f;
+        private const float DropCountWarnBelow = 5f;
+        private const float DropCountShakeSeconds = 0.28f;
         private int rewardSlot = -1;
-        private int renderedLevel, renderedGoal, renderedDrops, renderedLives;
+        private int renderedTotal, renderedLevel, renderedGoal, renderedDrops, renderedLives;
+        private readonly char[] scoreBuffer = new char[240];
         private readonly char[] numberBuffer = new char[11];
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("UIPrefab/BattleView");
         public RotationBattlePresentation Presentation => presentation;
@@ -59,7 +64,7 @@ namespace Rotation.Battle
             if (itemReward == null) throw new InvalidOperationException("Battle item reward feedback is missing.");
             itemReward.ValidateBindings();
             if (presentation == null || boardRoot == null || cellTemplate == null || currentPreview == null || nextPreview == null
-                || levelScore == null || goalScore == null || dropCount == null || progress == null
+                || totalScore == null || levelScore == null || goalScore == null || dropCount == null || progress == null
                 || pauseButton == null || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null)
                 || itemGroup == null)
                 throw new InvalidOperationException("BattleView serialized bindings are missing.");
@@ -108,7 +113,9 @@ namespace Rotation.Battle
             }
             if (itemGroup != null) itemGroup.SetActive(false);
             cellTemplate.gameObject.SetActive(false);
+            styledScore = resources.PrepareScore(presentation.ScoreStyle, totalScore);
             hudReady = false;
+            if (totalScore != null) totalScore.enabled = styledScore;
             board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 5);
             if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
             if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation);
@@ -121,9 +128,8 @@ namespace Rotation.Battle
         }
         internal void Prewarm(RotationBattleSimulation model)
         {
-            board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.targetProgress, model.Goal, model.BoardCapacity);
+            board.Prewarm(model); scoreFeedback.BeginSession(model.PresentationState.levelScore, model.Goal, model.BoardCapacity);
             RotationItemSlot.PrewarmHint();
-            PrewarmDropEcho();
             if (model.ItemsEnabled) itemReward.Prewarm();
         }
         public void ValidateRuntimeBindings()
@@ -144,7 +150,7 @@ namespace Rotation.Battle
             if (!(cellTemplate is RotationCellImage)) throw new InvalidOperationException("Rebind BattleView: cellTemplate requires RotationCellImage.");
             presentation.ValidateRuntime();
             resources.Check(currentPreview, nameof(currentPreview)); resources.Check(nextPreview, nameof(nextPreview));
-            resources.Check(levelScore, nameof(levelScore));
+            resources.Check(totalScore, nameof(totalScore)); resources.Check(levelScore, nameof(levelScore));
             resources.Check(goalScore, nameof(goalScore));
             resources.Check(dropCount, nameof(dropCount)); resources.Check(progress, nameof(progress));
             resources.Check(pauseButton, nameof(pauseButton));
@@ -170,15 +176,26 @@ namespace Rotation.Battle
             }
             controller.ObserveItemAdPlacement(itemAdVisibleMask);
             // The model settles the whole chain before its animations play. Keep pending
-            // awards out of the level score until their score particles arrive.
-            int displayedLevel = visual != null && visual.Resolving ? scoreFeedback.DisplayedScore : state.targetProgress;
+            // awards out of both HUD numbers until their score particles arrive.
+            int displayedLevel = visual != null && visual.Resolving ? scoreFeedback.DisplayedScore : state.levelScore;
+            int displayedTotal = state.totalScore - state.levelScore + displayedLevel;
+            if (totalScore != null && styledScore && (!hudReady || renderedTotal != displayedTotal))
+                totalScore.SetCharArray(scoreBuffer, 0, presentation.ScoreStyle.Format(displayedTotal, scoreBuffer));
             if (levelScore != null && (!hudReady || renderedLevel != displayedLevel)) RotationScoreStyle.SetNumber(levelScore, displayedLevel, numberBuffer);
             if (goalScore != null && (!hudReady || renderedGoal != model.Goal)) RotationScoreStyle.SetNumber(goalScore, model.Goal, numberBuffer);
-            if (dropCount != null && (!hudReady || renderedDrops != model.DropsRemaining)) ShowDropCount(model.DropsRemaining);
+            if (dropCount != null && (!hudReady || renderedDrops != model.DropsRemaining))
+            {
+                int drops = model.DropsRemaining;
+                RotationScoreStyle.SetNumber(dropCount, drops, numberBuffer);
+                if (!dropCountColorCached) { dropCountBaseColor = dropCount.color; dropCountColorCached = true; }
+                dropCount.color = drops < DropCountWarnBelow ? new Color(1f, 0.22f, 0.22f, dropCountBaseColor.a) : dropCountBaseColor;
+                if (hudReady && renderedDrops != drops) BeginDropCountShake();
+            }
+            TickDropCountShake();
             effects.RefreshScore();
             if (hearts != null && (!hudReady || renderedLives != state.lives))
                 for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
-            renderedLevel = displayedLevel; renderedGoal = model.Goal;
+            renderedTotal = displayedTotal; renderedLevel = displayedLevel; renderedGoal = model.Goal;
             renderedDrops = model.DropsRemaining; renderedLives = state.lives; hudReady = true;
             current?.Render(visual != null && visual.Resolving ? null : state.current);
             string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;
@@ -187,43 +204,33 @@ namespace Rotation.Battle
             board.Render(model, animation, animationProgress, visual);
             tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, visual?.ActiveOffsetY ?? 0);
         }
-        private void ShowDropCount(int remaining)
+        private void BeginDropCountShake()
         {
-            if (!hudReady) dropNormalColor = dropCount.color;
-            RotationScoreStyle.SetNumber(dropCount, remaining, numberBuffer);
-            dropCount.color = remaining < 5 ? new Color(1f, .20f, .24f, dropNormalColor.a) : dropNormalColor;
-            if (!hudReady) return;
-            if (dropEcho == null) return;
-            RotationScoreStyle.SetNumber(dropEcho, remaining, numberBuffer);
-            dropEcho.color = dropCount.color;
-            dropEcho.gameObject.SetActive(true);
-            dropEchoLeft = DropEchoSeconds;
-            TickDropEcho(0);
+            if (dropCount == null) return;
+            if (!dropCountBasePosCached)
+            {
+                dropCountBasePos = dropCount.rectTransform.anchoredPosition3D;
+                dropCountBasePosCached = true;
+            }
+            dropCountShakeUntil = Time.unscaledTime + DropCountShakeSeconds;
         }
-        private void PrewarmDropEcho()
+
+        private void TickDropCountShake()
         {
-            if (dropEcho != null || dropCount == null) return;
-            dropEcho = Instantiate(dropCount, dropCount.transform.parent, false);
-            dropEcho.name = "DropCountEcho";
-            dropEcho.raycastTarget = false;
-            dropEcho.transform.SetSiblingIndex(dropCount.transform.GetSiblingIndex());
-            dropEcho.ForceMeshUpdate(ignoreActiveState: true);
-            dropEcho.gameObject.SetActive(false);
+            if (dropCount == null || !dropCountBasePosCached || dropCountShakeUntil < 0) return;
+            float remain = dropCountShakeUntil - Time.unscaledTime;
+            if (remain <= 0f)
+            {
+                dropCount.rectTransform.anchoredPosition3D = dropCountBasePos;
+                dropCountShakeUntil = -1f;
+                return;
+            }
+            float t = 1f - remain / DropCountShakeSeconds;
+            float amp = (1f - t) * 10f;
+            float wobble = Mathf.Sin(t * 42f) * amp;
+            dropCount.rectTransform.anchoredPosition3D = dropCountBasePos + new Vector3(wobble, Mathf.Cos(t * 35f) * amp * 0.35f, 0f);
         }
-        private void TickDropEcho(float delta)
-        {
-            if (dropEchoLeft <= 0) return;
-            dropEchoLeft = Mathf.Max(0, dropEchoLeft - delta);
-            float left = dropEchoLeft / DropEchoSeconds;
-            dropEcho.rectTransform.localScale = dropCount.rectTransform.localScale * (1f + 1.05f * left * left);
-            dropEcho.canvasRenderer.SetAlpha(.54f * left);
-            if (dropEchoLeft == 0) dropEcho.gameObject.SetActive(false);
-        }
-        public bool TickProjection(float delta)
-        {
-            TickDropEcho(delta);
-            return board != null && board.TickProjection(delta);
-        }
+        public bool TickProjection(float delta) => board != null && board.TickProjection(delta);
         internal void RefreshParticles() => board?.RefreshParticles();
         internal void BeginAxisTurn(bool successful) => board?.BeginAxisTurn(successful);
         internal void CompleteAxisTurn() => board?.CompleteAxisTurn();
@@ -293,9 +300,11 @@ namespace Rotation.Battle
         private void Release(RotationBattleCommandButton button) => controller?.Release(button);
         public void Unbind()
         {
-            if (hudReady && dropCount != null) dropCount.color = dropNormalColor;
-            if (dropEcho != null) dropEcho.gameObject.SetActive(false);
-            dropEchoLeft = 0; hudReady = false;
+            if (dropCount != null && dropCountColorCached) dropCount.color = dropCountBaseColor;
+            if (dropCount != null && dropCountBasePosCached) dropCount.rectTransform.anchoredPosition3D = dropCountBasePos;
+            dropCountColorCached = dropCountBasePosCached = false;
+            dropCountShakeUntil = -1f;
+            hudReady = false;
             rewardSlot = -1;
             pauseButton?.onClick.RemoveListener(Pause);
             if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.Clear();

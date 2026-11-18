@@ -11,7 +11,7 @@ namespace MiniGameKit.Template.Editor
     /// <summary>Existing tutorials use serialized references. Creation is a separate, explicit editor action.</summary>
     public static class RotationTutorialSetup
     {
-        private static readonly string[] HudPaths = { "Panel/TopArea/Score",
+        private static readonly string[] HudPaths = { "Panel/TopArea/TotalScore", "Panel/TopArea/ScoreTitle", "Panel/TopArea/Score",
             "Panel/TopArea/Slider", "Panel/TopArea/HeartGroup", "Panel/LeftArea/CurBlock", "Panel/LeftArea/CurBlockBg",
             "Panel/LeftArea/NextBlock", "Panel/LeftArea/NextBlockBg", "Panel/LeftArea/BlockCountBg" };
 

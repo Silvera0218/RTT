@@ -20,7 +20,7 @@ namespace Rotation.Battle
         {
             if (index < 0 || index >= levels.levels.Length) throw new ArgumentOutOfRangeException(nameof(index));
             uint seed = state.randomState;
-            state = new RotationRunState { version = 2, randomState = seed, lives = rules.InitialLives,
+            state = new RotationRunState { randomState = seed, lives = rules.InitialLives,
                 levelIndex = index };
             events.Clear(); settlement = Settlement.None; pendingPhase = -1; resolving = false;
             enclosedDeadlockCells = Array.Empty<Levels.RotationCell>();

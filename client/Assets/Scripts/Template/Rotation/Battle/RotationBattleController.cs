@@ -73,7 +73,7 @@ namespace Rotation.Battle
             && tutorialTransitionStarted && tutorialTransitionTime >= TutorialTransitionSeconds && !Paused && !Busy;
         public RotationRunState Snapshot => model.Snapshot;
         public int Goal => model.Goal;
-        public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot);
+        public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot, saves.BestTotalScore);
         public int RevivesNumber => model.LevelRevives;
         public int AdCounts => model.ChallengeAdCounts;
         public void CountAdvertisement() { if (!disposed) { model.CountAdvertisement(); Save(); } }
@@ -584,21 +584,6 @@ namespace Rotation.Battle
             source.CancelZoomGesture();
             applicationSuspended = false; Paused = false; view.Effects.SetPaused(false); fallTime = 0; ClearInput(); Render();
         }
-        public bool TryRetryCurrentLevel(out string error)
-        {
-            error = null;
-            if (disposed || loading || itemAdPending || model.IsTutorial || model.Status != RotationRunStatus.Lost)
-            { error = "当前无法重新开始，请稍后重试。"; return false; }
-            var candidate = model.BuildRetryCurrentLevelState();
-            if (!saves.Save(candidate)) { error = "本关重开未能保存：" + saves.LastError; return false; }
-            model.CommitRetryCurrentLevel(candidate);
-            itemAdRetry.Clear(); ResetMotion(); ResetItemHints(); ClearInput();
-            notified = false; fallTime = 0; Paused = true;
-            view.ScoreFeedback.ResetDisplay(0, model.Goal);
-            view.Effects.Bind(); view.Effects.SetPaused(true);
-            Render(); RotationAudioService.Play(RotationSound.Phase);
-            return true;
-        }
         public void AdvanceLevel(bool pauseAfterAdvance = false)
         {
             if (itemAdRetry.Pending) return;
@@ -611,31 +596,26 @@ namespace Rotation.Battle
                 throw new InvalidOperationException("下一关及道具奖励未能保存，请继续原轮重试。");
             }
             itemAdRetry.Clear();
-            ResetMotion(); view.ScoreFeedback.ResetDisplay(model.PresentationState.targetProgress, model.Goal);
+            ResetMotion(); view.ScoreFeedback.ResetDisplay(model.PresentationState.levelScore, model.Goal);
             RotationAudioService.Play(RotationSound.Phase);
             notified = false; Paused = pauseAfterAdvance; fallTime = 0; ClearInput();
             view.Effects.Bind(); view.Effects.SetPaused(pauseAfterAdvance);
             view.PlayItemReward(rewardId); Render();
             LevelAdvanced?.Invoke(model.Snapshot.levelIndex + 1);
         }
-        internal bool TrySaveRevive()
+        public bool TryRevive()
         {
-            if (disposed) return false;
-            if (saves.TrySaveRevive(model)) return true;
-            Debug.LogError("[Rotation.Revive.Save] " + saves.LastError);
-            return false;
-        }
-        internal void PresentRevive()
-        {
+            if (disposed || !model.TryRevive()) return false;
             ClearInput(); notified = false; fallTime = 0;
             ResetMotion();
-            int displayScore = model.PresentationState.targetProgress;
+            int displayScore = model.PresentationState.levelScore;
             foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Clear) { displayScore = entry.ScoreBefore; break; }
             view.ScoreFeedback.ResetDisplay(displayScore, model.Goal);
             RotationAudioService.Play(RotationSound.Revive);
+            Save();
             QueueAnimations(model.PresentationState.next, model.PresentationState.nextColor);
             // Flow closes the old settlement page before resuming and delivering a new settlement.
-            Paused = true; Render();
+            Paused = true; Render(); return true;
         }
         public void Save()
         { if (!saves.Save(model.Snapshot)) Debug.LogError("[Rotation.Battle.Save] " + saves.LastError); }

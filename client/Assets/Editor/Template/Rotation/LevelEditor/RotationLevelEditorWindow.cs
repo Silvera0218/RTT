@@ -417,9 +417,7 @@ namespace Rotation.LevelEditor
                 string pn = EditorGUILayout.TextField("阶段名称", Phase.name);
                 string id = EditorGUILayout.TextField("阶段 ID", Phase.id);
                 int style = EditorGUILayout.Popup("风格", Phase.style == "object" ? 1 : 0, new[] { "经典几何", "实物轮廓" });
-                EditorGUILayout.LabelField("整关目标格数（自动）", Level.TargetCount.ToString());
-                EditorGUILayout.LabelField("当前图案格数", Phase.cells.Length.ToString());
-                int goal = Level.Goal, drops = EditorGUILayout.IntField("整关投放次数", Level.Drops);
+                int goal = EditorGUILayout.IntField("整关目标分", Level.Goal), drops = EditorGUILayout.IntField("整关投放次数", Level.Drops);
                 if (EditorGUI.EndChangeCheck()) Edit("修改关卡属性", () => { Level.name = ln; Phase.name = pn; Phase.id = id; Phase.style = style == 1 ? "object" : "geometry"; Level.SetBudget(goal, drops); });
                 EditorGUILayout.Space(); GUILayout.Label("转轴", EditorStyles.boldLabel);
                 var axisNames = RotationAxisGeometry.DisplayNames.Concat(new[] { RotationAxisGeometry.DisplayName(RotationAxisGeometry.Custom) }).ToArray();
