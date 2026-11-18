@@ -12,9 +12,6 @@ public sealed class RotationWechatExportLifecycle : LifeCycleBase
         // preview/playable paths. Do not gate this filesystem prerequisite on a project profile.
         string output = WXConvertCore.config.ProjectConf.DST;
         RotationWechatBuild.PrepareCodeSubpackage(output);
-        if (!WXConvertCore.isPlayableBuild && !WXRuntimeExtEnvDef.IsPreviewing
-            && RotationBuildPolicy.Selected == RotationBuildPlatform.Wechat)
-            RotationWechatAudioExport.PatchOutput(output);
         Debug.Log("[Rotation.WeChat] WASM code subpackage prepared before compression: " + output);
     }
 }

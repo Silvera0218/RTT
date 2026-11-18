@@ -33,10 +33,7 @@ namespace Rotation.Battle
         private readonly RotationAxisFeedback axisFeedback = new RotationAxisFeedback();
         private Image axisPivotImage, axisInnerImage, axisGlowImage;
         private float axisGlowOpacity = 1f;
-        private const int HaloImages = 3;
-        private RotationBattleEvent clearEntry;
-        private Vector2 clearCenter;
-        private float clearRadius;
+        private const int HaloImages = 2;
         private const float SpawnSeconds = .68f;
         private const int MaxFragments = 9 * RotationShapes.MaxPieceCells;
         private readonly SpawnFragment[] fragments = new SpawnFragment[MaxFragments];
@@ -191,7 +188,6 @@ namespace Rotation.Battle
             particlesDirty = trackParticleFrame = false; particleFrame = null;
             outlineReveal.Finish(); introLevel = null;
             deadlockGlow.Clear(); renderedDeadlock = false;
-            clearEntry = null; clearCenter = Vector2.zero; clearRadius = 0;
             spawnSerial = -1; spawnLevel = null;
         }
         internal void BeginAxisTurn(bool successful) { axisFeedback.BeginTurn(successful); ApplyAxisFeedback(); }
@@ -224,23 +220,13 @@ namespace Rotation.Battle
             fallParticles.Record(model.PieceSerial, active, offset);
         }
         internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => fallParticles.Impact(entry, distance);
-        internal void PlayClearDots(RotationBattleEvent entry) { fallParticles.ClearBurst(entry); }
+        internal void PlayClearDots(RotationBattleEvent entry) { fallParticles.ClearBurst(entry); fallParticles.ComboRipple(entry); }
 
         public void Render(RotationBoardFrame frame, float progress = 1, RotationBattleVisualFrame visual = null)
         {
             var animation = frame.Animation; var target = frame.Target;
             var active = frame.Active; var ghost = frame.Ghost; var displayed = frame.Displayed;
             bool fixedDemo = visual != null && visual.FreezeProjection;
-            bool clearing = animation?.Kind == RotationBattleEventKind.Clear && !fixedDemo;
-            float clearElapsed = clearing ? visual != null ? visual.ClearElapsed : progress * settings.Duration(RotationBattleEventKind.Clear) : 0;
-            if (clearing && !ReferenceEquals(clearEntry, animation))
-            {
-                clearEntry = animation; clearCenter = Vector2.zero; clearRadius = 1;
-                foreach (var cell in animation.Cells) clearCenter += new Vector2(cell.x, cell.y);
-                clearCenter /= Mathf.Max(1, animation.Cells.Length);
-                foreach (var cell in animation.Cells)
-                    clearRadius = Mathf.Max(clearRadius, Vector2.Distance(clearCenter, new Vector2(cell.x, cell.y)) + .7f);
-            }
             PrepareContour(target);
             if (!fixedDemo && animation == null && frame.LevelId != null && frame.LevelId != introLevel)
             {
@@ -272,11 +258,6 @@ namespace Rotation.Battle
             projection.SetTarget(targetSize, targetOrigin, settings.Motion.projectionSeconds, immediate: fixedDemo);
             float size = projection.Pitch * (fixedDemo ? 1 : settings.BoardZoom * projection.ManualZoom);
             Vector2 origin = new Vector2(0, projection.OriginY);
-            if (clearing)
-            {
-                RotationClearFeedback.Recoil(clearElapsed, RotationClearFeedback.Strong(animation.Cells.Length, animation.Combo), out float x, out float y);
-                origin += new Vector2(x, y) * (root.rect.width / 230.4f);
-            }
             if (visual?.Landing != null)
                 origin += new Vector2(visual.Landing.OffsetX, visual.Landing.OffsetY) / (canvas != null ? Mathf.Max(.001f, canvas.scaleFactor) : 1);
             Vector2 Position(float x, float y) => origin + new Vector2(x, y) * size;
@@ -367,8 +348,7 @@ namespace Rotation.Battle
                         float radians = angle * Mathf.Deg2Rad;
                         position = Position(center.x * Mathf.Cos(radians) - center.y * Mathf.Sin(radians), center.x * Mathf.Sin(radians) + center.y * Mathf.Cos(radians));
                     }
-                    else if (animation.Kind == RotationBattleEventKind.Clear && !after.ContainsKey(c.id))
-                        scale = fixedDemo ? 1 - progress : RotationClearFeedback.BlockScale(clearElapsed);
+                    else if (animation.Kind == RotationBattleEventKind.Clear && !after.ContainsKey(c.id)) scale = 1 - progress;
                     else if (animation.Kind == RotationBattleEventKind.Effect && !frame.Before.Contains(c.id)) scale = progress;
                     else if (animation.Kind == RotationBattleEventKind.Compact && visual?.Compact != null)
                     {
@@ -395,12 +375,6 @@ namespace Rotation.Battle
                 DrawBlock(position, cellSize * scale, shown.color, Color.white, angle, dropletScale);
                 DrawEffect(position, cellSize * scale, shown, angle);
             }
-            float clearAge = clearing && clearElapsed >= RotationClearFeedback.Anticipation ? RotationClearFeedback.BurstAge(clearElapsed) : -1;
-            if (clearing && RotationClearFeedback.Flash(clearElapsed) > 0)
-                pool.DrawHalo(Position(clearCenter.x, clearCenter.y), Vector2.one * (size * clearRadius * 2.4f),
-                    new Color(.78f, 1, 1, RotationClearFeedback.Flash(clearElapsed)));
-            fallGraphic.SetClearImpact(Position(clearCenter.x, clearCenter.y), clearRadius * size, clearAge,
-                clearing && RotationClearFeedback.Strong(animation.Cells.Length, animation.Combo));
             activeStart = pool.Used;
             activeFrame = frame; activeFrameOffset = activeOffset; activeFixedDemo = fixedDemo;
             RenderActive(frame, activeOffset, fixedDemo);

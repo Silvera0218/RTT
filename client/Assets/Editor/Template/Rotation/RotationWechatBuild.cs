@@ -175,7 +175,6 @@ namespace MiniGameKit.Template.Editor
 
         public void AfterBuild(WechatMiniGameBuildContext context, WechatMiniGameBuildResult result)
         {
-            RotationWechatAudioExport.PatchOutput(result.OutputDirectory);
             RotationCaohuaSdkExport.PatchOutput(result.OutputDirectory);
             RotationWechatBuild.ValidateOutput(result.OutputDirectory);
         }

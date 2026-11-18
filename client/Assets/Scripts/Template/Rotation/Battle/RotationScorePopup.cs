@@ -106,7 +106,7 @@ namespace Rotation.Battle
         }
         public void Show(RotationBattleEvent entry, Vector2 position, Rect safeBounds, float pixelsPerCssPixel)
         {
-            anchor = position; age = -RotationClearFeedback.PopupDelay; count = 0; combo = Mathf.Clamp(entry.Combo, 1, 3); award = entry.Points;
+            anchor = position; age = 0; count = 0; combo = Mathf.Clamp(entry.Combo, 1, 3); award = entry.Points;
             for (int i = 0; i < 6; i++)
             {
                 int amount = entry.ScoreBreakdown.Points((RotationScoreKind)i);
@@ -116,7 +116,7 @@ namespace Rotation.Battle
             int titleIndex = combo > 1 ? combo - 1 : entry.ClearSource == RotationClearSource.Blast ? 3
                 : entry.ClearSource == RotationClearSource.Glass ? 4 : entry.ClearSource == RotationClearSource.Tool ? 5
                 : entry.ClearSource == RotationClearSource.Fallback ? 6 : 0;
-            title.sprite = titles[titleIndex]; title.enabled = true; duration = 1.65f + .25f * Mathf.Max(0, count - 1);
+            title.sprite = titles[titleIndex]; duration = 1.65f + .25f * Mathf.Max(0, count - 1);
             for (int i = 0; i < tags.Length; i++)
             { tags[i].state = i == 0 ? 1 : 0; tags[i].pulseAge = 0; tags[i].root.gameObject.SetActive(i < count); }
             visible = true; gameObject.SetActive(true); root.SetAsLastSibling();
@@ -194,7 +194,6 @@ namespace Rotation.Battle
         }
         private void Animate()
         {
-            if (age < 0) { group.alpha = 0; return; }
             group.alpha = Mathf.Clamp01((duration - age) / .32f);
             float fitUnit = Mathf.Min(unit * DisplayScale, bounds.height / Mathf.Max(1, height * 1.28f));
             root.localScale = Vector3.one * fitUnit;

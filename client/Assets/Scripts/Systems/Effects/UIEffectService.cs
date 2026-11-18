@@ -39,8 +39,6 @@ namespace MiniGameKit.Effects
             internal object Owner;
             internal ulong Generation;
             internal bool Paused;
-            internal UIEffectTiming Timing;
-            internal float Elapsed;
         }
         private readonly Dictionary<int, Bucket> buckets = new Dictionary<int, Bucket>();
         private readonly RectTransform poolRoot;
@@ -75,7 +73,7 @@ namespace MiniGameKit.Effects
             handle = default;
             if (disposed || request.Parent == null || request.Owner == null || !Finite(request.Position.x) || !Finite(request.Position.y)
                 || !Finite(request.Size.x) || !Finite(request.Size.y) || request.Size.x <= 0 || request.Size.y <= 0
-                || !request.Timing.Valid || !buckets.TryGetValue(effectId, out var bucket)) return false;
+                || !buckets.TryGetValue(effectId, out var bucket)) return false;
             int slot = -1;
             for (int i = 0; i < leases.Length; i++) if (leases[i].Bucket == null) { slot = i; break; }
             if (slot < 0 || !bucket.Pool.TryRent(out var instance)) return false;
@@ -91,7 +89,6 @@ namespace MiniGameKit.Effects
                 instance.gameObject.SetActive(true); instance.Play(); instance.SetPaused(paused);
                 ref var lease = ref leases[slot];
                 lease.Generation++; lease.Instance = instance; lease.Root = root; lease.Owner = request.Owner; lease.Bucket = bucket; lease.Paused = paused;
-                lease.Timing = request.Timing; lease.Elapsed = 0;
                 ActiveCount++; handle = new UIEffectHandle(this, slot, lease.Generation); return true;
             }
             catch { bucket.Pool.TryReturn(instance); throw; }
@@ -129,13 +126,7 @@ namespace MiniGameKit.Effects
                 ref var lease = ref leases[i];
                 if (lease.Bucket == null) continue;
                 if (lease.Instance == null || lease.Root.parent == null || !lease.Root.parent.gameObject.activeInHierarchy) { Return(i); continue; }
-                if (!lease.Paused)
-                {
-                    float before = lease.Timing.Sample(lease.Elapsed);
-                    lease.Elapsed += delta;
-                    float step = Math.Max(0, lease.Timing.Sample(lease.Elapsed) - before);
-                    if (lease.Instance.Tick(step)) Return(i);
-                }
+                if (!lease.Paused && lease.Instance.Tick(delta)) Return(i);
             }
         }
         private void Return(int index)
