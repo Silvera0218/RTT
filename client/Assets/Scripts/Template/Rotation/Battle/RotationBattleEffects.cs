@@ -53,10 +53,45 @@ namespace Rotation.Battle
             CancelHpLoss(); CancelClear();
             Service?.ReturnOwner(this);
             score = default;
+            if (Service == null || !showScore) return;
+            // Keep the authored 32-pixel size rather than stretching to the bar height.
+            Service.TryPlay(RotationEffects.ScoreBar,
+                new UIEffectRequest(overlay, ScorePosition(), Vector2.one * 32f, this), out score);
         }
         public void RefreshScore()
         {
-            Service?.Stop(score); score = default;
+            if (score.IsActive) Service.SetPosition(score, ScorePosition());
+        }
+        private Vector2 ScorePosition()
+        {
+            progress.fillRect.GetWorldCorners(corners);
+            Vector3 world;
+            // Filled Images keep a full-size rect; their visible end follows fillAmount.
+            if (progressFill.type == Image.Type.Filled)
+            {
+                float amount = Mathf.Clamp01(progressFill.fillAmount);
+                if (progressFill.fillMethod == Image.FillMethod.Vertical)
+                {
+                    var bottom = (corners[0] + corners[3]) * .5f;
+                    var top = (corners[1] + corners[2]) * .5f;
+                    world = Vector3.Lerp(bottom, top, progressFill.fillOrigin == 0 ? amount : 1 - amount);
+                }
+                else
+                {
+                    var left = (corners[0] + corners[1]) * .5f;
+                    var right = (corners[2] + corners[3]) * .5f;
+                    world = Vector3.Lerp(left, right, progressFill.fillOrigin == 0 ? amount : 1 - amount);
+                }
+                return overlay.InverseTransformPoint(world);
+            }
+            switch (progress.direction)
+            {
+                case Slider.Direction.RightToLeft: world = (corners[0] + corners[1]) * .5f; break;
+                case Slider.Direction.BottomToTop: world = (corners[1] + corners[2]) * .5f; break;
+                case Slider.Direction.TopToBottom: world = (corners[0] + corners[3]) * .5f; break;
+                default: world = (corners[2] + corners[3]) * .5f; break;
+            }
+            return overlay.InverseTransformPoint(world);
         }
         public void Clear(RotationBattleEvent entry, BoardPresenter board)
         {
