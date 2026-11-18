@@ -64,10 +64,16 @@ namespace Rotation.Battle
             var historicalAsset = Resources.Load<TextAsset>("Config/RotationLevelsBefore20261118");
             if (historicalAsset == null) throw new InvalidOperationException("历史关卡迁移资源缺失，请检查客户端资源。");
             var previousLevels = RotationLevelJson.Parse(historicalAsset.text);
+            var ordinary4Asset = Resources.Load<TextAsset>("Config/RotationLevelsOrdinary4");
+            if (ordinary4Asset == null) throw new InvalidOperationException("v4 历史关卡迁移资源缺失，请检查客户端资源。");
+            var ordinary4Levels = RotationLevelJson.Parse(ordinary4Asset.text);
+            var ordinary5Asset = Resources.Load<TextAsset>("Config/RotationLevelsOrdinary5Cfab925");
+            if (ordinary5Asset == null) throw new InvalidOperationException("cfab925 历史关卡迁移资源缺失，请检查客户端资源。");
+            var ordinary5Levels = RotationLevelJson.Parse(ordinary5Asset.text);
             saves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items,
-                previousLevels: previousLevels);
+                previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels);
             tutorialSaves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items,
-                tutorial: true, previousLevels: previousLevels);
+                tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels);
             return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
         }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)
