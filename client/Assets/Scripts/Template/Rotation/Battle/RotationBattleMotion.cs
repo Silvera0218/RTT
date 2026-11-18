@@ -38,6 +38,37 @@ namespace Rotation.Battle
         { float p = Math.Max(0, Math.Min(1, progress)); return p * (.25f + .75f * p); }
     }
 
+    /// <summary>Presentation seconds only; never changes simulation time or stored coordinates.</summary>
+    public static class RotationClearFeedback
+    {
+        public const float Anticipation = .06f, HoldAt = .055f, HoldSeconds = .045f;
+        public const float BurstSpeed = 1.25f, BurstScale = 2.55f, PopupDelay = .12f;
+        public static bool Strong(int cells, int combo) => cells >= 12 || combo >= 2;
+        public static float BurstAge(float elapsed)
+        {
+            float age = Math.Max(0, elapsed - Anticipation);
+            return age - Math.Min(HoldSeconds, Math.Max(0, age - HoldAt));
+        }
+        public static float BlockScale(float elapsed)
+        {
+            if (elapsed < Anticipation) return 1 - .2f * Math.Max(0, elapsed) / Anticipation;
+            float remaining = 1 - Math.Min(1, BurstAge(elapsed) / .19f);
+            return .8f * remaining * remaining * remaining;
+        }
+        public static float Flash(float elapsed)
+        {
+            if (elapsed < Anticipation) return .22f * Math.Max(0, elapsed) / Anticipation;
+            return .65f * Math.Max(0, 1 - BurstAge(elapsed) / .17f);
+        }
+        public static void Recoil(float elapsed, bool strong, out float x, out float y)
+        {
+            float age = BurstAge(elapsed), fade = Math.Max(0, 1 - age / .14f);
+            float power = strong ? 1 : .55f;
+            x = elapsed < Anticipation ? 0 : (float)Math.Sin(age * 85) * 5.5f * fade * power;
+            y = elapsed < Anticipation ? 0 : (float)Math.Sin(age * 65) * 3.5f * fade * power;
+        }
+    }
+
     /// <summary>Outline/settled-structure framing and linear view transitions, independent of falling pieces.</summary>
     public sealed class RotationProjectionMotion
     {
@@ -419,7 +450,7 @@ namespace Rotation.Battle
     /// <summary>Read by the view only. No model coordinates or prefab transforms are changed by rendering.</summary>
     public sealed class RotationBattleVisualFrame
     {
-        public float ActiveOffsetY, TurnDegrees;
+        public float ActiveOffsetY, TurnDegrees, ClearElapsed;
         public bool Resolving, FreezeProjection;
         public string NextPreview;
         public string NextPreviewColor;

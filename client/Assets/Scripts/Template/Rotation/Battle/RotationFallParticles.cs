@@ -138,32 +138,28 @@ namespace Rotation.Battle
             particles[(first + count++) % Capacity] = particle;
         }
         /// <summary>
-        /// Pop-art clear burst per cell: a white flash dot that swells, then halftone rays whose dots shrink outward.
-        /// Large clears use fewer rays so the shared mesh stays bounded.
+        /// Subtle per-cell flecks support the main Spine/region burst. Large clears use fewer rays.
         /// </summary>
         public void ClearBurst(RotationBattleEvent entry)
         {
             if (entry == null || entry.Kind != RotationBattleEventKind.Clear || entry.Cells.Length == 0) return;
-            int rays = entry.Cells.Length > 24 ? 4 : 6;
+            int rays = entry.Cells.Length > 24 ? 2 : 3;
             float life = settings.fallParticleLife;
             foreach (var cell in entry.Cells)
             {
                 Add(new Particle { X = cell.x, Y = cell.y, Grow = 1.5f, InitialSize = .5f, Life = .24f,
-                    Opacity = .9f, Whiten = .78f, Color = cell.color });
+                    Opacity = .3f, Whiten = .78f, Color = cell.color });
                 float offset = Random01() * Mathf2Pi;
                 for (int r = 0; r < rays; r++)
                 {
                     float angle = offset + r * Mathf2Pi / rays, cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
-                    for (int k = 0; k < 2; k++)
+                    float speed = 3.4f * (.85f + Random01() * .3f);
+                    Add(new Particle
                     {
-                        float speed = (k == 0 ? 3.4f : 5.6f) * (.85f + Random01() * .3f);
-                        Add(new Particle
-                        {
-                            X = cell.x + cos * .18f, Y = cell.y + sin * .18f, VelocityX = cos * speed, VelocityY = sin * speed,
-                            Drag = 4.5f, InitialSize = k == 0 ? .24f : .14f, Life = life * (.55f + Random01() * .15f),
-                            Opacity = 1, Whiten = k == 0 ? .08f : .3f, Color = cell.color
-                        });
-                    }
+                        X = cell.x + cos * .18f, Y = cell.y + sin * .18f, VelocityX = cos * speed, VelocityY = sin * speed,
+                        Drag = 4.5f, InitialSize = .24f, Life = life * (.55f + Random01() * .15f),
+                        Opacity = .35f, Whiten = .08f, Color = cell.color
+                    });
                 }
             }
         }

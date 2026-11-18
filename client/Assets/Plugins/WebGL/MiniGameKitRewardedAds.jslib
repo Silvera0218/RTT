@@ -57,6 +57,18 @@ mergeInto(LibraryManager.library, {
     }
   },
 
+  $MiniGameKitRewardedAdRecoverAudio__deps: ['$MiniGameKitRewardedAdRoot'],
+  $MiniGameKitRewardedAdRecoverAudio: function () {
+    // Optional product hook. Audio failures must never change the ad result.
+    try {
+      var recovery = MiniGameKitRewardedAdRoot().__rotationAudioRecovery;
+      if (recovery) recovery.recover('ad-end');
+    } catch (error) {
+      if (typeof console !== 'undefined' && console.warn)
+        console.warn('[Rotation.AudioRecovery] ad-end hook failed: ' + String(error));
+    }
+  },
+
   $MiniGameKitRewardedAdEnsureEntry__deps: [
     '$MiniGameKitRewardedAdState',
     '$MiniGameKitRewardedAdErrorText',
@@ -233,6 +245,7 @@ mergeInto(LibraryManager.library, {
     '$MiniGameKitRewardedAdEnsureEntry',
     '$MiniGameKitRewardedAdSchedulePreload',
     '$MiniGameKitRewardedAdRetryShow',
+    '$MiniGameKitRewardedAdRecoverAudio',
     '$MiniGameKitRewardedAdLog'
   ],
   MiniGameKitRewardedAdShow: function (placementPtr, adUnitIdPtr) {
@@ -274,6 +287,7 @@ mergeInto(LibraryManager.library, {
       completed = true;
       entry.activeRequestId = 0;
       delete state.pendingRequests[requestId];
+      MiniGameKitRewardedAdRecoverAudio();
       if (ad.offClose && closeHandler) {
         ad.offClose(closeHandler);
       }

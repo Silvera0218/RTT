@@ -280,6 +280,7 @@ namespace Rotation.Battle
             board?.PlayClearDots(entry); effects.Clear(entry, board);
             if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation);
         }
+        internal void FollowClearEffects() => effects.FollowClear(board);
         public void PlayHpLoss(int before, int after) => effects.HpLoss(before, after);
         public void ShowTutorialCompletionRetry() => tutorial.ShowCompletionRetry();
         public void ShowTutorialInputRetry() => tutorial.ShowInputRetry();
@@ -293,9 +294,10 @@ namespace Rotation.Battle
                 return;
             }
         }
-        private void Update() => controller?.Tick(Time.unscaledDeltaTime);
+        // EventSystem gathers all pointer callbacks in Update; resolve them before this frame renders.
+        private void LateUpdate() => controller?.Tick(Time.unscaledDeltaTime);
         private void OnRectTransformDimensionsChange() => controller?.InvalidateLayout();
-        private void Pause() => controller?.Pause(true);
+        private void Pause() => controller?.RequestPause();
         private void Press(RotationBattleCommandButton button, int pointer) => controller?.Press(button, pointer);
         private void Release(RotationBattleCommandButton button) => controller?.Release(button);
         public void Unbind()

@@ -37,7 +37,10 @@ namespace Rotation.Battle
         private RotationBattleEvent pendingClearEffect;
         private float animationTime, fallTime, repeatTime;
         private float animationDuration;
-        private RotationBattleCommandButton held;
+        private readonly RotationBattleButtonInput buttons = new RotationBattleButtonInput();
+        private bool pauseRequested;
+        private int requestedItems;
+        private bool batchingCommands, commandRenderPending;
         private KeyCode? heldKey;
         private int pressFrame = -1;
         private readonly RotationFallMotion fall;
@@ -106,16 +109,26 @@ namespace Rotation.Battle
         public bool HasItemAdRetry(string id) => ItemsEnabled && itemAdRetry.HasCredit(id);
         public bool CanUseItem(int index) => !disposed && ItemsEnabled && !Paused && !Busy && !itemAdRetry.Pending
             && model.CanApplyItem(model.Items.AtSlot(index)?.Id);
-        public void UseItem(int index) => TryUseItem(index);
+        public void UseItem(int index)
+        {
+            if (disposed || loading || Paused || index < 0 || index >= 3) return;
+            AdvancePresentation(Time.unscaledDeltaTime);
+            if (CanUseItem(index)) requestedItems |= 1 << index;
+        }
+        public void RequestPause()
+        {
+            if (!disposed && !loading && !IsTutorial) pauseRequested = true;
+        }
         public bool TryUseItem(int index)
         {
             if (!CanUseItem(index)) return false;
             string id = model.Items.AtSlot(index).Id;
             if (itemAdRetry.HasCredit(id) || model.ItemCount(id) == 0)
             {
-                if (itemAdRetry.HasCredit(id) || itemAds != null) _ = UseItemAdAsync(id);
+                if (itemAdRetry.HasCredit(id) || itemAds != null) { ClearInput(); _ = UseItemAdAsync(id); }
                 return false;
             }
+            ClearInput();
             return ApplyItem(id, true);
         }
         private bool ApplyItem(string id, bool consumeFree)
@@ -242,11 +255,21 @@ namespace Rotation.Battle
         {
             if (disposed) return;
             if (loading) { if (layoutDirty) Render(); return; }
+            if (pauseRequested) { pauseRequested = false; Pause(true); return; }
             int boundary = inputBoundary;
             if (Paused) { inputBlocker.Capture(input, false); return; }
             AdvancePresentation(delta);
             if (disposed) return;
             if (Paused || boundary != inputBoundary) { inputBlocker.Capture(input, false); return; }
+            // A usable item takes precedence over this frame's normal controls. If several
+            // slots are clicked together, the first slot wins, independent of callback order.
+            int items = requestedItems; requestedItems = 0;
+            for (int slot = 0; slot < 3; slot++)
+            {
+                if ((items & (1 << slot)) == 0) continue;
+                TryUseItem(slot);
+                if (Paused || boundary != inputBoundary) return;
+            }
             // Only advance once per rendered frame, after outstanding presentation has finished.
             // Pending analysis does not block input; model mutations invalidate its snapshot.
             if (!Busy && deadlockFrame != source.FrameId)
@@ -263,7 +286,7 @@ namespace Rotation.Battle
             delta = presentationWasBusy ? 0 : presentationDelta;
             bool moving = presentationMoving;
             bool playing = model.Status == RotationRunStatus.Playing;
-            bool gesturesEnabled = !Paused && !Busy && playing && held == null;
+            bool gesturesEnabled = !Paused && !Busy && playing && !buttons.HasHeld && !buttons.HasPending;
             var frame = inputBlocker.Capture(input, gesturesEnabled);
             if (Paused) return;
             if (source.SuppressSinglePointer || source.ZoomFactor != 1)
@@ -284,20 +307,30 @@ namespace Rotation.Battle
                 if (IsTutorial && tutorialTransitionStarted && !Busy) tutorialTransitionTime += Math.Max(0, delta);
                 NotifySettlement(); return;
             }
+            bool buttonPress = buttons.HasPending;
+            buttons.Consume(out var buttonMove, out bool buttonRotate, out bool buttonDrop);
+            bool buttonAction = buttonPress || buttonMove.HasValue;
+            if (buttonAction)
+            {
+                heldKey = null; input.Reset(); frame = frame.WithoutGesture();
+                pressFrame = source.FrameId;
+                DispatchButtons(buttonMove, buttonRotate, buttonDrop, boundary);
+                if (boundary != inputBoundary) return;
+            }
             var gestureCommand = RotationBattleGesture.Command(frame);
             bool freshKey = false;
             foreach (var pair in Keys)
-                if (frame.IsKeyPressed(pair.key))
+                if (!buttonAction && frame.IsKeyPressed(pair.key))
                 {
                     input.Reset(); gestureCommand = null;
                     freshKey = true;
                     heldKey = null;
-                    if (Repeats(pair.command)) { heldKey = pair.key; held = null; repeatTime = view.Presentation.HoldDelay; }
+                    if (Repeats(pair.command)) { heldKey = pair.key; buttons.Clear(); repeatTime = view.Presentation.HoldDelay; }
                     Command(pair.command); break;
                 }
             if (boundary != inputBoundary) return;
             if (heldKey.HasValue && !source.IsKeyHeld(heldKey.Value)) { heldKey = null; repeatTime = 0; }
-            RotationBattleCommand? repeating = held != null && Repeats(held.Command) ? held.Command : (RotationBattleCommand?)null;
+            RotationBattleCommand? repeating = buttons.HeldCommand;
             if (heldKey.HasValue) foreach (var pair in Keys) if (pair.key == heldKey.Value) repeating = pair.command;
             if (!freshKey && source.FrameId != pressFrame && repeating.HasValue)
             {
@@ -325,7 +358,7 @@ namespace Rotation.Battle
         }
         private void AdvancePresentation(float delta)
         {
-            // UI pointer callbacks may precede BattleView.Update. Both paths share exactly one advance.
+            // UI pointer callbacks precede BattleView.LateUpdate. Both paths share exactly one advance.
             if (presentationFrame == source.FrameId) return;
             presentationFrame = source.FrameId;
             if (skipTutorialResumeDelta) { skipTutorialResumeDelta = false; delta = 0; }
@@ -354,9 +387,11 @@ namespace Rotation.Battle
             if (animation != null)
             {
                 animationTime += delta;
+                // Present the impact once even when a long frame crosses the entire anticipation.
+                if (pendingClearEffect != null) animationTime = Math.Min(animationTime, RotationClearFeedback.Anticipation);
                 bool done = animation.Kind == RotationBattleEventKind.Rotate ? turn.Tick(delta) : animationTime >= animationDuration;
                 visual.TurnDegrees = turn.Degrees;
-                if (done && (animation.Kind != RotationBattleEventKind.Clear || !view.ScoreFeedback.IsBusy))
+                if (done && (animation.Kind != RotationBattleEventKind.Clear || pendingClearEffect == null && !view.ScoreFeedback.IsBusy))
                 {
                     if (animation.Kind == RotationBattleEventKind.Rotate) view.CompleteAxisTurn();
                     if (animation.Kind == RotationBattleEventKind.Compact) RotationAudioService.Play(RotationSound.Gather);
@@ -382,12 +417,26 @@ namespace Rotation.Battle
             int boundary = inputBoundary;
             AdvancePresentation(Time.unscaledDeltaTime);
             if (disposed || Paused || boundary != inputBoundary) return;
-            if (disposed || Paused || held != null || !source.CanPress(pointerId) || Busy || model.Status != RotationRunStatus.Playing) return;
-            ClearInput(false);
-            held = button; pressFrame = source.FrameId; repeatTime = view.Presentation.HoldDelay;
-            Command(button.Command);
+            if (button == null || disposed || Paused || !source.CanPress(pointerId) || Busy || model.Status != RotationRunStatus.Playing) return;
+            input.Reset();
+            buttons.Press(button, source.FrameId);
         }
-        public void Release(RotationBattleCommandButton button) { if (held == button) { held = null; repeatTime = 0; } }
+        public void Release(RotationBattleCommandButton button) => buttons.Release(button);
+        private void DispatchButtons(RotationBattleCommand? move, bool rotate, bool drop, int boundary)
+        {
+            batchingCommands = true;
+            try
+            {
+                if (move.HasValue) { repeatTime = view.Presentation.HoldDelay; Command(move.Value); }
+                if (boundary == inputBoundary && rotate) Command(RotationBattleCommand.Rotate);
+                if (boundary == inputBoundary && drop) Command(RotationBattleCommand.HardDrop);
+            }
+            finally
+            {
+                batchingCommands = false;
+                if (commandRenderPending && !disposed) Render();
+            }
+        }
         private static bool Repeats(RotationBattleCommand command) => command == RotationBattleCommand.Left || command == RotationBattleCommand.Right || command == RotationBattleCommand.Down;
         private void Command(RotationBattleCommand command, bool playDownSound = true)
         {
@@ -435,7 +484,10 @@ namespace Rotation.Battle
             {
                 fall.BeginSoft(); fallTime = 0;
             }
-            Render();
+            // Intermediate move/rotate poses are not visible within a single frame. Settlements
+            // still render immediately, before effects and settlement callbacks need their anchors.
+            if (batchingCommands && !settled) commandRenderPending = true;
+            else Render();
             if (settled && !Busy) NotifySettlement();
         }
         private void QueueAnimations(string nextPreview, string color)
@@ -452,7 +504,7 @@ namespace Rotation.Battle
             while (animationQueue.Count > 0)
             {
                 var entry = animationQueue.Dequeue();
-                PlayEventSound(entry);
+                if (entry.Kind != RotationBattleEventKind.Clear) PlayEventSound(entry);
                 float duration = entry.Kind == RotationBattleEventKind.Phase ? .10f
                     : entry.Kind == RotationBattleEventKind.Lose && entry.EnclosedCells.Length > 0 ? DeadlockRevealSeconds
                     : view.Presentation.Duration(entry.Kind);
@@ -506,8 +558,11 @@ namespace Rotation.Battle
         }
         private void Render()
         {
+            commandRenderPending = false;
             visual.ActiveOffsetY = fall.OffsetY;
+            visual.ClearElapsed = animation?.Kind == RotationBattleEventKind.Clear ? animationTime : 0;
             view.Render(model, animation, animation == null ? 1 : Mathf.Clamp01(animationTime / animationDuration), visual);
+            view.FollowClearEffects();
             if (model.TutorialStep != lastTutorialStep)
             {
                 var previousStep = lastTutorialStep;
@@ -520,10 +575,13 @@ namespace Rotation.Battle
                     TutorialStepCompleted?.Invoke(previousStep);
             }
             renderedFrame = source.FrameId; layoutDirty = false;
-            if (pendingClearEffect != null)
+            if (pendingClearEffect != null && animationTime >= RotationClearFeedback.Anticipation && !Paused && !loading)
             {
                 var entry = pendingClearEffect; pendingClearEffect = null;
                 view.PlayClearEffects(entry);
+                PlayEventSound(entry);
+                if (applicationFocused && !applicationPaused && !disposed && !view.Effects.IsHpLossPlaying)
+                    RotationHapticsService.PlayClear(RotationClearFeedback.Strong(entry.Cells.Length, entry.Combo));
             }
         }
         private void ResetMotion()
@@ -531,6 +589,7 @@ namespace Rotation.Battle
             ResetItemHints();
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
             view.Effects.CancelHpLoss();
+            view.Effects.CancelClear();
             view.ResetFallEffects();
             pendingClearEffect = null;
             view.ScoreFeedback.Cancel();
@@ -620,7 +679,11 @@ namespace Rotation.Battle
         public void Save()
         { if (!saves.Save(model.Snapshot)) Debug.LogError("[Rotation.Battle.Save] " + saves.LastError); }
         private void ClearInput(bool resetButtons = true)
-        { inputBoundary++; held = null; heldKey = null; pressFrame = -1; repeatTime = 0; input.Reset(); if (resetButtons) view.ResetPresses(); }
+        {
+            inputBoundary++; buttons.Clear(); requestedItems = 0; pauseRequested = false;
+            heldKey = null; pressFrame = -1; repeatTime = 0; input.Reset();
+            if (resetButtons) view.ResetPresses();
+        }
         public void Dispose()
         {
             if (disposed) return;

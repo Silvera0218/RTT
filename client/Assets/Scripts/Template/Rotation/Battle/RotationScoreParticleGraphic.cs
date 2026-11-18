@@ -18,6 +18,11 @@ namespace Rotation.Battle
         private RotationScoreParticle[] particles;
         private int count;
         private bool prewarming;
+        private Vector2 clearCenter;
+        private float clearRadius, clearAge = -1;
+        private bool strongClear;
+        private const int ClearRingSegments = 48;
+        private const float ClearRingSeconds = .3f;
         // Slots 0-5: score waves; slot 6: score overflow.
         internal const int ImpactSlots = 7, OverflowSlot = 6;
         private readonly Vector2[] impacts = new Vector2[ImpactSlots];
@@ -75,6 +80,14 @@ namespace Rotation.Battle
             UpdateGeometry(); prewarming = false; Clear();
         }
         internal void SetCount(int value) { count = value; SetVerticesDirty(); }
+        internal void SetClearImpact(Vector2 center, float radius, float age, bool strong)
+        {
+            // Expired rings share the inactive state: clear their mesh once, then stop invalidating it.
+            if (age >= ClearRingSeconds) age = -1;
+            if (age < 0 && clearAge < 0) return;
+            clearCenter = center; clearRadius = radius; clearAge = age; strongClear = strong;
+            SetVerticesDirty();
+        }
         internal void Hit(int wave, Vector2 position, Color32 color, float unit)
         { impacts[wave] = position; impactColors[wave] = color; impactUnits[wave] = unit; impactAges[wave] = .001f; }
         internal void TickImpacts(float delta)
@@ -85,7 +98,7 @@ namespace Rotation.Battle
             if (dirty) SetVerticesDirty();
         }
         internal void Clear()
-        { count = 0; for (int i = 0; i < ImpactSlots; i++) impactAges[i] = 0; SetVerticesDirty(); }
+        { count = 0; clearAge = -1; for (int i = 0; i < ImpactSlots; i++) impactAges[i] = 0; SetVerticesDirty(); }
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
@@ -119,6 +132,24 @@ namespace Rotation.Battle
                     var centre = impacts[i] + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
                     float s = (j & 1) == 0 ? dot : dot * .65f;
                     Dot(mesh, centre + new Vector2(-s, -s), centre + new Vector2(-s, s), centre + new Vector2(s, s), centre + new Vector2(s, -s), c);
+                }
+            }
+            if (prewarming || clearAge >= 0 && clearAge < ClearRingSeconds)
+            {
+                // One regional impact, independent of the number of per-cell Spine instances.
+                float t = Mathf.Clamp01(clearAge / ClearRingSeconds), unit = clearRadius / 3f;
+                for (int ring = 0; ring < 2; ring++)
+                {
+                    float radius = clearRadius * (.35f + t * (ring == 0 ? 1.05f : .75f));
+                    float width = Mathf.Max(.1f, unit * .10f * (1 - t));
+                    var tint = new Color32(210, 255, 250, (byte)(255 * (1 - t) * (ring == 0 ? .8f : .35f) * (strongClear ? 1 : .65f)));
+                    for (int i = 0; i < ClearRingSegments; i++)
+                    {
+                        float a = i * Mathf.PI * 2 / ClearRingSegments, b = (i + 1) * Mathf.PI * 2 / ClearRingSegments;
+                        var u = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); var v = new Vector2(Mathf.Cos(b), Mathf.Sin(b));
+                        Quad(mesh, clearCenter + u * (radius - width), clearCenter + u * (radius + width),
+                            clearCenter + v * (radius + width), clearCenter + v * (radius - width), tint);
+                    }
                 }
             }
         }
