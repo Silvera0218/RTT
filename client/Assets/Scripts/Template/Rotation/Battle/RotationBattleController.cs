@@ -387,9 +387,11 @@ namespace Rotation.Battle
             if (animation != null)
             {
                 animationTime += delta;
+                // Present the impact once even when a long frame crosses the entire anticipation.
+                if (pendingClearEffect != null) animationTime = Math.Min(animationTime, RotationClearFeedback.Anticipation);
                 bool done = animation.Kind == RotationBattleEventKind.Rotate ? turn.Tick(delta) : animationTime >= animationDuration;
                 visual.TurnDegrees = turn.Degrees;
-                if (done && (animation.Kind != RotationBattleEventKind.Clear || !view.ScoreFeedback.IsBusy))
+                if (done && (animation.Kind != RotationBattleEventKind.Clear || pendingClearEffect == null && !view.ScoreFeedback.IsBusy))
                 {
                     if (animation.Kind == RotationBattleEventKind.Rotate) view.CompleteAxisTurn();
                     if (animation.Kind == RotationBattleEventKind.Compact) RotationAudioService.Play(RotationSound.Gather);
@@ -502,7 +504,7 @@ namespace Rotation.Battle
             while (animationQueue.Count > 0)
             {
                 var entry = animationQueue.Dequeue();
-                PlayEventSound(entry);
+                if (entry.Kind != RotationBattleEventKind.Clear) PlayEventSound(entry);
                 float duration = entry.Kind == RotationBattleEventKind.Phase ? .10f
                     : entry.Kind == RotationBattleEventKind.Lose && entry.EnclosedCells.Length > 0 ? DeadlockRevealSeconds
                     : view.Presentation.Duration(entry.Kind);
@@ -558,7 +560,9 @@ namespace Rotation.Battle
         {
             commandRenderPending = false;
             visual.ActiveOffsetY = fall.OffsetY;
+            visual.ClearElapsed = animation?.Kind == RotationBattleEventKind.Clear ? animationTime : 0;
             view.Render(model, animation, animation == null ? 1 : Mathf.Clamp01(animationTime / animationDuration), visual);
+            view.FollowClearEffects();
             if (model.TutorialStep != lastTutorialStep)
             {
                 var previousStep = lastTutorialStep;
@@ -571,10 +575,13 @@ namespace Rotation.Battle
                     TutorialStepCompleted?.Invoke(previousStep);
             }
             renderedFrame = source.FrameId; layoutDirty = false;
-            if (pendingClearEffect != null)
+            if (pendingClearEffect != null && animationTime >= RotationClearFeedback.Anticipation && !Paused && !loading)
             {
                 var entry = pendingClearEffect; pendingClearEffect = null;
                 view.PlayClearEffects(entry);
+                PlayEventSound(entry);
+                if (applicationFocused && !applicationPaused && !disposed && !view.Effects.IsHpLossPlaying)
+                    RotationHapticsService.PlayClear(RotationClearFeedback.Strong(entry.Cells.Length, entry.Combo));
             }
         }
         private void ResetMotion()
@@ -582,6 +589,7 @@ namespace Rotation.Battle
             ResetItemHints();
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
             view.Effects.CancelHpLoss();
+            view.Effects.CancelClear();
             view.ResetFallEffects();
             pendingClearEffect = null;
             view.ScoreFeedback.Cancel();

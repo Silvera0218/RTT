@@ -273,6 +273,7 @@ namespace Rotation.Battle
             board?.PlayClearDots(entry); effects.Clear(entry, board);
             if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation);
         }
+        internal void FollowClearEffects() => effects.FollowClear(board);
         public void PlayHpLoss(int before, int after) => effects.HpLoss(before, after);
         public void ShowTutorialCompletionRetry() => tutorial.ShowCompletionRetry();
         public void ShowTutorialInputRetry() => tutorial.ShowInputRetry();

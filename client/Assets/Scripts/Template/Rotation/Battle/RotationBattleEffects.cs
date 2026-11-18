@@ -19,10 +19,14 @@ namespace Rotation.Battle
         [SerializeField] private Slider progress;
         [SerializeField] private Image progressFill;
         [SerializeField] private Image[] hearts;
-        [Tooltip("Legacy per-cell Spine burst. Off: clears use the board's pop-art dot burst (one shared mesh).")]
+        [Tooltip("Per-cell Spine layer. The shared clear flash, impact ring and supporting flecks also play.")]
         [SerializeField] private bool spineClearBurst;
         private UIEffectHandle score;
         private readonly UIEffectHandle[] hpLoss = new UIEffectHandle[3];
+        private const int ClearBurstLimit = 32;
+        private readonly UIEffectHandle[] clearBursts = new UIEffectHandle[ClearBurstLimit];
+        private readonly Vector2[] clearCells = new Vector2[ClearBurstLimit];
+        private int clearCount;
         private readonly Vector3[] corners = new Vector3[4];
         public IUIEffectService Service { get; private set; }
         public bool IsHpLossPlaying
@@ -46,7 +50,7 @@ namespace Rotation.Battle
         }
         public void Bind(bool showScore = true)
         {
-            CancelHpLoss();
+            CancelHpLoss(); CancelClear();
             Service?.ReturnOwner(this);
             score = default;
         }
@@ -56,14 +60,30 @@ namespace Rotation.Battle
         }
         public void Clear(RotationBattleEvent entry, BoardPresenter board)
         {
+            CancelClear();
             if (!spineClearBurst || Service == null || entry.Kind != RotationBattleEventKind.Clear) return;
-            for (int i = 0; i < entry.Cells.Length; i++)
+            // Spread a bounded budget over the whole clear rather than losing the end of a large cluster.
+            int count = Mathf.Min(ClearBurstLimit, entry.Cells.Length);
+            var timing = new UIEffectTiming(RotationClearFeedback.BurstSpeed, RotationClearFeedback.HoldAt, RotationClearFeedback.HoldSeconds);
+            for (int i = 0; i < count; i++)
             {
-                var cell = entry.Cells[i];
+                var cell = entry.Cells[i * entry.Cells.Length / count];
                 Vector2 position = overlay.InverseTransformPoint(board.CellWorldPosition(cell.x, cell.y));
-                float size = board.CellWorldSize / Mathf.Max(.001f, overlay.lossyScale.x) * 1.6f;
-                Service.TryPlay(RotationEffects.BlockExplosion, new UIEffectRequest(overlay, position, Vector2.one * size, this), out _);
+                float size = board.CellWorldSize / Mathf.Max(.001f, overlay.lossyScale.x) * RotationClearFeedback.BurstScale;
+                if (Service.TryPlay(RotationEffects.BlockExplosion, new UIEffectRequest(overlay, position, Vector2.one * size, this, timing), out var handle))
+                { clearCells[clearCount] = new Vector2(cell.x, cell.y); clearBursts[clearCount++] = handle; }
             }
+        }
+        internal void FollowClear(BoardPresenter board)
+        {
+            if (Service == null || board == null) return;
+            for (int i = 0; i < clearCount; i++) if (clearBursts[i].IsActive)
+                Service.SetPosition(clearBursts[i], overlay.InverseTransformPoint(board.CellWorldPosition(clearCells[i].x, clearCells[i].y)));
+        }
+        internal void CancelClear()
+        {
+            for (int i = 0; i < clearCount; i++) { Service?.Stop(clearBursts[i]); clearBursts[i] = default; }
+            clearCount = 0;
         }
         public void HpLoss(int before, int after)
         {
@@ -97,8 +117,8 @@ namespace Rotation.Battle
             Service?.TryPlay(RotationEffects.ItemClick, new UIEffectRequest(overlay, position, Vector2.one * 140, this), out _);
         }
         public void SetPaused(bool paused) { Service?.SetOwnerPaused(this, paused); }
-        public void Unbind() { CancelHpLoss(); Service?.ReturnOwner(this); score = default; }
-        public void StopSession() { CancelHpLoss(); Service?.Dispose(); Service = null; }
+        public void Unbind() { CancelHpLoss(); CancelClear(); Service?.ReturnOwner(this); score = default; }
+        public void StopSession() { CancelHpLoss(); CancelClear(); Service?.Dispose(); Service = null; }
         private void Update() { Service?.Tick(Time.unscaledDeltaTime); }
         private void OnDestroy() { StopSession(); }
     }
