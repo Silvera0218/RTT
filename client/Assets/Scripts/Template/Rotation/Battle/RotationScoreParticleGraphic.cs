@@ -22,6 +22,7 @@ namespace Rotation.Battle
         private float clearRadius, clearAge = -1;
         private bool strongClear;
         private const int ClearRingSegments = 48;
+        private const float ClearRingSeconds = .3f;
         // Slots 0-5: score waves; slot 6: score overflow.
         internal const int ImpactSlots = 7, OverflowSlot = 6;
         private readonly Vector2[] impacts = new Vector2[ImpactSlots];
@@ -81,6 +82,8 @@ namespace Rotation.Battle
         internal void SetCount(int value) { count = value; SetVerticesDirty(); }
         internal void SetClearImpact(Vector2 center, float radius, float age, bool strong)
         {
+            // Expired rings share the inactive state: clear their mesh once, then stop invalidating it.
+            if (age >= ClearRingSeconds) age = -1;
             if (age < 0 && clearAge < 0) return;
             clearCenter = center; clearRadius = radius; clearAge = age; strongClear = strong;
             SetVerticesDirty();
@@ -131,10 +134,10 @@ namespace Rotation.Battle
                     Dot(mesh, centre + new Vector2(-s, -s), centre + new Vector2(-s, s), centre + new Vector2(s, s), centre + new Vector2(s, -s), c);
                 }
             }
-            if (prewarming || clearAge >= 0 && clearAge < .3f)
+            if (prewarming || clearAge >= 0 && clearAge < ClearRingSeconds)
             {
                 // One regional impact, independent of the number of per-cell Spine instances.
-                float t = Mathf.Clamp01(clearAge / .3f), unit = clearRadius / 3f;
+                float t = Mathf.Clamp01(clearAge / ClearRingSeconds), unit = clearRadius / 3f;
                 for (int ring = 0; ring < 2; ring++)
                 {
                     float radius = clearRadius * (.35f + t * (ring == 0 ? 1.05f : .75f));
