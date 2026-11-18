@@ -94,6 +94,12 @@ namespace Rotation.Battle
         private readonly bool tutorial;
         private readonly string configHash;
         private readonly RotationBattleSimulation validator;
+        private readonly RotationBattleSimulation previousValidator;
+        private readonly RotationLevelDocument previousLevels, currentLevels;
+        private readonly string previousConfigHash, previousV1Hash, previousV1OlderHash;
+        // Exact source/destination documents for the reviewed 2026-11-18 level update.
+        private const string PreviousLevelHash = "749a571daf6be0d5bb3096dd73b9136f69097df924fef93008b6cc5d569aff64";
+        private const string UpdatedLevelHash = "44f3b7e30cdc7f2ca56d503144163a312a3cf8496fe8c8af7925ae9c4882b98c";
         private bool writeBlocked;
         public string LastError { get; private set; }
         public bool TutorialCompleted => store.GetString(tutorialCompletedKey) == "done";
@@ -105,7 +111,8 @@ namespace Rotation.Battle
             CultureInfo.InvariantCulture, out int count) ? Math.Max(0, count) : 0;
 
         public RotationBattleSaveService(IStringStore store, string fixedAccountKey,
-            RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false)
+            RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false,
+            RotationLevelDocument previousLevels = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             metadataRoot = fixedAccountKey + ".Rotation.1003.Battle.v1.";
@@ -118,7 +125,16 @@ namespace Rotation.Battle
             legacyHash = Hash(levelValues + "\n" + "v5-ordinary-6" + "\n" + ruleValues);
             previousLegacyHash = Hash(levelValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues);
             configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
-
+            if (previousLevels != null && Hash(levelValues) == UpdatedLevelHash)
+            {
+                string previousValues = RotationLevelJson.Serialize(previousLevels);
+                if (Hash(previousValues) != PreviousLevelHash) throw new FormatException("历史关卡迁移资源不匹配。");
+                this.previousLevels = previousLevels.Clone(); currentLevels = levels.Clone();
+                previousValidator = RotationBattleSimulation.CreateSaveValidator(this.previousLevels, rules, catalog);
+                previousConfigHash = Hash(previousValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
+                previousV1Hash = Hash(previousValues + "\n" + "v5-ordinary-6" + "\n" + ruleValues);
+                previousV1OlderHash = Hash(previousValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues);
+            }
         }
         // Called on immutable decoded snapshots, including acknowledged baselines. No store writes here.
         internal CloudSlot[] UpgradeSlots(CloudSlot[] slots)
@@ -132,32 +148,60 @@ namespace Rotation.Battle
             {
                 if (slot == null || !seen.Add(slot.slot)) throw new FormatException("Missing or duplicate battle slot.");
                 if (slot.state != null && slot.state.version > 2) throw new InvalidOperationException("存档来自更新客户端，禁止覆盖。");
-                if (slot.state?.version == 1 && slot.configHash != legacyHash && slot.configHash != previousLegacyHash)
+                bool previousConfig = previousValidator != null && (slot.state?.version == 2 ? slot.configHash == previousConfigHash
+                    : slot.configHash == previousV1Hash || slot.configHash == previousV1OlderHash);
+                var sourceValidator = previousConfig ? previousValidator : validator;
+                if (slot.state?.version == 1 && !previousConfig && slot.configHash != legacyHash && slot.configHash != previousLegacyHash)
                     throw new InvalidOperationException("旧存档规则未登记，原数据保留；需要对应规则的迁移映射。");
-                if (slot.state?.version == 2 && slot.configHash != configHash)
+                if (slot.state?.version == 2 && !previousConfig && slot.configHash != configHash)
                     throw new InvalidOperationException("存档配置不兼容，原数据保留。");
                 try
                 {
-                    FromCloudSlot(slot); NormalizePieces(slot.state);
-                    if (slot.state.version == 1) validator.ValidateLegacyState(slot.state);
-                    else validator.ValidateState(slot.state);
+                    FromCloudSlot(slot);
+                    // Do not normalize a caller's source snapshot in place: it is also the backup.
+                    var normalized = JsonUtility.FromJson<RotationRunState>(JsonUtility.ToJson(slot.state)); NormalizePieces(normalized);
+                    if (normalized.version == 1) sourceValidator.ValidateLegacyState(normalized);
+                    else sourceValidator.ValidateState(normalized);
                     if (tutorial != (slot.state.tutorialStep != RotationTutorialStep.None)) throw new FormatException("引导与正式存档混用");
-                    valid.Add(slot);
+                    valid.Add(new CloudSlot { slot = slot.slot, version = slot.version, generation = slot.generation,
+                        configHash = slot.configHash, state = normalized });
                 }
                 catch (FormatException) { continue; }
                 // A new rules run cannot be demoted by an old device's larger local generation.
-                if (latest == null || slot.state.version > latest.state.version
-                    || slot.state.version == latest.state.version && (slot.generation > latest.generation
-                        || slot.generation == latest.generation && slot.slot == 0)) latest = slot;
+                var candidate = valid[valid.Count - 1];
+                if (latest == null || ConfigRank(candidate) > ConfigRank(latest)
+                    || ConfigRank(candidate) == ConfigRank(latest) && (candidate.generation > latest.generation
+                        || candidate.generation == latest.generation && candidate.slot == 0)) latest = candidate;
             }
             if (latest == null) throw new FormatException("没有有效战斗槽位，原数据保留，不能初始化新玩家。");
-            if (latest.state.version == 2) return valid.Where(x => x.state.version == 2).ToArray();
-            var migrated = validator.MigrateLegacyState(latest.state);
+            if (ConfigRank(latest) == 2) return valid.Where(x => ConfigRank(x) == 2).ToArray();
+            bool fromPrevious = previousValidator != null && (latest.configHash == previousConfigHash
+                || latest.configHash == previousV1Hash || latest.configHash == previousV1OlderHash);
+            var migrated = latest.state.version == 1
+                ? (fromPrevious ? previousValidator : validator).MigrateLegacyState(latest.state) : latest.state.Clone();
+            if (fromPrevious) migrated = MigrateLevelConfig(migrated);
+            long generation = latest.state.version == 1 ? 0 : latest.generation;
             // One selected run is converted once. The two new slots are redundant copies, not two rewards.
             return new[] {
-                new CloudSlot { slot = 0, version = 1, generation = 1, configHash = configHash, state = migrated },
-                new CloudSlot { slot = 1, version = 1, generation = 2, configHash = configHash, state = migrated.Clone() }
+                new CloudSlot { slot = 0, version = 1, generation = checked(generation + 1), configHash = configHash, state = migrated },
+                new CloudSlot { slot = 1, version = 1, generation = checked(generation + 2), configHash = configHash, state = migrated.Clone() }
             };
+        }
+        private int ConfigRank(CloudSlot slot) => slot.state.version == 1 ? 0 : slot.configHash == configHash ? 2 : 1;
+        private RotationRunState MigrateLevelConfig(RotationRunState source)
+        {
+            var oldLevel = previousLevels.levels[source.levelIndex];
+            var level = currentLevels.levels[source.levelIndex];
+            if (oldLevel.id != level.id) throw new FormatException("关卡身份未登记迁移。");
+            bool unchanged = RotationLevelJson.Serialize(new RotationLevelDocument { levels = new[] { oldLevel } })
+                == RotationLevelJson.Serialize(new RotationLevelDocument { levels = new[] { level } });
+            if (tutorial || unchanged) { validator.ValidateState(source); return source; }
+            bool advance = source.status == RotationRunStatus.LevelComplete;
+            var result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+            if (source.status == RotationRunStatus.Won)
+            { result.current = null; result.status = RotationRunStatus.Won; result.legacyVictory = true; }
+            validator.ValidateState(result);
+            return result;
         }
         private static void NormalizePieces(RotationRunState state)
         {

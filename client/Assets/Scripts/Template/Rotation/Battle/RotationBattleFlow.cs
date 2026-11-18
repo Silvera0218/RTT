@@ -61,8 +61,13 @@ namespace Rotation.Battle
                 && !p.Key.StartsWith("rotation_battle_revive_", StringComparison.Ordinal))
                 .OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => "rotation.battle." + p.Key.Substring("rotation_battle_".Length) + "=" + p.Value.value));
-            saves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items);
-            tutorialSaves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items, tutorial: true);
+            var historicalAsset = Resources.Load<TextAsset>("Config/RotationLevelsBefore20261118");
+            if (historicalAsset == null) throw new InvalidOperationException("历史关卡迁移资源缺失，请检查客户端资源。");
+            var previousLevels = RotationLevelJson.Parse(historicalAsset.text);
+            saves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items,
+                previousLevels: previousLevels);
+            tutorialSaves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items,
+                tutorial: true, previousLevels: previousLevels);
             return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
         }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)
