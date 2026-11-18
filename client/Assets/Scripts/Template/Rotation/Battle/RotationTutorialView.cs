@@ -27,6 +27,7 @@ namespace Rotation.Battle
         private Canvas boardCanvas;
         private GuideProjection leftProjection, rightProjection, downProjection;
         private GuideProjection activeProjection;
+        private int fingerAnimationFrame = -1;
 
         // Cached hierarchy and projection inputs. Shape contents are compared because rotations
         // mutate the model array in place. No allocations occur on the refresh path.
@@ -233,6 +234,9 @@ namespace Rotation.Battle
             // Point just below the swipe start, leaving its dots visible; mirror onto the instructed side.
             var handSize = fingerGuide.InverseTransformVector(parent.TransformVector(cellSize * 1.4f));
             SetSize(fingerGuide, new Vector2(Mathf.Abs(handSize.x), Mathf.Abs(handSize.y)));
+            // Match the remote view immediately when its projection changes. LateUpdate
+            // advances the animation when geometry is stable, without a same-frame duplicate.
+            ApplyFingerAnimation(projectionChanged: true);
         }
 
         private void LateUpdate()
@@ -258,6 +262,7 @@ namespace Rotation.Battle
             SetVisible(retryTipBackground.gameObject, true);
             SetVisible(copyText.gameObject, true);
             retryTipStartedAt = Time.unscaledTime;
+            ApplyRetryTipAnimation();
         }
         private void ApplyRetryTipAnimation()
         {
@@ -281,8 +286,10 @@ namespace Rotation.Battle
                 if (retryTipBackgroundColor.a > 0) retryTipBackground.color = retryTipBackgroundColor;
             }
         }
-        private void ApplyFingerAnimation()
+        private void ApplyFingerAnimation(bool projectionChanged = false)
         {
+            if (!projectionChanged && fingerAnimationFrame == Time.frameCount) return;
+            fingerAnimationFrame = Time.frameCount;
             // Follow the latest arrow transform without restarting the unscaled animation clock.
             float elapsed = Mathf.Repeat(Time.unscaledTime - fingerAnimationStartedAt, FingerSlideSeconds + FingerPauseSeconds);
             float progress = Mathf.Clamp01(elapsed / FingerSlideSeconds);
@@ -297,6 +304,7 @@ namespace Rotation.Battle
         }
         private void ResetFingerAnimation()
         {
+            fingerAnimationFrame = -1;
             if (activeProjection != null) activeProjection.Valid = false;
             activeProjection = null;
             fingerArrow = null;
