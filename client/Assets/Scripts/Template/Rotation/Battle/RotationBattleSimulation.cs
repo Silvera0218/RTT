@@ -579,6 +579,25 @@ namespace Rotation.Battle
             // even though that piece has already landed and there is no next active piece.
             CheckClosedDeadlock(true);
             if (state.status == RotationRunStatus.Lost) return true;
+            if (!IsTutorial && !state.fallbackUsed)
+            {
+                // One refill per level, retained across phase changes, saves and revives.
+                // Keep the v5 insertion/colour order; CheckClear credits only unfinished targets.
+                state.fallbackUsed = true;
+                var inside = new HashSet<RotationCell>(CurrentPhase.cells);
+                string dominant = state.board.Where(c => !c.IsCement && !c.IsWater && inside.Contains(c.Position)).GroupBy(c => c.color)
+                    .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault()
+                    ?? (state.current != null && !state.current.IsCement && !state.current.IsWater ? state.current.color : null) ?? state.next ?? "L";
+                var original = state.board.ToArray(); var occupied = OccupiedBoard();
+                foreach (var p in CurrentPhase.cells)
+                {
+                    if (occupied.Contains(p)) continue;
+                    string color = original.FirstOrDefault(c => !c.IsCement && !c.IsWater && Math.Abs(c.x - p.x) + Math.Abs(c.y - p.y) == 1)?.color ?? dominant;
+                    state.board.Add(new RotationBoardCell { x = p.x, y = p.y, id = state.nextCellId++, color = color });
+                }
+                state.current = null;
+                if (CheckClear(RotationClearSource.Fallback)) return true;
+            }
             if (!Complete()) Fail("投放次数已用尽"); return true;
         }
         private bool Complete()
