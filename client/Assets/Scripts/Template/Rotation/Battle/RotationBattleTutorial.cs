@@ -5,6 +5,35 @@ using Rotation.Levels;
 
 namespace Rotation.Battle
 {
+    public enum RotationOnboardingCoach
+    {
+        None,
+        RotatePiece,
+        AlignBestSpot,
+        TorqueTurn,
+        UseBomb,
+        UseTrim,
+        UseSpread
+    }
+
+    internal readonly struct RotationPlacementHint
+    {
+        public readonly bool Valid;
+        public readonly RotationCell[] Cells;
+        public readonly bool NeedsRotation;
+        public readonly bool IsAligned;
+        public readonly int TargetX;
+
+        public RotationPlacementHint(RotationCell[] cells, bool needsRotation, bool isAligned, int targetX)
+        {
+            Valid = cells != null && cells.Length > 0;
+            Cells = cells ?? Array.Empty<RotationCell>();
+            NeedsRotation = needsRotation;
+            IsAligned = isAligned;
+            TargetX = targetX;
+        }
+    }
+
     /// <summary>Authored level zero; attachment, torque, rotation and clearing still use the battle model.</summary>
     public sealed partial class RotationBattleSimulation
     {
@@ -126,6 +155,540 @@ namespace Rotation.Battle
             if (!done && (saved.current.type != "O" || saved.current.color != "O" || !string.IsNullOrEmpty(saved.current.effectId)
                 || !new HashSet<RotationCell>(RotationShapes.Get("O")).SetEquals(saved.current.shape)
                 || saved.current.y > 6)) throw new FormatException("新手引导当前方块无效");
+        }
+
+        public const int OnboardingLevelCount = 5;
+
+        private int cachedHintSerial = -1, cachedHintLevel = -1, cachedHintPhase = -1, cachedHintTurns = -1, cachedHintBoardCount = -1;
+        private bool cachedHintValid;
+        private RotationCell[] cachedHintShape;
+        private RotationCell[] cachedHintCells = Array.Empty<RotationCell>();
+        private int onboardingItemUsedLevel = -1;
+        private byte[] hintEnclosureMarks = Array.Empty<byte>();
+        private int[] hintEnclosureQueue = Array.Empty<int>();
+        private readonly List<RotationCell> hintEmptyActive = new List<RotationCell>(0);
+        // Scratch buffers belong to this model and are reused between candidate placements.
+        private readonly HashSet<RotationCell> hintSimOccupied = new HashSet<RotationCell>();
+        private readonly HashSet<RotationCell> hintRotated = new HashSet<RotationCell>();
+        private readonly HashSet<RotationCell> hintAxis = new HashSet<RotationCell>();
+        private int onboardingTurnedLevel = -1;
+
+        internal bool UsesOnboardingLevels => levels.levels.Length >= OnboardingLevelCount
+            && levels.levels[1].id == "onboard-torque";
+
+        internal static string OnboardingItem(int levelIndex) => levelIndex == 2 ? RotationItemCatalog.BombId
+            : levelIndex == 3 ? RotationItemCatalog.SameColorId
+            : levelIndex == 4 ? RotationItemCatalog.RefillId : null;
+
+        internal bool IsQuickItemUnlocked(RotationItemDefinition item)
+        {
+            if (item == null || !catalog.IsUnlocked(item, state.levelIndex)) return false;
+            if (!UsesOnboardingLevels || itemDemonstration) return true;
+            if (item.Id == RotationItemCatalog.SameColorId) return state.levelIndex >= 3;
+            if (item.Id == RotationItemCatalog.BombId) return state.levelIndex >= 2;
+            if (item.Id == RotationItemCatalog.RefillId) return state.levelIndex >= 4;
+            return true;
+        }
+
+        public bool IsOnboardingProtected => UsesOnboardingLevels && !IsTutorial && !itemDemonstration && !deadlockProbe
+            && state.levelIndex >= 0 && state.levelIndex < OnboardingLevelCount;
+
+        public bool IsBoardTorqueLocked => UsesOnboardingLevels && !IsTutorial && !itemDemonstration && state.levelIndex == 0;
+
+        public double EffectiveFallSeconds => !IsOnboardingProtected ? rules.FallSeconds
+            : state.levelIndex < 3 ? rules.FallSeconds * 1.65
+            : state.levelIndex < OnboardingLevelCount ? rules.FallSeconds * 1.30
+            : rules.FallSeconds;
+
+        internal void InvalidatePlacementHint()
+        {
+            cachedHintSerial = -1;
+        }
+
+        internal void MarkOnboardingItemUsed(string id)
+        {
+            if (IsOnboardingProtected && id == OnboardingItem(state.levelIndex))
+                onboardingItemUsedLevel = state.levelIndex;
+        }
+
+        private void MarkOnboardingBoardTurned()
+        {
+            if (IsOnboardingProtected)
+                onboardingTurnedLevel = state.levelIndex;
+        }
+
+        internal RotationPlacementHint GetPlacementHint()
+        {
+            if (!IsOnboardingProtected || state.status != RotationRunStatus.Playing || state.current == null)
+                return default;
+            EnsureBestPlacementCached();
+            if (!cachedHintValid) return default;
+            bool sameShape = SameNormalizedShape(state.current.shape, cachedHintShape, out int curMinX);
+            int hintMinX = int.MaxValue;
+            for (int i = 0; i < cachedHintCells.Length; i++) hintMinX = Math.Min(hintMinX, cachedHintCells[i].x);
+            int targetX = hintMinX - curMinX;
+            bool aligned = sameShape && state.current.x == targetX;
+            return new RotationPlacementHint(cachedHintCells, !sameShape, aligned, targetX);
+        }
+
+        public RotationOnboardingCoach ActiveOnboardingCoach
+        {
+            get
+            {
+                if (!IsOnboardingProtected || state.status != RotationRunStatus.Playing || state.current == null)
+                    return RotationOnboardingCoach.None;
+                if (RescueHintSlot == 0 && CanUseItemAt(0)) return RotationOnboardingCoach.UseTrim;
+                if (RescueHintSlot == 1 && CanUseItemAt(1)) return RotationOnboardingCoach.UseBomb;
+                if (RescueHintSlot == 2 && CanUseItemAt(2)) return RotationOnboardingCoach.UseSpread;
+                if (onboardingItemUsedLevel != state.levelIndex)
+                {
+                    if (state.levelIndex == 2 && CanUseItem(RotationItemCatalog.BombId))
+                        return RotationOnboardingCoach.UseBomb;
+                    if (state.levelIndex == 3 && CanUseItem(RotationItemCatalog.SameColorId))
+                        return RotationOnboardingCoach.UseTrim;
+                    if (state.levelIndex == 4 && CanUseItem(RotationItemCatalog.RefillId))
+                        return RotationOnboardingCoach.UseSpread;
+                }
+                var hint = GetPlacementHint();
+                if (state.levelIndex == 0 && state.dropsUsed < 2 && hint.Valid)
+                    return hint.NeedsRotation ? RotationOnboardingCoach.RotatePiece
+                        : state.dropsUsed == 0 && !hint.IsAligned ? RotationOnboardingCoach.AlignBestSpot
+                        : RotationOnboardingCoach.None;
+                if (state.levelIndex == 1 && onboardingTurnedLevel != 1 && state.dropsUsed < 2 && hint.Valid && !hint.IsAligned)
+                    return hint.NeedsRotation ? RotationOnboardingCoach.RotatePiece : RotationOnboardingCoach.TorqueTurn;
+                return RotationOnboardingCoach.None;
+            }
+        }
+
+        private static bool SameNormalizedShape(RotationCell[] a, RotationCell[] b, out int minAX)
+        {
+            minAX = 0;
+            if (a == null || b == null || a.Length != b.Length || a.Length == 0) return false;
+            int ax = int.MaxValue, ay = int.MaxValue, bx = int.MaxValue, by = int.MaxValue;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i].x < ax) ax = a[i].x;
+                if (a[i].y < ay) ay = a[i].y;
+                if (b[i].x < bx) bx = b[i].x;
+                if (b[i].y < by) by = b[i].y;
+            }
+            minAX = ax;
+            for (int i = 0; i < a.Length; i++)
+            {
+                var na = new RotationCell(a[i].x - ax, a[i].y - ay);
+                bool found = false;
+                for (int j = 0; j < b.Length; j++)
+                    if (na.x == b[j].x - bx && na.y == b[j].y - by) { found = true; break; }
+                if (!found) return false;
+            }
+            return true;
+        }
+
+        private void EnsureBestPlacementCached()
+        {
+            if (cachedHintSerial == state.pieceSerial && cachedHintLevel == state.levelIndex
+                && cachedHintPhase == state.phaseIndex && cachedHintTurns == state.axisTurns
+                && cachedHintBoardCount == state.board.Count)
+                return;
+            cachedHintSerial = state.pieceSerial;
+            cachedHintLevel = state.levelIndex;
+            cachedHintPhase = state.phaseIndex;
+            cachedHintTurns = state.axisTurns;
+            cachedHintBoardCount = state.board.Count;
+            cachedHintValid = false;
+
+            var piece = state.current;
+            if (piece == null || piece.shape == null || piece.shape.Length == 0) return;
+
+            var targets = RemainingTargets;
+            var inside = new HashSet<RotationCell>(targets);
+            var occupied = OccupiedBoard();
+            var def = catalog.Get(piece.effectId);
+            bool pieceRetainsTorque = def == null || def.RetainTorque;
+
+            int maxTurns = piece.type == "O" ? 1 : 4;
+            var candidateShape = (RotationCell[])piece.shape.Clone();
+            var landed = new RotationCell[candidateShape.Length];
+            double bestScore = double.NegativeInfinity;
+            RotationCell[] bestShape = null;
+            RotationCell[] bestCells = null;
+            int rotOriginX = 0;
+
+            for (int rot = 0; rot < maxTurns; rot++)
+            {
+                int startY = EntryHeight(candidateShape);
+                if (rot == 0)
+                {
+                    if (!FitsInSet(candidateShape, 0, startY, occupied)) break;
+                    rotOriginX = 0;
+                }
+                else
+                {
+                    for (int i = 0; i < candidateShape.Length; i++)
+                        candidateShape[i] = new RotationCell(candidateShape[i].y, -candidateShape[i].x);
+                    startY = EntryHeight(candidateShape);
+                    bool rotatedFits = false;
+                    foreach (int kick in RotationBattleGeometry.Kicks)
+                    {
+                        if (FitsInSet(candidateShape, rotOriginX + kick, startY, occupied))
+                        {
+                            rotOriginX += kick;
+                            rotatedFits = true;
+                            break;
+                        }
+                    }
+                    if (!rotatedFits) break;
+                }
+
+                int minReachableX = rotOriginX;
+                while (minReachableX > rules.MinX && FitsInSet(candidateShape, minReachableX - 1, startY, occupied))
+                    minReachableX--;
+                int maxReachableX = rotOriginX;
+                while (maxReachableX < rules.MaxX && FitsInSet(candidateShape, maxReachableX + 1, startY, occupied))
+                    maxReachableX++;
+
+                for (int x = minReachableX; x <= maxReachableX; x++)
+                {
+                    int dropY = startY;
+                    while (FitsInSet(candidateShape, x, dropY - 1, occupied)) dropY--;
+
+                    bool attached = false;
+                    double sumX = 0;
+                    for (int i = 0; i < candidateShape.Length; i++)
+                    {
+                        var p = new RotationCell(candidateShape[i].x + x, candidateShape[i].y + dropY);
+                        landed[i] = p;
+                        sumX += p.x;
+                        if (!attached)
+                        {
+                            foreach (var d in RotationBattleGeometry.Neighbours)
+                                if (occupied.Contains(new RotationCell(p.x + d.x, p.y + d.y))) { attached = true; break; }
+                        }
+                    }
+                    if (!attached) continue;
+
+                    hintSimOccupied.Clear(); hintSimOccupied.UnionWith(occupied);
+                    var simOccupied = hintSimOccupied;
+                    for (int i = 0; i < landed.Length; i++) simOccupied.Add(landed[i]);
+
+                    bool fillsContour = true;
+                    foreach (var t in targets)
+                        if (!simOccupied.Contains(t)) { fillsContour = false; break; }
+
+                    int turnDir = 0;
+                    if (!fillsContour && !IsBoardTorqueLocked && pieceRetainsTorque)
+                    {
+                        double meanX = sumX / landed.Length;
+                        turnDir = meanX >= rules.TorqueThreshold ? -1 : meanX <= -rules.TorqueThreshold ? 1 : 0;
+                    }
+
+                    RotationCell[] postAxis = PresentationAxis;
+                    if (turnDir != 0)
+                    {
+                        bool outOfBounds = false;
+                        hintRotated.Clear();
+                        var rotatedSet = hintRotated;
+                        foreach (var c in state.board)
+                        {
+                            var rc = turnDir > 0 ? new RotationCell(-c.y, c.x) : new RotationCell(c.y, -c.x);
+                            if (!rules.InBounds(rc.x, rc.y)) { outOfBounds = true; break; }
+                            rotatedSet.Add(rc);
+                        }
+                        if (!outOfBounds)
+                        {
+                            for (int i = 0; i < landed.Length; i++)
+                            {
+                                var rc = turnDir > 0 ? new RotationCell(-landed[i].y, landed[i].x) : new RotationCell(landed[i].y, -landed[i].x);
+                                if (!rules.InBounds(rc.x, rc.y)) { outOfBounds = true; break; }
+                                rotatedSet.Add(rc);
+                            }
+                        }
+                        if (outOfBounds) continue;
+                        postAxis = CurrentLevel.AxisCells(state.axisTurns + turnDir);
+                        foreach (var ax in postAxis) rotatedSet.Add(ax);
+                        simOccupied = rotatedSet;
+
+                        bool fillsAfterTurn = true;
+                        foreach (var t in targets)
+                            if (!simOccupied.Contains(t)) { fillsAfterTurn = false; break; }
+                        if (fillsAfterTurn) fillsContour = true;
+                    }
+
+                    hintAxis.Clear(); hintAxis.UnionWith(postAxis);
+                    var axisLookup = hintAxis;
+                    int filledAfter = 0;
+                    int outsideAfter = 0;
+                    int outsideDistSum = 0;
+                    int maxCoord = 0;
+                    foreach (var c in simOccupied)
+                    {
+                        if (axisLookup.Contains(c)) continue;
+                        int ext = Math.Max(Math.Abs(c.x), Math.Abs(c.y));
+                        if (ext > maxCoord) maxCoord = ext;
+                        if (inside.Contains(c)) filledAfter++;
+                        else
+                        {
+                            outsideAfter++;
+                            outsideDistSum += Math.Abs(c.x) + Math.Abs(c.y);
+                        }
+                    }
+
+                    double score = filledAfter * 620.0
+                        - outsideAfter * 250.0
+                        - outsideDistSum * 35.0
+                        - maxCoord * 45.0
+                        - Math.Abs(x) * 2.0
+                        - rot * 3.0;
+
+                    if (fillsContour) score += 50000.0;
+                    else
+                    {
+                        bool enclosed = RotationBattleGeometry.HasEnclosedTarget(
+                            simOccupied, targets, rules, false, hintEmptyActive, ref hintEnclosureMarks, ref hintEnclosureQueue);
+                        if (enclosed) score -= 25000.0;
+                        int totalEmptyAfter = inside.Count - filledAfter;
+                        int openAfter = CountTopAccessibleEmptyTargets(inside, simOccupied);
+                        int roofedAfter = totalEmptyAfter - openAfter;
+                        score -= roofedAfter * (IsBoardTorqueLocked ? 5000.0 : 950.0);
+                    }
+
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        if (bestShape == null) bestShape = new RotationCell[candidateShape.Length];
+                        if (bestCells == null) bestCells = new RotationCell[landed.Length];
+                        Array.Copy(candidateShape, bestShape, candidateShape.Length);
+                        Array.Copy(landed, bestCells, landed.Length);
+                        cachedHintValid = true;
+                    }
+                }
+            }
+
+            if (cachedHintValid)
+            {
+                cachedHintShape = bestShape;
+                cachedHintCells = bestCells;
+            }
+        }
+
+        private bool FitsInSet(RotationCell[] shape, int x, int y, HashSet<RotationCell> occupied)
+        {
+            for (int i = 0; i < shape.Length; i++)
+            {
+                int px = shape[i].x + x, py = shape[i].y + y;
+                if (!rules.InBounds(px, py) || occupied.Contains(new RotationCell(px, py))) return false;
+            }
+            return true;
+        }
+
+        private int CountTopAccessibleEmptyTargets(HashSet<RotationCell> inside, HashSet<RotationCell> occupied)
+        {
+            int count = 0;
+            foreach (var t in inside)
+            {
+                if (occupied.Contains(t)) continue;
+                bool blockedAbove = false;
+                for (int y = t.y + 1; y <= rules.MaxY; y++)
+                    if (occupied.Contains(new RotationCell(t.x, y))) { blockedAbove = true; break; }
+                if (!blockedAbove) count++;
+            }
+            return count;
+        }
+
+        private void SetupOnboardingLevel()
+        {
+            if (!IsOnboardingProtected) return;
+            onboardingItemUsedLevel = -1;
+            onboardingTurnedLevel = -1;
+            InvalidatePlacementHint();
+            if (state.levelIndex < 0 || state.levelIndex >= OnboardingLevelCount) return;
+
+            var axis = new HashSet<RotationCell>(PresentationAxis);
+            var target = new HashSet<RotationCell>(CurrentPhase.cells);
+            state.board.Clear();
+            state.nextCellId = 1;
+
+            void AddBoardCell(int x, int y, string color)
+            {
+                var pos = new RotationCell(x, y);
+                if (!rules.InBounds(x, y) || axis.Contains(pos) || state.board.Any(c => c.x == x && c.y == y)) return;
+                state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = x, y = y, color = color });
+            }
+
+            switch (state.levelIndex)
+            {
+                case 0:
+                    // Level 1: Learn manual piece rotation. Pre-seed 7 bottom/side shelf cells;
+                    // Piece 1 ("I") & Piece 2 ("I") rotate vertical onto x=-2 and x=2 shelves, Piece 3 ("T") caps top!
+                    foreach (var p in new[] {
+                        new RotationCell(-2, -1), new RotationCell(-1, -1), new RotationCell(0, -1),
+                        new RotationCell(1, -1), new RotationCell(2, -1),
+                        new RotationCell(-1, 0), new RotationCell(1, 0) })
+                    {
+                        if (target.Contains(p)) AddBoardCell(p.x, p.y, p.x <= 0 ? "L" : "J");
+                    }
+                    SetActivePiece("I", "I");
+                    state.next = "I";
+                    state.nextColor = null;
+                    state.bag.Clear();
+                    state.bag.AddRange(new[] { "T", "O", "L", "J" });
+                    break;
+
+                case 1:
+                    // Level 2: Learn eccentric board torque spin! Pre-seed 5x5 except open right column
+                    // (2,-1..2) and roofed left column (-2,-2..1 under (-2,2)).
+                    var rightOpen = new HashSet<RotationCell>
+                        { new RotationCell(2, -1), new RotationCell(2, 0), new RotationCell(2, 1), new RotationCell(2, 2) };
+                    var leftRoofed = new HashSet<RotationCell>
+                        { new RotationCell(-2, -2), new RotationCell(-2, -1), new RotationCell(-2, 0), new RotationCell(-2, 1) };
+                    if (rightOpen.IsSubsetOf(target) && leftRoofed.IsSubsetOf(target))
+                    {
+                        foreach (var c in CurrentPhase.cells)
+                        {
+                            if (rightOpen.Contains(c) || leftRoofed.Contains(c)) continue;
+                            AddBoardCell(c.x, c.y, (c.x + c.y) % 2 == 0 ? "L" : "T");
+                        }
+                        SetActivePiece("I", "I");
+                        state.next = "I";
+                        state.nextColor = null;
+                        state.bag.Clear();
+                        state.bag.AddRange(new[] { "O", "T", "L", "J" });
+                    }
+                    break;
+
+                case 2:
+                    // Level 3: Debut of [Bomb] (10007). Seed a 17-cell compact cradle inside the 5x5 contour
+                    // (max 5 of any non-yellow color) plus 8 yellow "O" clutter blocks capping the top so
+                    // tapping Bomb immediately blasts 8 yellow blocks and leaves 2 easy guided drops!
+                    string[] l3Colors = { "L", "J", "T", "I" };
+                    int l3Idx = 0;
+                    for (int y = -2; y <= 0; y++)
+                        for (int x = -2; x <= 2; x++)
+                        {
+                            if (x == 0 && y == 0) continue;
+                            if (target.Contains(new RotationCell(x, y)))
+                                AddBoardCell(x, y, l3Colors[l3Idx++ % l3Colors.Length]);
+                        }
+                    foreach (var p in new[] { new RotationCell(-1, 1), new RotationCell(0, 1), new RotationCell(1, 1) })
+                    {
+                        if (target.Contains(p)) AddBoardCell(p.x, p.y, l3Colors[l3Idx++ % l3Colors.Length]);
+                    }
+                    foreach (var p in new[] {
+                        new RotationCell(-2, 1), new RotationCell(-2, 2), new RotationCell(-1, 2),
+                        new RotationCell(0, 2), new RotationCell(-3, 1),
+                        new RotationCell(-3, 2), new RotationCell(-2, 3), new RotationCell(-1, 3) })
+                    {
+                        AddBoardCell(p.x, p.y, "O");
+                    }
+                    SetActivePiece("L", "L");
+                    state.next = "L";
+                    state.nextColor = null;
+                    state.bag.Clear();
+                    state.bag.AddRange(new[] { "J", "O", "I", "T" });
+                    EnsureCurrentFitsAfterSeed();
+                    break;
+
+                case 3:
+                    // Level 4: Debut of [Trim / 铲除] (10006). Seed a 17-cell compact cradle inside the 5x5
+                    // contour plus 8 obvious overhang blocks outside the dashed contour!
+                    string[] l4InnerColors = { "T", "J", "L", "I" };
+                    int l4Idx = 0;
+                    for (int y = -2; y <= 0; y++)
+                        for (int x = -2; x <= 2; x++)
+                        {
+                            if (x == 0 && y == 0) continue;
+                            if (target.Contains(new RotationCell(x, y)))
+                                AddBoardCell(x, y, l4InnerColors[l4Idx++ % l4InnerColors.Length]);
+                        }
+                    foreach (var p in new[] { new RotationCell(-1, 1), new RotationCell(0, 1), new RotationCell(1, 1) })
+                    {
+                        if (target.Contains(p)) AddBoardCell(p.x, p.y, l4InnerColors[l4Idx++ % l4InnerColors.Length]);
+                    }
+                    int addedOutside = 0;
+                    string[] trimColors = { "S", "L", "Z", "O" };
+                    for (int r = 3; r <= 4 && addedOutside < 8; r++)
+                    {
+                        foreach (var p in new[] {
+                            new RotationCell(-r, 0), new RotationCell(r, 0),
+                            new RotationCell(-r, 1), new RotationCell(r, 1),
+                            new RotationCell(-r, -1), new RotationCell(r, -1),
+                            new RotationCell(0, -r), new RotationCell(1, -r) })
+                        {
+                            if (addedOutside >= 8) break;
+                            if (!target.Contains(p))
+                            {
+                                AddBoardCell(p.x, p.y, trimColors[addedOutside % trimColors.Length]);
+                                addedOutside++;
+                            }
+                        }
+                    }
+                    SetActivePiece("L", "L");
+                    state.next = "L";
+                    state.nextColor = null;
+                    state.bag.Clear();
+                    state.bag.AddRange(new[] { "J", "I", "O", "T" });
+                    EnsureCurrentFitsAfterSeed();
+                    break;
+
+                case 4:
+                    // Level 5: Debut of [Spread / 补充] (10008). Seed 5 inner core cells around the pivot so
+                    // tapping Spread visibly blooms 14 new blocks outward (filling 19/24 of the 5x5 contour)
+                    // and leaves just the flat top row y=2 for a 2-drop full clear!
+                    string[] coreColors = { "I", "O", "T", "L", "J" };
+                    int coreIdx = 0;
+                    foreach (var p in new[] {
+                        new RotationCell(-1, -1), new RotationCell(0, -1), new RotationCell(1, -1),
+                        new RotationCell(-1, 0), new RotationCell(1, 0) })
+                    {
+                        AddBoardCell(p.x, p.y, coreColors[coreIdx++ % coreColors.Length]);
+                    }
+                    SetActivePiece("I", "I");
+                    state.next = "O";
+                    state.nextColor = null;
+                    state.bag.Clear();
+                    state.bag.AddRange(new[] { "T", "L", "J", "I" });
+                    EnsureCurrentFitsAfterSeed();
+                    break;
+            }
+        }
+
+        private void SetupOnboardingFollowUp()
+        {
+            if (!IsOnboardingProtected || state.levelIndex < 2 || state.phaseIndex != 1) return;
+            // After the tool lesson, give the second outline one reachable square-piece placement.
+            // The player still has to place it and clear the remaining targets in the normal model.
+            state.board.Clear();
+            foreach (var cell in CurrentPhase.cells)
+            {
+                if (cell.x >= 1 && cell.x <= 2 && cell.y >= 1 && cell.y <= 2) continue;
+                state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = cell.x, y = cell.y,
+                    color = cell.x < 0 ? "J" : "L" });
+            }
+            SetActivePiece("O", "O");
+            state.pieceSerial++;
+            InvalidatePlacementHint();
+        }
+
+        private void SetActivePiece(string type, string color)
+        {
+            var shape = RotationShapes.Get(type);
+            state.current = new RotationPiece
+            {
+                type = type,
+                color = color,
+                shape = shape,
+                x = 0,
+                y = EntryHeight(shape)
+            };
+            EnsureCurrentFitsAfterSeed();
+        }
+
+        private void EnsureCurrentFitsAfterSeed()
+        {
+            if (state.current == null) return;
+            state.current.x = 0;
+            state.current.y = EntryHeight(state.current.shape);
+            if (!Valid(Cells(state.current))) throw new InvalidOperationException("引导初始方块无法进入棋盘。");
         }
     }
 }

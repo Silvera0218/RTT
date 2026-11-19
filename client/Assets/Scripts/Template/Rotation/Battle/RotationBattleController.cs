@@ -103,6 +103,8 @@ namespace Rotation.Battle
             }
         }
         public event Action<RotationTutorialStep> TutorialStepCompleted;
+        internal event Action<int> OnboardingStepCompleted;
+        private bool onboardingRotationPending;
         public event Action<int> LevelAdvanced;
         public void RequestTutorialCompletion() { if (CanCompleteTutorial) { ClearInput(); TutorialCompleted?.Invoke(); } }
         public RotationItemCatalog Items => model.Items;
@@ -149,6 +151,8 @@ namespace Rotation.Battle
                 Debug.LogError("[Rotation.Item.Save] " + saves.LastError);
                 Render(); return false;
             }
+            // Coaching is presentation state: do not dismiss it when the item save rolled back.
+            model.MarkOnboardingItemUsed(id);
             return true;
         }
         private void PresentItemEffect(string id, string next, string nextColor)
@@ -158,6 +162,8 @@ namespace Rotation.Battle
             fall.Reset(); ClearInput(); fallTime = 0; QueueAnimations(next, nextColor); Render();
             view.PlayItemUsed(id);
             if (int.TryParse(id, out int itemId) && itemId > 0) ItemUsed?.Invoke(itemId);
+            if (model.IsOnboardingProtected && id == RotationBattleSimulation.OnboardingItem(model.PresentationState.levelIndex))
+                OnboardingStepCompleted?.Invoke(103 + model.PresentationState.levelIndex);
             if (!Busy) NotifySettlement();
         }
         private async Task UseItemAdAsync(string id)
@@ -351,7 +357,7 @@ namespace Rotation.Battle
             if (!IsTutorial)
             {
                 fallTime += delta;
-                if (fallTime >= rules.FallSeconds) { fallTime = 0; Command(RotationBattleCommand.Down, false); }
+                if (fallTime >= model.EffectiveFallSeconds) { fallTime = 0; Command(RotationBattleCommand.Down, false); }
             }
             if ((moving || layoutDirty) && renderedFrame != source.FrameId) Render();
             else view.RefreshParticles();
@@ -466,13 +472,21 @@ namespace Rotation.Battle
                     if (entry.Kind == RotationBattleEventKind.TutorialRetry) view.ShowTutorialInputRetry();
             if (command == RotationBattleCommand.Left || command == RotationBattleCommand.Right)
                 RotationAudioService.Play(RotationSound.Move);
-            else if (command == RotationBattleCommand.Rotate) RotationAudioService.Play(RotationSound.Rotate);
+            else if (command == RotationBattleCommand.Rotate)
+            {
+                RotationAudioService.Play(RotationSound.Rotate);
+                if (model.IsOnboardingProtected && model.PresentationState.levelIndex == 0)
+                    onboardingRotationPending = true;
+            }
             else if (command == RotationBattleCommand.Down && playDownSound && serial == model.PieceSerial && model.Events.Count == 0)
                 RotationAudioService.Play(RotationSound.Down);
             bool settled = serial != model.PieceSerial || model.Events.Count > 0;
             if (settled)
             {
-                fall.Reset(); ClearInput(); Save(); fallTime = 0;
+                fall.Reset(); ClearInput(); bool saved = SaveBattleState(); fallTime = 0;
+                if (saved && model.IsOnboardingProtected && model.PresentationState.levelIndex == 1)
+                    foreach (var entry in model.Events)
+                        if (entry.Kind == RotationBattleEventKind.Rotate) { OnboardingStepCompleted?.Invoke(104); break; }
                 foreach (var entry in model.Events) if (entry.Kind == RotationBattleEventKind.Lock)
                 {
                     landing.Begin(entry.Cells, distance);
@@ -697,8 +711,21 @@ namespace Rotation.Battle
             // Flow closes the old settlement page before resuming and delivering a new settlement.
             Paused = true; Render();
         }
-        public void Save()
-        { if (!saves.Save(model.Snapshot)) Debug.LogError("[Rotation.Battle.Save] " + saves.LastError); }
+        public void Save() => SaveBattleState();
+        private bool SaveBattleState()
+        {
+            if (saves.Save(model.Snapshot))
+            {
+                if (onboardingRotationPending)
+                {
+                    onboardingRotationPending = false;
+                    OnboardingStepCompleted?.Invoke(103);
+                }
+                return true;
+            }
+            Debug.LogError("[Rotation.Battle.Save] " + saves.LastError);
+            return false;
+        }
         private void ClearInput(bool resetButtons = true)
         {
             inputBoundary++; buttons.Clear(); requestedItems = 0; pauseRequested = false;
@@ -716,7 +743,8 @@ namespace Rotation.Battle
             ClearInput(); ResetMotion();
             itemLifetime.Dispose();
             input.Dispose(); view.Unbind(); PauseRequested = null; Settled = null; TutorialCompleted = null;
-            ItemUsed = null; AdvertisementPlayed = null; AdvertisementRequested = null; TutorialStepCompleted = null; LevelAdvanced = null;
+            ItemUsed = null; AdvertisementPlayed = null; AdvertisementRequested = null; TutorialStepCompleted = null;
+            OnboardingStepCompleted = null; LevelAdvanced = null;
             AdvertisementPlacementShown = null;
         }
 

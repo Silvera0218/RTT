@@ -484,7 +484,7 @@ namespace Rotation.Battle
             if (model.ItemsEnabled && itemSlots != null) for (int i = 0; i < itemSlots.Length; i++) if (itemSlots[i] != null)
             {
                 var definition = model.Items.AtSlot(i);
-                var item = definition != null && model.Items.IsUnlocked(definition, state.levelIndex) ? definition : null;
+                var item = model.IsQuickItemUnlocked(definition) ? definition : null;
                 int quantity = item == null ? 0 : model.ItemCount(item.Id);
                 if (item != null) quantity = itemReward.DisplayCount(item.Id, quantity);
                 itemSlots[i].Render(item, quantity, ItemSprites, useItems[i], controller.CanUseItem(i),
@@ -534,7 +534,7 @@ namespace Rotation.Battle
             next?.RenderNext(nextType,
                 visual != null && visual.Resolving ? visual.NextPreviewColor : state.nextColor);
             board.Render(model, animation, animationProgress, visual);
-            tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, visual?.ActiveOffsetY ?? 0);
+            tutorial.Render(model, visual != null && visual.Resolving, board, commandButtons, visual?.ActiveOffsetY ?? 0, itemSlots);
         }
         private void ShowDropCount(int remaining)
         {

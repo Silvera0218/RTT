@@ -242,10 +242,10 @@ namespace Rotation.Telemetry
             { { "trigger_id", triggerId }, { "play_result", playResult } });
         }
 
-        public void RecordNewbieGuideStep(int guideId)
-        {
-            if (guideId > 0) Record(RotationTelemetryEventCatalog.NewbieGuideStep, new Dictionary<string, object> { { "guide_id", guideId } });
-        }
+        public void RecordNewbieGuideStep(int guideId) => TryRecordNewbieGuideStep(guideId);
+        internal bool TryRecordNewbieGuideStep(int guideId)
+            => guideId > 0 && !(sink is RotationDisabledTelemetrySink) && Record(RotationTelemetryEventCatalog.NewbieGuideStep,
+                new Dictionary<string, object> { { "guide_id", guideId } });
 
         public void RecordAdClicked(int triggerId)
         {

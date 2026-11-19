@@ -42,7 +42,10 @@ namespace Rotation.Battle
         private RotationBattleSaveService saves;
         private RotationBattleSaveService tutorialSaves;
         private RotationBattleRules rules;
-        private RotationLevelDocument levels;
+        private RotationLevelDocument levels, originalLevels, onboardingLevels;
+        private RotationBattleSaveService originalSaves, originalTutorialSaves, onboardingSaves, onboardingTutorialSaves;
+        private readonly HashSet<int> completedOnboardingGuides = new HashSet<int>();
+        private string onboardingGuideKey;
         private MainView main;
         private bool entering, dialog, disposed, settingOpen, applicationPaused;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("BattleFlow");
@@ -50,7 +53,15 @@ namespace Rotation.Battle
         { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.settings = settings ?? throw new ArgumentNullException(nameof(settings)); this.telemetry = telemetry ?? throw new ArgumentNullException(nameof(telemetry)); }
         internal Func<RotationBattleSaveService.CloudSlot[], bool, RotationBattleSaveService.CloudSlot[]> PrepareSaveMigration()
         {
-            levels = data.GetContainer<RotationLevelConfigContainer>().CreateSnapshot();
+            originalLevels = data.GetContainer<RotationLevelConfigContainer>().CreateSnapshot();
+            var onboardingAsset = Resources.Load<TextAsset>("Config/RotationOnboardingLevels");
+            if (onboardingAsset == null) throw new InvalidOperationException("前五关配置资源缺失。");
+            var firstLevels = RotationLevelJson.Parse(onboardingAsset.text);
+            if (firstLevels.levels.Length != RotationBattleSimulation.OnboardingLevelCount)
+                throw new FormatException("前五关配置数量不匹配。");
+            onboardingLevels = originalLevels.Clone();
+            onboardingLevels.levels = firstLevels.levels.Concat(onboardingLevels.levels.Skip(firstLevels.levels.Length)).ToArray();
+            RotationLevelValidator.Validate(onboardingLevels).ThrowIfInvalid();
             var constants = data.GetContainer<ConstCfgs>();
             items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
                 data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value);
@@ -70,15 +81,31 @@ namespace Rotation.Battle
             var ordinary5Asset = Resources.Load<TextAsset>("Config/RotationLevelsOrdinary5Cfab925");
             if (ordinary5Asset == null) throw new InvalidOperationException("cfab925 历史关卡迁移资源缺失，请检查客户端资源。");
             var ordinary5Levels = RotationLevelJson.Parse(ordinary5Asset.text);
-            saves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items,
+            var store = new PlayerPrefsStringStore();
+            string accountKey = LocalAccountPrefs.AccountKey("Save");
+            onboardingGuideKey = accountKey + ".Rotation.OnboardingGuide.";
+            completedOnboardingGuides.Clear();
+            originalSaves = new RotationBattleSaveService(store, accountKey, originalLevels, rules, values, items,
                 previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels);
-            tutorialSaves = new RotationBattleSaveService(new PlayerPrefsStringStore(), LocalAccountPrefs.AccountKey("Save"), levels, rules, values, items,
+            originalTutorialSaves = new RotationBattleSaveService(store, accountKey, originalLevels, rules, values, items,
                 tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels);
-            return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
+            onboardingSaves = new RotationBattleSaveService(store, accountKey, onboardingLevels, rules, values, items);
+            onboardingTutorialSaves = new RotationBattleSaveService(store, accountKey, onboardingLevels, rules, values, items,
+                tutorial: true);
+            return (slots, tutorial) =>
+            {
+                var oldService = tutorial ? originalTutorialSaves : originalSaves;
+                var newService = tutorial ? onboardingTutorialSaves : onboardingSaves;
+                // Each snapshot is validated with the document that created its target indices.
+                return slots != null && slots.Any(slot => slot != null && newService.IsSupportedConfigHash(slot.configHash))
+                    ? newService.UpgradeSlots(slots)
+                    : oldService.UpgradeSlots(slots);
+            };
         }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)
         {
-            if (saves == null) PrepareSaveMigration();
+            if (originalSaves == null) PrepareSaveMigration();
+            SelectAccountLevels();
             CheckpointTelemetrySession();
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
@@ -95,6 +122,14 @@ namespace Rotation.Battle
 #if UNITY_EDITOR
             DevelopmentActive = this;
 #endif
+        }
+        private void SelectAccountLevels()
+        {
+            // Run after cloud reconciliation, using the same account-scoped slots on every device.
+            bool onboarding = onboardingSaves.UsesConfigOrHasNoProgress(onboardingTutorialSaves);
+            levels = onboarding ? onboardingLevels : originalLevels;
+            saves = onboarding ? onboardingSaves : originalSaves;
+            tutorialSaves = onboarding ? onboardingTutorialSaves : originalTutorialSaves;
         }
         private void RefreshMain()
         {
@@ -303,6 +338,7 @@ namespace Rotation.Battle
             controller.AdvertisementRequested += telemetry.RecordAdClicked;
             controller.AdvertisementPlacementShown += telemetry.RecordAdPlacementShown;
             controller.TutorialStepCompleted += OnTutorialStepCompleted;
+            controller.OnboardingStepCompleted += OnOnboardingStepCompleted;
             controller.LevelAdvanced += OnLevelAdvanced;
             // Commit entry only after presentation succeeds. A failed first frame must not count
             // another challenge or overwrite a save when the player presses retry.
@@ -313,7 +349,7 @@ namespace Rotation.Battle
                     int totalChallenge = state == null ? saves.BeginChallenge() : saves.TotalChallenges;
                     if (totalChallenge <= 0) totalChallenge = saves.BeginChallenge();
                     telemetry.RecordChallengeStart(totalChallenge, 0, saves.BestLevel);
-                    if (model.Status == RotationRunStatus.Playing) telemetry.RecordPveStart(model.Snapshot.levelIndex + 1);
+                    if (model.Status == RotationRunStatus.Playing) telemetry.RecordPveStart(PveLevelId(model.Snapshot.levelIndex + 1));
                 }
                 else
                 {
@@ -352,7 +388,27 @@ namespace Rotation.Battle
                 case RotationTutorialStep.Fill: telemetry.RecordNewbieGuideStep(102); break;
             }
         }
-        private void OnLevelAdvanced(int levelId) => telemetry.RecordPveStart(levelId);
+        private void OnOnboardingStepCompleted(int guideId)
+        {
+            // 103: rotate a piece, 104: turn the board, 105–107: use the three debut tools.
+            if (completedOnboardingGuides.Contains(guideId)) return;
+            try
+            {
+                var store = new PlayerPrefsStringStore();
+                string key = onboardingGuideKey + guideId;
+                if (store.GetString(key) == "done") { completedOnboardingGuides.Add(guideId); return; }
+                // Rejected events must not consume the persisted completion marker.
+                if (!telemetry.TryRecordNewbieGuideStep(guideId)) return;
+                store.SetString(key, "done");
+                store.Save();
+                completedOnboardingGuides.Add(guideId);
+            }
+            catch (Exception error) { Debug.LogWarning("[Rotation.Onboarding.Telemetry] " + error.GetType().Name); }
+        }
+        private int PveLevelId(int levelNumber)
+            => ReferenceEquals(levels, onboardingLevels) && levelNumber <= RotationBattleSimulation.OnboardingLevelCount
+                ? 20 + levelNumber : levelNumber; // 21–25 are reserved for the five replacement levels.
+        private void OnLevelAdvanced(int levelId) => telemetry.RecordPveStart(PveLevelId(levelId));
         private RotationFluidTransition EnsureFluidTransition()
         {
             if (disposed || battle?.View == null) return null;
@@ -460,8 +516,8 @@ namespace Rotation.Battle
                         var failed = owner.Snapshot;
                         if (!owner.TryRetryCurrentLevel(out string error))
                         { await Choice("保存失败", error, "返回结算", null, token); continue; }
-                        telemetry.RecordPveEnd(failed.levelIndex + 1, 0, 0, false, failed.levelRevives);
-                        telemetry.RecordPveStart(failed.levelIndex + 1);
+                        telemetry.RecordPveEnd(PveLevelId(failed.levelIndex + 1), 0, 0, false, failed.levelRevives);
+                        telemetry.RecordPveStart(PveLevelId(failed.levelIndex + 1));
                         owner.Resume(); return;
                     }
                     if (action != SettleAction.Revive && action != SettleAction.NextLevel) RecordPveEnd(owner);
@@ -664,7 +720,7 @@ namespace Rotation.Battle
             var state = owner.Snapshot;
             if (state.status != RotationRunStatus.Lost && state.status != RotationRunStatus.LevelComplete
                 && state.status != RotationRunStatus.Won) telemetry.RecordPveExit();
-            telemetry.RecordPveEnd(state.levelIndex + 1, 0, 0,
+            telemetry.RecordPveEnd(PveLevelId(state.levelIndex + 1), 0, 0,
                 state.status == RotationRunStatus.LevelComplete || state.status == RotationRunStatus.Won,
                 owner.RevivesNumber);
         }

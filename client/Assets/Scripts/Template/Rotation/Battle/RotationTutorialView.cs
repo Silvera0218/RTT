@@ -76,6 +76,12 @@ namespace Rotation.Battle
             }
         }
         private int renderedStep = -1, renderedRetries = -1;
+        private RotationOnboardingCoach renderedCoach;
+        private RectTransform coachButtonTarget;
+        private bool coachLayoutApplied;
+        private Vector2 bannerMin, bannerMax, bannerSize, copyMin, copyMax, copySize;
+        private bool copyAutoSize;
+        private float copyMinSize, copyMaxSize;
         private bool completionRetry;
         private const float FingerSlideSeconds = .9f, FingerPauseSeconds = .2f;
         private const float FingerFadeInSeconds = .15f, FingerFadeOutSeconds = .18f;
@@ -133,12 +139,20 @@ namespace Rotation.Battle
             nextButton.onClick.AddListener(Complete);
             HideGuides(); SetVisible(nextButton.gameObject, false); completionRetry = false;
             foreach (var hud in normalHud) SetVisible(hud, !owner.IsTutorial);
-            renderedStep = renderedRetries = -1; SetVisible(gameObject, owner.IsTutorial);
+            renderedStep = renderedRetries = -1;
+            renderedCoach = RotationOnboardingCoach.None;
+            coachButtonTarget = null;
+            SetVisible(gameObject, owner.IsTutorial);
         }
         public void Render(RotationBattleSimulation model, bool resolving, BoardPresenter board,
-            RotationBattleCommandButton[] commands, float activeOffsetY)
+            RotationBattleCommandButton[] commands, float activeOffsetY, RotationItemSlot[] itemSlots)
         {
-            if (controller == null || !model.IsTutorial) return;
+            if (controller == null) return;
+            if (!model.IsTutorial)
+            {
+                RenderFormalOnboarding(model, resolving, commands, itemSlots);
+                return;
+            }
             bool visible = !controller.Paused;
             SetVisible(gameObject, visible);
             if (!visible) return;
@@ -176,6 +190,143 @@ namespace Rotation.Battle
             // A missing/inactive target must not leave the previous instruction pointing at another button.
             SetVisible(dropGuideA.gameObject, false);
         }
+        private void RenderFormalOnboarding(RotationBattleSimulation model, bool resolving,
+            RotationBattleCommandButton[] commands, RotationItemSlot[] itemSlots)
+        {
+            if (!model.IsOnboardingProtected || controller.Paused || model.Status != RotationRunStatus.Playing)
+            {
+                coachButtonTarget = null;
+                renderedCoach = RotationOnboardingCoach.None;
+                HideGuides();
+                SetVisible(gameObject, false);
+                return;
+            }
+
+            var coach = resolving || controller.HasPendingMotion
+                ? RotationOnboardingCoach.None : model.ActiveOnboardingCoach;
+            if (coach == RotationOnboardingCoach.None && retryTipStartedAt < 0)
+            {
+                coachButtonTarget = null;
+                renderedCoach = RotationOnboardingCoach.None;
+                HideGuides();
+                SetVisible(gameObject, false);
+                return;
+            }
+
+            SetVisible(gameObject, true);
+            ApplyCoachLayout();
+            SetVisible(titleText.gameObject, false);
+            SetVisible(stepText.gameObject, false);
+            SetVisible(nextButton.gameObject, false);
+            SetVisible(blockGuide.gameObject, false);
+            SetVisible(swipeLeftGuide.gameObject, false);
+            SetVisible(swipeRightGuide.gameObject, false);
+            SetVisible(swipeDownGuide.gameObject, false);
+
+            if (retryTipStartedAt < 0)
+            {
+                string message = CoachMessage(coach);
+                if (!string.IsNullOrEmpty(message))
+                {
+                    if (renderedCoach != coach || !copyText.gameObject.activeSelf)
+                    {
+                        copyText.text = message;
+                        copyText.color = Color.white;
+                        copyText.alpha = 1f;
+                        if (retryTipBackgroundColor.a > 0) retryTipBackground.color = retryTipBackgroundColor;
+                        retryTipBackground.transform.SetAsLastSibling();
+                        copyText.transform.SetAsLastSibling();
+                        SetVisible(retryTipBackground.gameObject, true);
+                        SetVisible(copyText.gameObject, true);
+                    }
+                }
+                else
+                {
+                    SetVisible(retryTipBackground.gameObject, false);
+                    SetVisible(copyText.gameObject, false);
+                }
+            }
+            renderedCoach = coach;
+
+            RectTransform targetButton = ResolveCoachTarget(coach, commands, itemSlots);
+            coachButtonTarget = targetButton;
+            if (targetButton != null && targetButton.gameObject.activeInHierarchy)
+            {
+                FitControlGuide(targetButton, dropGuideScale);
+                SetVisible(dropGuideA.gameObject, true);
+                fingerGuide.localScale = Vector3.one;
+                SetSizeDelta(fingerGuide, new Vector2(156f, 156f));
+                if (fingerImage != null) fingerImage.color = fingerColor;
+                fingerGuide.SetAsLastSibling();
+                SetVisible(fingerGuide.gameObject, true);
+                ApplyCoachFingerTap();
+            }
+            else
+            {
+                SetVisible(dropGuideA.gameObject, false);
+                SetVisible(fingerGuide.gameObject, false);
+            }
+        }
+
+        private static string CoachMessage(RotationOnboardingCoach coach)
+        {
+            switch (coach)
+            {
+                case RotationOnboardingCoach.RotatePiece: return "点击右侧旋转键（或轻点棋盘）调整方块方向";
+                case RotationOnboardingCoach.AlignBestSpot: return "左右移动对准闪烁框，再点快降放置";
+                case RotationOnboardingCoach.TorqueTurn: return "放在右侧闪烁框，压动中心转盘旋转！";
+                case RotationOnboardingCoach.UseBomb: return "点击右侧【炸弹】，一键清空最多同色块！";
+                case RotationOnboardingCoach.UseTrim: return "虚线框外有多余块？点【铲除】一键清光！";
+                case RotationOnboardingCoach.UseSpread: return "点击【补充】，沿外围扩充一整圈方块！";
+                default: return string.Empty;
+            }
+        }
+
+        private void ApplyCoachLayout()
+        {
+            if (coachLayoutApplied) return;
+            coachLayoutApplied = true;
+            var banner = retryTipBackground.rectTransform;
+            var copy = copyText.rectTransform;
+            bannerMin = banner.anchorMin; bannerMax = banner.anchorMax; bannerSize = banner.sizeDelta;
+            copyMin = copy.anchorMin; copyMax = copy.anchorMax; copySize = copy.sizeDelta;
+            copyAutoSize = copyText.enableAutoSizing; copyMinSize = copyText.fontSizeMin; copyMaxSize = copyText.fontSizeMax;
+            banner.anchorMin = copy.anchorMin = new Vector2(.08f, .845f);
+            banner.anchorMax = copy.anchorMax = new Vector2(.92f, .845f);
+            banner.sizeDelta = copy.sizeDelta = new Vector2(0f, 70f);
+            copyText.enableAutoSizing = true;
+            copyText.fontSizeMin = 24f; copyText.fontSizeMax = 36f;
+        }
+
+        private static RectTransform ResolveCoachTarget(RotationOnboardingCoach coach,
+            RotationBattleCommandButton[] commands, RotationItemSlot[] itemSlots)
+        {
+            if (coach == RotationOnboardingCoach.RotatePiece && commands != null)
+            {
+                foreach (var button in commands)
+                    if (button != null && button.Command == RotationBattleCommand.Rotate && button.gameObject.activeInHierarchy)
+                        return (RectTransform)button.transform;
+            }
+            if (itemSlots != null)
+            {
+                int slot = coach == RotationOnboardingCoach.UseTrim ? 0
+                    : coach == RotationOnboardingCoach.UseBomb ? 1
+                    : coach == RotationOnboardingCoach.UseSpread ? 2 : -1;
+                if (slot >= 0 && slot < itemSlots.Length && itemSlots[slot] != null && itemSlots[slot].gameObject.activeInHierarchy)
+                    return itemSlots[slot].IconTransform;
+            }
+            return null;
+        }
+
+        private void ApplyCoachFingerTap()
+        {
+            if (coachButtonTarget == null || !coachButtonTarget.gameObject.activeInHierarchy) return;
+            float wave = .5f + .5f * Mathf.Sin(Time.unscaledTime * 5.6f);
+            Vector3 offset = fingerGuide.TransformVector(new Vector3(14f, -18f, 0f) * wave);
+            var tip = Vector2.Scale(fingerTip - fingerGuide.pivot, fingerGuide.rect.size);
+            SetPosition(fingerGuide, dropGuideA.position + offset - fingerGuide.TransformVector(tip));
+        }
+
         private void ShowSwipeGuide(RotationBattleCommand command, BoardPresenter board, RotationPiece piece, float activeOffsetY)
         {
             bool down = command == RotationBattleCommand.HardDrop;
@@ -242,6 +393,12 @@ namespace Rotation.Battle
         private void LateUpdate()
         {
             ApplyRetryTipAnimation();
+            if (coachButtonTarget != null)
+            {
+                if (fingerGuide.gameObject.activeInHierarchy && dropGuideA.gameObject.activeInHierarchy)
+                    ApplyCoachFingerTap();
+                return;
+            }
             if (fingerArrow == null) return;
             if (!fingerGuide.gameObject.activeInHierarchy || !fingerArrow.gameObject.activeInHierarchy)
             {
@@ -385,6 +542,16 @@ namespace Rotation.Battle
         private void Complete() => controller?.RequestTutorialCompletion();
         public void Unbind()
         {
+            if (coachLayoutApplied)
+            {
+                coachLayoutApplied = false;
+                var banner = retryTipBackground.rectTransform;
+                var copy = copyText.rectTransform;
+                banner.anchorMin = bannerMin; banner.anchorMax = bannerMax; banner.sizeDelta = bannerSize;
+                copy.anchorMin = copyMin; copy.anchorMax = copyMax; copy.sizeDelta = copySize;
+                copyText.enableAutoSizing = copyAutoSize; copyText.fontSizeMin = copyMinSize; copyText.fontSizeMax = copyMaxSize;
+            }
+            coachButtonTarget = null;
             ResetFingerAnimation();
             HideRetryTip();
             nextButton?.onClick.RemoveListener(Complete);
