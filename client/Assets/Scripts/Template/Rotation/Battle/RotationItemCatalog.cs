@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Rotation.Battle
 {
-    public enum RotationItemEffect { Dye, Repair, Supply, Swap, Spread, Column, Pack, Heavy, Mirror, Diamond, Blast, Bomb }
+    public enum RotationItemEffect { Dye, Repair, Supply, Swap, Spread, Column, Pack, Heavy, Mirror, Diamond, Blast, Bomb, Trim }
 
     /// <summary>Immutable per-session copy of the exported configuration. IDs are gameplay contracts.</summary>
     public sealed class RotationItemDefinition
@@ -45,7 +45,7 @@ namespace Rotation.Battle
         private static readonly Dictionary<string, string> Sprites = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "prop_bianse", "prop_bianse" }, { "prop_shengming", "prop_shengming" }, { "prop_buchong", "prop_buchong" },
-            { "prop_huankuai", "prop_huankuai" }, { "prop_manyan", "prop_manyan" },
+            { "prop_huankuai", "prop_huankuai" }, { "prop_manyan", "prop_manyan" }, { "prop_chanzi", "prop_chanzi" },
             { "prop_tongse", "prop_tongse" }, { "prop_zhadan", "prop_zhadan" }, { "prop_tianchong", "prop_buchong" },
             { "func_bianse", "square_bianse" }, { "func_shousuo", "square_shousuo" },
             { "func_chaozhong", "square_chaozhong" }, { "func_mirror", "square_mirror" },
@@ -68,7 +68,7 @@ namespace Rotation.Battle
             foreach (var row in ordinary)
             {
                 if (!int.TryParse(row.id, out int id) || id < 10001 || id > 10008) throw new FormatException("Unknown item ID: " + row.id);
-                var effect = id == 10006 ? RotationItemEffect.Column : id == 10007 ? RotationItemEffect.Bomb
+                var effect = id == 10006 ? RotationItemEffect.Trim : id == 10007 ? RotationItemEffect.Bomb
                     : id == 10008 ? RotationItemEffect.Spread : (RotationItemEffect)(id - 10001);
                 Add(row.id, row.name, row.des, row.des_params, row.res_path, effect, row.unlock_stage, 0, effect == RotationItemEffect.Column);
             }

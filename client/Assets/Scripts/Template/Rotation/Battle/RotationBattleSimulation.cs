@@ -26,7 +26,7 @@ namespace Rotation.Battle
         private int[] enclosureQueue = Array.Empty<int>();
         private readonly List<RotationCell> enclosureActive = new List<RotationCell>(RotationShapes.MaxPieceCells);
         private RotationBattleSimulation deadlockWorker;
-        private enum DeadlockResult { Pending, Open, Closed, BombRescue, RefillRescue }
+        private enum DeadlockResult { Pending, Open, Closed, TrimRescue, BombRescue, RefillRescue }
         private IEnumerator<DeadlockResult> deadlockSearch;
         private HashSet<RotationRunState> closedWaterCache;
         // Complete negative proofs only, shared by immediate advice and the fallback search.
@@ -72,6 +72,7 @@ namespace Rotation.Battle
         public int PieceSerial => state.pieceSerial;
         public IReadOnlyList<RotationBattleEvent> Events => events;
         public RotationLevelConfig Level => CurrentLevel.Clone();
+        public int PhaseCount => CurrentLevel.phases.Length;
         public RotationCell[] Target => (RotationCell[])CurrentPhase.cells.Clone();
         public int Goal => IsTutorial ? CurrentLevel.Goal : CurrentLevel.TargetCount;
         public int DropsRemaining => Math.Max(0, checked(CurrentLevel.Drops + state.extraDrops) - state.dropsUsed);
@@ -391,7 +392,7 @@ namespace Rotation.Battle
                 bool compact = ApplyLandingEffect(cells, definition);
                 if (piece.IsWater) Compact();
                 double meanX = cells.Average(c => (double)c.x);
-                int direction = definition != null && !definition.RetainTorque ? 0 : meanX >= rules.TorqueThreshold ? -1 : meanX <= -rules.TorqueThreshold ? 1 : 0;
+                int direction = definition != null && definition.Effect != RotationItemEffect.Trim && !definition.RetainTorque ? 0 : meanX >= rules.TorqueThreshold ? -1 : meanX <= -rules.TorqueThreshold ? 1 : 0;
                 if (compact && direction == 0)
                 {
                     settlement = Settlement.Clear;
@@ -643,9 +644,9 @@ namespace Rotation.Battle
                 if (result != DeadlockResult.Pending)
                 {
                     CancelDeadlockCheck();
-                    if (result == DeadlockResult.BombRescue || result == DeadlockResult.RefillRescue)
+                    if (result == DeadlockResult.TrimRescue || result == DeadlockResult.BombRescue || result == DeadlockResult.RefillRescue)
                     {
-                        RescueHintSlot = result == DeadlockResult.BombRescue ? 1 : 2;
+                        RescueHintSlot = result == DeadlockResult.TrimRescue ? 0 : result == DeadlockResult.BombRescue ? 1 : 2;
                         return false;
                     }
                     if (result == DeadlockResult.Open) return false;

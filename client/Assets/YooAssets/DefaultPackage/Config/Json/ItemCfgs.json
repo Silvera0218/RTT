@@ -40,10 +40,10 @@
   },
   {
     "id": "10006",
-    "name": "同色",
-    "des": "当前方块落地后，将所在列染成同色",
-    "res_path": "prop_tongse",
-    "unlock_stage": 0
+    "name": "铲除",
+    "des": "立即消除虚线框外的所有方块",
+    "res_path": "prop_chanzi",
+    "unlock_stage": 3
   },
   {
     "id": "10007",

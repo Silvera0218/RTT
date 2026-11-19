@@ -535,6 +535,7 @@ namespace Rotation.Battle
         {
             switch (entry.Effect)
             {
+                case RotationItemEffect.Trim:
                 case RotationItemEffect.Bomb:
                 case RotationItemEffect.Blast: RotationAudioService.Play(RotationSound.Blast); break;
                 case RotationItemEffect.Heavy: RotationAudioService.Play(RotationSound.Heavy); break;

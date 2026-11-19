@@ -45,6 +45,55 @@ namespace Rotation.Battle
         private int renderedLevel, renderedGoal, renderedDrops, renderedLives;
         private readonly char[] numberBuffer = new char[11];
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("UIPrefab/BattleView");
+        private TMP_Text stageBadge, cachedSlashText;
+        private RotationScoreTrackGraphic trackGraphic;
+        private Material hudTextMaterial;
+        private int renderedStage = -1, renderedPhase = -1, renderedPhaseCount = -1;
+        private int renderedAimDigits = -1, renderedCurState = -1;
+        private float barRightEdgeX = 354f;
+
+        private struct RectState
+        {
+            public Vector2 AnchorMin, AnchorMax, Pivot, AnchoredPos, SizeDelta;
+            public static RectState Capture(RectTransform r) => new RectState
+            {
+                AnchorMin = r.anchorMin, AnchorMax = r.anchorMax, Pivot = r.pivot,
+                AnchoredPos = r.anchoredPosition, SizeDelta = r.sizeDelta
+            };
+            public void Apply(RectTransform r)
+            {
+                r.anchorMin = AnchorMin; r.anchorMax = AnchorMax; r.pivot = Pivot;
+                r.anchoredPosition = AnchoredPos; r.sizeDelta = SizeDelta;
+            }
+        }
+        private struct TextState
+        {
+            public RectState Rect;
+            public float FontSize;
+            public FontStyles FontStyle;
+            public TextAlignmentOptions Alignment;
+            public Color Color;
+            public Material SharedMaterial;
+            public static TextState Capture(TMP_Text t) => new TextState
+            {
+                Rect = RectState.Capture(t.rectTransform),
+                FontSize = t.fontSize, FontStyle = t.fontStyle, Alignment = t.alignment,
+                Color = t.color, SharedMaterial = t.fontSharedMaterial
+            };
+            public void Apply(TMP_Text t)
+            {
+                Rect.Apply(t.rectTransform);
+                t.fontSize = FontSize; t.fontStyle = FontStyle; t.alignment = Alignment;
+                t.color = Color; t.fontSharedMaterial = SharedMaterial;
+                t.UpdateMeshPadding();
+            }
+        }
+        private bool capturedHudDefaults;
+        private int defaultScoreSiblingIndex;
+        private RectState defaultPauseRect, defaultSliderRect, defaultSliderBgRect, defaultFillAreaRect, defaultScoreGroupRect;
+        private Color defaultPauseColor, defaultSliderBgColor;
+        private TextState defaultCurState, defaultSlashState, defaultAimState;
+
         public RotationBattlePresentation Presentation => presentation;
         public RectTransform BoardArea => boardRoot;
         public TMP_FontAsset UIFont => tutorial != null ? tutorial.UIFont : null;
@@ -109,6 +158,9 @@ namespace Rotation.Battle
             if (itemGroup != null) itemGroup.SetActive(false);
             cellTemplate.gameObject.SetActive(false);
             hudReady = false;
+            renderedStage = renderedPhase = renderedPhaseCount = -1;
+            renderedAimDigits = renderedCurState = -1;
+            ApplyBattleHudUxLayout(owner.IsTutorial);
             board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 5);
             if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
             if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation);
@@ -118,6 +170,279 @@ namespace Rotation.Battle
                 button.gameObject.SetActive(!owner.IsTutorial || button.Command != RotationBattleCommand.Rotate);
                 button.Pressed += Press; button.Released += Release;
             }
+        }
+        private void CaptureHudDefaultsIfNeeded()
+        {
+            if (capturedHudDefaults) return;
+            if (pauseButton != null && pauseButton.transform is RectTransform pr)
+            {
+                defaultPauseRect = RectState.Capture(pr);
+                defaultPauseColor = pauseButton.targetGraphic != null ? pauseButton.targetGraphic.color : Color.white;
+            }
+            if (progress != null && progress.transform is RectTransform sr)
+            {
+                defaultSliderRect = RectState.Capture(sr);
+                if (sr.Find("Background") is RectTransform bg)
+                {
+                    defaultSliderBgRect = RectState.Capture(bg);
+                    var bgImg = bg.GetComponent<Image>();
+                    defaultSliderBgColor = bgImg != null ? bgImg.color : Color.white;
+                }
+                if (sr.Find("Fill Area") is RectTransform fa) defaultFillAreaRect = RectState.Capture(fa);
+            }
+            if (levelScore != null && goalScore != null && levelScore.transform.parent is RectTransform sg)
+            {
+                defaultScoreSiblingIndex = sg.GetSiblingIndex();
+                defaultScoreGroupRect = RectState.Capture(sg);
+                defaultCurState = TextState.Capture(levelScore);
+                defaultAimState = TextState.Capture(goalScore);
+                var tagNode = sg.Find("Tag");
+                cachedSlashText = tagNode != null ? tagNode.GetComponent<TMP_Text>() : null;
+                if (cachedSlashText != null) defaultSlashState = TextState.Capture(cachedSlashText);
+            }
+            capturedHudDefaults = true;
+        }
+        private void RestoreTutorialHudDefaults()
+        {
+            if (!capturedHudDefaults) return;
+            if (pauseButton != null && pauseButton.transform is RectTransform pr)
+            {
+                defaultPauseRect.Apply(pr);
+                if (pauseButton.targetGraphic != null) pauseButton.targetGraphic.color = defaultPauseColor;
+            }
+            if (progress != null && progress.transform is RectTransform sr)
+            {
+                defaultSliderRect.Apply(sr);
+                if (sr.Find("Background") is RectTransform bg)
+                {
+                    defaultSliderBgRect.Apply(bg);
+                    var bgImg = bg.GetComponent<Image>();
+                    if (bgImg != null) bgImg.color = defaultSliderBgColor;
+                }
+                if (sr.Find("Fill Area") is RectTransform fa) defaultFillAreaRect.Apply(fa);
+            }
+            if (trackGraphic != null) trackGraphic.gameObject.SetActive(false);
+            if (stageBadge != null) stageBadge.gameObject.SetActive(false);
+            if (levelScore != null && goalScore != null && levelScore.transform.parent is RectTransform sg)
+            {
+                sg.SetSiblingIndex(defaultScoreSiblingIndex);
+                defaultScoreGroupRect.Apply(sg);
+                defaultCurState.Apply(levelScore);
+                defaultAimState.Apply(goalScore);
+                if (cachedSlashText != null) defaultSlashState.Apply(cachedSlashText);
+            }
+        }
+        private Material EnsureHudIosTextMaterial()
+        {
+            if (hudTextMaterial != null) return hudTextMaterial;
+            Material sourceMat = cachedSlashText != null && cachedSlashText.fontSharedMaterial != null
+                ? cachedSlashText.fontSharedMaterial
+                : levelScore != null ? levelScore.fontSharedMaterial : null;
+            if (sourceMat == null) return null;
+            hudTextMaterial = new Material(sourceMat)
+            {
+                name = "RotationHudIosSdf",
+                hideFlags = HideFlags.DontSave
+            };
+            hudTextMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, 0f);
+            hudTextMaterial.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0f);
+            hudTextMaterial.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+            hudTextMaterial.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(.02f, .18f, .40f, .36f));
+            hudTextMaterial.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0f);
+            hudTextMaterial.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -.28f);
+            hudTextMaterial.SetFloat(ShaderUtilities.ID_UnderlayDilate, .05f);
+            hudTextMaterial.SetFloat(ShaderUtilities.ID_UnderlaySoftness, .28f);
+            return hudTextMaterial;
+        }
+        private void UpdatePauseRightRailPosition()
+        {
+            if (controller == null || controller.IsTutorial) return;
+            if (pauseButton == null || !(pauseButton.transform is RectTransform pauseRect)) return;
+            float panelWidth = pauseRect.parent != null && pauseRect.parent.parent is RectTransform panelRect && panelRect.rect.width > 100f
+                ? panelRect.rect.width
+                : 1080f;
+            float pauseX = Mathf.Max(433f, panelWidth * .5f - 107f);
+            pauseRect.anchoredPosition = new Vector2(pauseX, 1011f);
+
+            // Extend the centered bar cleanly across the central corridor (~720 inner / 736 outer on 9:16),
+            // while keeping at least a 26u gap before PauseBtn on narrow 20.6:9 phones.
+            float maxOuterHalfW = Mathf.Clamp(pauseX - 84f - 26f, 323f, 368f);
+            float outerW = Mathf.Round(maxOuterHalfW * 2f);
+            float innerW = outerW - 16f;
+            if (progress != null && progress.transform is RectTransform sliderRect)
+            {
+                sliderRect.sizeDelta = new Vector2(innerW, 54f);
+                if (sliderRect.Find("Background") is RectTransform bg)
+                    bg.sizeDelta = new Vector2(outerW, 70f);
+            }
+            float newEdgeX = innerW * .5f - 4f;
+            if (stageBadge != null)
+                stageBadge.rectTransform.anchoredPosition = new Vector2(-newEdgeX, 1024f);
+            if (!Mathf.Approximately(newEdgeX, barRightEdgeX))
+            {
+                barRightEdgeX = newEdgeX;
+                renderedAimDigits = -1;
+                if (renderedGoal > 0) UpdateScoreRightAlignment(renderedGoal);
+            }
+        }
+        private void ApplyBattleHudUxLayout(bool isTutorial)
+        {
+            CaptureHudDefaultsIfNeeded();
+            if (hearts != null && hearts.Length > 0 && hearts[0] != null && hearts[0].transform.parent != null
+                && hearts[0].transform.parent.name == "HeartGroup")
+                hearts[0].transform.parent.gameObject.SetActive(isTutorial);
+            if (isTutorial)
+            {
+                RestoreTutorialHudDefaults();
+                return;
+            }
+
+            // Mobile-Native Coaxial Top HUD (calibrated for UIRoot 1080x2480 & 9:16..9:20.6 aspect ratios):
+            //   - PauseBtn: 168x168 dynamically locked to rightEdge - 107f (exact same vertical rail as RotateBtn / FastDropBtn / Items)
+            //   - Progress Capsule: Plump 576x54 inner (592x70 outer, 8.4:1 mobile capsule) centered dead-on x = 0 over falling block & board
+            //   - Mobile Typography: 46pt Bold Stage Title (@ -290f) & 58pt/42pt Bold Cur / Aim (@ +290f, matching 56.2pt BlockCount scale)
+            var cleanMat = EnsureHudIosTextMaterial();
+
+            if (pauseButton != null && pauseButton.transform is RectTransform pauseRect)
+            {
+                pauseRect.anchorMin = pauseRect.anchorMax = pauseRect.pivot = new Vector2(.5f, .5f);
+                pauseRect.sizeDelta = new Vector2(168f, 168f);
+                if (pauseButton.targetGraphic != null)
+                    pauseButton.targetGraphic.color = Color.white;
+                UpdatePauseRightRailPosition();
+            }
+            if (progress != null && progress.transform is RectTransform sliderRect)
+            {
+                sliderRect.anchorMin = sliderRect.anchorMax = sliderRect.pivot = new Vector2(.5f, .5f);
+                sliderRect.anchoredPosition = new Vector2(0f, 975f);
+                sliderRect.sizeDelta = new Vector2(576f, 54f);
+
+                if (sliderRect.Find("Fill Area") is RectTransform fillArea)
+                {
+                    fillArea.anchorMin = Vector2.zero;
+                    fillArea.anchorMax = Vector2.one;
+                    fillArea.pivot = new Vector2(.5f, .5f);
+                    fillArea.anchoredPosition = Vector2.zero;
+                    fillArea.sizeDelta = Vector2.zero;
+                }
+                if (sliderRect.Find("Background") is RectTransform bg)
+                {
+                    bg.anchorMin = bg.anchorMax = bg.pivot = new Vector2(.5f, .5f);
+                    bg.anchoredPosition = Vector2.zero;
+                    bg.sizeDelta = new Vector2(592f, 70f);
+                    var bgImg = bg.GetComponent<Image>();
+                    if (bgImg != null)
+                    {
+                        var hidden = bgImg.color; hidden.a = 0f; bgImg.color = hidden;
+                        bgImg.raycastTarget = false;
+                    }
+                    if (trackGraphic == null)
+                    {
+                        trackGraphic = bg.GetComponentInChildren<RotationScoreTrackGraphic>(true);
+                        if (trackGraphic == null)
+                        {
+                            var trackNode = new GameObject("FrostedIceTrack", typeof(RectTransform), typeof(CanvasRenderer));
+                            trackNode.layer = bg.gameObject.layer;
+                            var tr = (RectTransform)trackNode.transform;
+                            tr.SetParent(bg, false);
+                            tr.anchorMin = Vector2.zero;
+                            tr.anchorMax = Vector2.one;
+                            tr.offsetMin = tr.offsetMax = Vector2.zero;
+                            trackGraphic = trackNode.AddComponent<RotationScoreTrackGraphic>();
+                            trackGraphic.raycastTarget = false;
+                        }
+                    }
+                    trackGraphic.color = Color.white;
+                    trackGraphic.gameObject.SetActive(true);
+                }
+            }
+            if (levelScore != null && goalScore != null && levelScore.transform.parent is RectTransform scoreGroup)
+            {
+                if (stageBadge == null && scoreGroup.parent != null)
+                {
+                    stageBadge = Instantiate(goalScore, scoreGroup.parent, false);
+                    stageBadge.name = "StageBadge";
+                    stageBadge.raycastTarget = false;
+                }
+                if (stageBadge != null)
+                {
+                    var badgeRect = stageBadge.rectTransform;
+                    badgeRect.anchorMin = badgeRect.anchorMax = new Vector2(.5f, .5f);
+                    badgeRect.pivot = new Vector2(0f, 0f);
+                    badgeRect.anchoredPosition = new Vector2(-288f, 1024f);
+                    badgeRect.sizeDelta = new Vector2(360f, 62f);
+                    stageBadge.alignment = TextAlignmentOptions.BottomLeft;
+                    stageBadge.fontSize = 46f;
+                    stageBadge.fontStyle = FontStyles.Bold;
+                    stageBadge.enableAutoSizing = false;
+                    stageBadge.enableWordWrapping = false;
+                    stageBadge.color = Color.white;
+                    if (cleanMat != null) { stageBadge.fontSharedMaterial = cleanMat; stageBadge.UpdateMeshPadding(); }
+                    stageBadge.gameObject.SetActive(true);
+                }
+
+                scoreGroup.anchorMin = scoreGroup.anchorMax = scoreGroup.pivot = new Vector2(.5f, .5f);
+                scoreGroup.anchoredPosition = new Vector2(0f, 1042f);
+                scoreGroup.sizeDelta = new Vector2(320f, 68f);
+
+                var curRect = levelScore.rectTransform;
+                curRect.anchorMin = curRect.anchorMax = new Vector2(.5f, .5f);
+                curRect.pivot = new Vector2(1f, 0f);
+                curRect.sizeDelta = new Vector2(180f, 68f);
+                levelScore.fontSize = 58f;
+                levelScore.fontStyle = FontStyles.Bold;
+                levelScore.alignment = TextAlignmentOptions.BottomRight;
+                levelScore.enableAutoSizing = false;
+                levelScore.enableWordWrapping = false;
+                levelScore.color = new Color(1f, 1f, 1f, .94f);
+                if (cleanMat != null) { levelScore.fontSharedMaterial = cleanMat; levelScore.UpdateMeshPadding(); }
+
+                if (cachedSlashText == null)
+                {
+                    var slashNode = scoreGroup.Find("Tag");
+                    cachedSlashText = slashNode != null ? slashNode.GetComponent<TMP_Text>() : null;
+                }
+                if (cachedSlashText != null)
+                {
+                    var slashRect = cachedSlashText.rectTransform;
+                    slashRect.anchorMin = slashRect.anchorMax = new Vector2(.5f, .5f);
+                    slashRect.pivot = new Vector2(.5f, 0f);
+                    slashRect.sizeDelta = new Vector2(28f, 56f);
+                    cachedSlashText.fontSize = 36f;
+                    cachedSlashText.fontStyle = FontStyles.Bold;
+                    cachedSlashText.alignment = TextAlignmentOptions.Bottom;
+                    cachedSlashText.enableAutoSizing = false;
+                    cachedSlashText.enableWordWrapping = false;
+                    cachedSlashText.color = new Color(.88f, .96f, 1f, .78f);
+                    if (cleanMat != null) { cachedSlashText.fontSharedMaterial = cleanMat; cachedSlashText.UpdateMeshPadding(); }
+                }
+
+                var aimRect = goalScore.rectTransform;
+                aimRect.anchorMin = aimRect.anchorMax = new Vector2(.5f, .5f);
+                aimRect.pivot = new Vector2(1f, 0f);
+                aimRect.sizeDelta = new Vector2(140f, 58f);
+                goalScore.fontSize = 42f;
+                goalScore.fontStyle = FontStyles.Bold;
+                goalScore.alignment = TextAlignmentOptions.BottomRight;
+                goalScore.enableAutoSizing = false;
+                goalScore.enableWordWrapping = false;
+                goalScore.color = new Color(.94f, .98f, 1f, .94f);
+                if (cleanMat != null) { goalScore.fontSharedMaterial = cleanMat; goalScore.UpdateMeshPadding(); }
+
+                UpdatePauseRightRailPosition();
+                UpdateScoreRightAlignment(renderedGoal > 0 ? renderedGoal : 24);
+            }
+        }
+        private void UpdateScoreRightAlignment(int aim)
+        {
+            int dAim = aim < 10 ? 1 : aim < 100 ? 2 : 3;
+            if (dAim == renderedAimDigits) return;
+            renderedAimDigits = dAim;
+            float rightEdgeX = barRightEdgeX;
+            float wAim = dAim * 24.5f;
+            if (goalScore != null) goalScore.rectTransform.anchoredPosition = new Vector2(rightEdgeX, -18f);
+            if (cachedSlashText != null) cachedSlashText.rectTransform.anchoredPosition = new Vector2(rightEdgeX - wAim - 14f, -17f);
+            if (levelScore != null) levelScore.rectTransform.anchoredPosition = new Vector2(rightEdgeX - wAim - 28f, -20f);
         }
         internal void Prewarm(RotationBattleSimulation model)
         {
@@ -158,7 +483,8 @@ namespace Rotation.Battle
             int itemAdVisibleMask = 0;
             if (model.ItemsEnabled && itemSlots != null) for (int i = 0; i < itemSlots.Length; i++) if (itemSlots[i] != null)
             {
-                var item = model.Items.AtSlot(i);
+                var definition = model.Items.AtSlot(i);
+                var item = definition != null && model.Items.IsUnlocked(definition, state.levelIndex) ? definition : null;
                 int quantity = item == null ? 0 : model.ItemCount(item.Id);
                 if (item != null) quantity = itemReward.DisplayCount(item.Id, quantity);
                 itemSlots[i].Render(item, quantity, ItemSprites, useItems[i], controller.CanUseItem(i),
@@ -174,8 +500,32 @@ namespace Rotation.Battle
             if (levelScore != null && (!hudReady || renderedLevel != displayedLevel)) RotationScoreStyle.SetNumber(levelScore, displayedLevel, numberBuffer);
             if (goalScore != null && (!hudReady || renderedGoal != model.Goal)) RotationScoreStyle.SetNumber(goalScore, model.Goal, numberBuffer);
             if (dropCount != null && (!hudReady || renderedDrops != model.DropsRemaining)) ShowDropCount(model.DropsRemaining);
+            if (!model.IsTutorial)
+            {
+                UpdateScoreRightAlignment(model.Goal);
+                int curState = displayedLevel <= 0 ? 0 : displayedLevel >= model.Goal ? 2 : 1;
+                if (levelScore != null && curState != renderedCurState)
+                {
+                    renderedCurState = curState;
+                    levelScore.color = curState == 0 ? new Color(1f, 1f, 1f, .94f)
+                        : curState == 2 ? new Color(1f, .97f, .80f, 1f) : Color.white;
+                }
+            }
+            if (stageBadge != null && !model.IsTutorial)
+            {
+                int phaseCount = model.PhaseCount;
+                if (!hudReady || renderedStage != state.levelIndex || renderedPhase != state.phaseIndex || renderedPhaseCount != phaseCount)
+                {
+                    stageBadge.text = phaseCount > 1
+                        ? "第 " + (state.levelIndex + 1) + " 关 · " + (state.phaseIndex + 1) + "/" + phaseCount
+                        : "第 " + (state.levelIndex + 1) + " 关";
+                    renderedStage = state.levelIndex;
+                    renderedPhase = state.phaseIndex;
+                    renderedPhaseCount = phaseCount;
+                }
+            }
             effects.RefreshScore();
-            if (hearts != null && (!hudReady || renderedLives != state.lives))
+            if (model.IsTutorial && hearts != null && (!hudReady || renderedLives != state.lives))
                 for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
             renderedLevel = displayedLevel; renderedGoal = model.Goal;
             renderedDrops = model.DropsRemaining; renderedLives = state.lives; hudReady = true;
@@ -284,7 +634,11 @@ namespace Rotation.Battle
         }
         // EventSystem gathers all pointer callbacks in Update; resolve them before this frame renders.
         private void LateUpdate() => controller?.Tick(Time.unscaledDeltaTime);
-        private void OnRectTransformDimensionsChange() => controller?.InvalidateLayout();
+        private void OnRectTransformDimensionsChange()
+        {
+            UpdatePauseRightRailPosition();
+            controller?.InvalidateLayout();
+        }
         private void Pause() => controller?.RequestPause();
         private void Press(RotationBattleCommandButton button, int pointer) => controller?.Press(button, pointer);
         private void Release(RotationBattleCommandButton button) => controller?.Release(button);
@@ -305,7 +659,11 @@ namespace Rotation.Battle
             board?.Dispose(); current?.Dispose(); next?.Dispose(); board = null; current = next = null;
             Array.Clear(commandButtons, 0, commandButtons.Length);
         }
-        private void OnDestroy() => Unbind();
+        private void OnDestroy()
+        {
+            Unbind();
+            if (hudTextMaterial != null) { Destroy(hudTextMaterial); hudTextMaterial = null; }
+        }
         private void OnDisable() { rewardSlot = -1; controller?.SuspendItemHints(); }
         private void OnApplicationFocus(bool focused) => controller?.SetApplicationFocus(focused);
         private void OnApplicationPause(bool paused) => controller?.SetApplicationPaused(paused);

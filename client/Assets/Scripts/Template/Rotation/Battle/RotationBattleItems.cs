@@ -64,6 +64,18 @@ namespace Rotation.Battle
             }
             return best;
         }
+        private bool HasTrimCandidate(IReadOnlyList<RotationBoardCell> board)
+        {
+            if (board == null || board.Count == 0) return false;
+            var inside = new HashSet<RotationCell>(CurrentPhase.cells);
+            for (int i = 0; i < board.Count; i++)
+            {
+                var cell = board[i];
+                if (!cell.IsCement && !inside.Contains(cell.Position)) return true;
+            }
+            return false;
+        }
+        private bool CanTrim() => HasTrimCandidate(state.board);
         private int QuickItemIndex(string id)
         {
             for (int i = 0; i < 3; i++)
@@ -104,6 +116,7 @@ namespace Rotation.Battle
             if (item.Special) return !state.current.IsCement && !state.current.IsWater && item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {
+                case RotationItemEffect.Trim: return CanTrim();
                 case RotationItemEffect.Column: return !state.current.IsCement && !state.current.IsWater && state.current.effectId != item.Id;
                 case RotationItemEffect.Bomb: return DominantColor() != null;
                 case RotationItemEffect.Dye: return !state.current.IsCement && !state.current.IsWater && DominantColor() is string color && color != state.current.color;
@@ -133,6 +146,7 @@ namespace Rotation.Battle
                     GrantItem(pool[(int)(ItemRandom() * pool.Length)].Id); break;
                 case RotationItemEffect.Spread: Spread(); break;
                 case RotationItemEffect.Bomb: Bomb(); break;
+                case RotationItemEffect.Trim: TrimOutsideContour(); break;
                 default: state.current.effectId = item.Id; break;
             }
             if (consumeFree)
@@ -146,13 +160,23 @@ namespace Rotation.Battle
                 if (!CheckClear(RotationClearSource.Tool) && !Complete()) EnsureActiveSpace();
                 Resolve();
             }
-            else if (item.Effect == RotationItemEffect.Bomb)
+            else if (item.Effect == RotationItemEffect.Bomb || item.Effect == RotationItemEffect.Trim)
             {
                 settlement = Settlement.Clear;
                 Resolve();
             }
             CheckClosedDeadlock();
             return true;
+        }
+        private void TrimOutsideContour()
+        {
+            var inside = new HashSet<RotationCell>(CurrentPhase.cells);
+            var before = state.board.Select(c => c.Clone()).ToArray();
+            var removed = state.board.Where(c => !c.IsCement && !inside.Contains(c.Position)).ToArray();
+            RemoveBoardCells(c => !c.IsCement && !inside.Contains(c.Position));
+            int points = Score(removed, out var breakdown);
+            Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: RotationItemEffect.Trim,
+                scoreBreakdown: breakdown, clearSource: RotationClearSource.Tool);
         }
         private void Bomb()
         {
@@ -249,35 +273,32 @@ namespace Rotation.Battle
         private IEnumerable<DeadlockResult> CanRescueClosedBoard()
         {
             if (!ItemsEnabled) { yield return DeadlockResult.Closed; yield break; }
-            // Only owned, usable geometry-changing tools count. Colour alone and an ad button
-            // cannot open an enclosure. Replay actual effects, including multiple owned tools.
+            // Only owned, usable geometry-changing tools count. Replay actual effects, including multiple owned tools.
             if (HasLandingRescue()) { yield return DeadlockResult.Open; yield break; }
-            if (state.current == null || ItemCount(RotationItemCatalog.BombId) == 0 && ItemCount(RotationItemCatalog.RefillId) == 0)
+            if (state.current == null || ItemCount(RotationItemCatalog.SameColorId) == 0
+                && ItemCount(RotationItemCatalog.BombId) == 0 && ItemCount(RotationItemCatalog.RefillId) == 0)
             { yield return DeadlockResult.Closed; yield break; }
-            // Depth first avoids retaining a breadth-wide frontier of tool combinations.
-            // The exact-state cache is only an optimization: eviction never ends the search.
             var pending = new Stack<RotationRunState>(); pending.Push(state);
             var seen = new HashSet<RotationRunState>(DeadlockStateComparer.Full) { state };
+            string[] toolIds = { RotationItemCatalog.SameColorId, RotationItemCatalog.BombId, RotationItemCatalog.RefillId };
             while (pending.Count > 0)
             {
                 var candidate = pending.Pop();
-                for (int tool = 0; tool < 2; tool++)
+                for (int tool = 0; tool < toolIds.Length; tool++)
                 {
-                    string id = tool == 0 ? RotationItemCatalog.BombId : RotationItemCatalog.RefillId;
+                    string id = toolIds[tool];
                     bool owned = false;
                     foreach (var entry in candidate.inventory)
                         if (entry.id == id && entry.count > 0) { owned = true; break; }
                     if (!owned) continue;
-                    // Rotation cannot make cement/water bombable. Do not spend the search
-                    // budget on unusable leftover bombs and mistake exhaustion for a rescue.
                     if (id == RotationItemCatalog.BombId && DominantColor(candidate.board) == null) continue;
+                    if (id == RotationItemCatalog.SameColorId && !HasTrimCandidate(candidate.board)) continue;
                     for (int turn = 0; turn < 4; turn++)
                     {
                         var probe = CreateDeadlockProbe(candidate);
                         probe.TurnDeadlockBoard(turn);
                         if (!probe.Valid(probe.state.board, true) || !probe.CanUseItem(id))
                         { yield return DeadlockResult.Pending; continue; }
-                        // A future turn occurs between falling pieces; allow the legal entry height.
                         if (turn != 0) { probe.state.current.x = 0; probe.state.current.y = probe.EntryHeight(probe.state.current.shape); }
                         bool used = probe.TryUseItem(id);
                         yield return DeadlockResult.Pending;
@@ -285,7 +306,6 @@ namespace Rotation.Battle
                         if (probe.Status != RotationRunStatus.Playing) { yield return DeadlockResult.Open; yield break; }
                         if (closedRescueCache != null && closedRescueCache.Contains(probe.state)) continue;
                         if (!seen.Add(probe.state)) continue;
-                        // Every tool edge consumes inventory, so eviction cannot introduce cycles.
                         if (seen.Count > 256) { seen.Clear(); seen.Add(probe.state); }
                         foreach (var result in probe.ClosedInEveryOrientation())
                         {
@@ -295,7 +315,6 @@ namespace Rotation.Battle
                         pending.Push(probe.state);
                     }
                 }
-                // Even candidates with no remaining usable tools consume a work unit.
                 yield return DeadlockResult.Pending;
             }
             yield return DeadlockResult.Closed;
@@ -310,6 +329,7 @@ namespace Rotation.Battle
             string color = cells[0].color; bool compact = false;
             switch (item.Effect)
             {
+                case RotationItemEffect.Trim: // Already-equipped 10006 from before the shovel update.
                 case RotationItemEffect.Column:
                     var columns = new HashSet<int>(cells.Select(c => c.x));
                     foreach (var c in state.board) if (!c.IsCement && !c.IsWater && columns.Contains(c.x) && !c.mirror) c.color = color;
