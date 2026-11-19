@@ -416,9 +416,11 @@ namespace Rotation.Battle
         private bool CheckClear(RotationClearSource source = RotationClearSource.Perfect)
         {
             if (state.status != RotationRunStatus.Playing) return false;
-            var inside = new HashSet<RotationCell>(RemainingTargets);
+            var remaining = RemainingTargets;
             var occupied = OccupiedBoard();
-            if (inside.Count == 0 || !inside.IsSubsetOf(occupied)) return false;
+            if (remaining.Length == 0 || remaining.Any(cell => !occupied.Contains(cell))) return false;
+            // Progress is deduplicated by target, but the clear still covers the whole visible pattern.
+            var inside = new HashSet<RotationCell>(CurrentPhase.cells);
             var removed = new HashSet<RotationCell>(inside);
             foreach (var line in RotationBattleGeometry.Lines(state.board, rules.LineMinimum))
                 if (line.Any(c => inside.Contains(c.Position))) foreach (var c in line) removed.Add(c.Position);
@@ -426,19 +428,21 @@ namespace Rotation.Battle
                 if (RotationBattleGeometry.LogicalBlockCount(group) >= rules.ConnectedMinimum && group.Any(c => inside.Contains(c.Position)) && group.Any(c => !inside.Contains(c.Position)))
                     foreach (var c in group) removed.Add(c.Position);
             var cells = state.board.Where(c => !c.IsCement && removed.Contains(c.Position)).ToArray();
-            if (cells.Length == 0) return false;
+            // Cement and a rotated shaft can fill the remaining targets without removable cells.
+            // Complete those targets while keeping the fixed cells out of the removal event.
+            if (cells.Length == 0 && IsTutorial) return false;
             var before = state.board.Select(c => c.Clone()).ToArray();
             RemoveBoardCells(c => !c.IsCement && removed.Contains(c.Position));
             var breakdown = default(RotationScoreBreakdown);
-            int points = IsTutorial ? 0 : Score(cells, out breakdown);
+            int points = IsTutorial ? 0 : Score(cells, out breakdown, completePattern: true);
             Emit(RotationBattleEventKind.Clear, before, cells, points: points, scoreBreakdown: breakdown, clearSource: source);
             if (IsTutorial) state.tutorialStep = RotationTutorialStep.Done;
             ScheduleTargetPhase();
             settlement = Settlement.Clear; return true;
         }
-        private int Score(RotationBoardCell[] cells, out RotationScoreBreakdown breakdown)
+        private int Score(RotationBoardCell[] cells, out RotationScoreBreakdown breakdown, bool completePattern = false)
         {
-            int count = CreditTargets(cells);
+            int count = CreditTargets(completePattern ? (IEnumerable<RotationCell>)CurrentPhase.cells : cells.Select(c => c.Position));
             if (state.chain == 0) state.clearStreak++;
             state.chain++;
             scoreColorIds.Clear();

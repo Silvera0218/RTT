@@ -44,12 +44,12 @@ namespace Rotation.Battle
                 return cells;
             }
         }
-        private int CreditTargets(RotationBoardCell[] removed)
+        private int CreditTargets(IEnumerable<RotationCell> positions)
         {
             if (IsTutorial) return 0;
             EnsureTargets(); int count = 0;
-            foreach (var cell in removed)
-                if (targetIndices.TryGetValue(cell.Position, out int index) && !completedTargets[index])
+            foreach (var position in positions)
+                if (targetIndices.TryGetValue(position, out int index) && !completedTargets[index])
                 {
                     completedTargets[index] = true;
                     state.clearedTargetIndices.Add(index); count++;
