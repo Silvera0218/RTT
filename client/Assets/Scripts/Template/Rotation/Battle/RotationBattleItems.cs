@@ -87,21 +87,24 @@ namespace Rotation.Battle
         private bool CanSpread()
         {
             PrepareCollision();
-            bool missing = false;
-            foreach (var cell in RemainingTargets) if (!collision.Contains(cell)) { missing = true; break; }
-            if (!missing) return false;
-            // Eligibility needs only one empty neighbouring cell, not a sorted spread result.
+            // Match SpreadRing's perimeter, independently of target completion/occupancy.
+            // Stop at the first free cell without allocating or sorting the full ring.
             if (state.board.Count == 0)
             {
-                foreach (var direction in RotationBattleGeometry.SpreadDirections)
-                    if (rules.InBounds(direction.x, direction.y) && !collision.Contains(direction)) return true;
+                foreach (var cell in PresentationAxis)
+                    if (CanSpreadFrom(cell)) return true;
             }
             else foreach (var cell in state.board)
-                foreach (var direction in RotationBattleGeometry.SpreadDirections)
-                {
-                    var point = new RotationCell(cell.x + direction.x, cell.y + direction.y);
-                    if (rules.InBounds(point.x, point.y) && !collision.Contains(point)) return true;
-                }
+                if (CanSpreadFrom(cell.Position)) return true;
+            return false;
+        }
+        private bool CanSpreadFrom(RotationCell basis)
+        {
+            foreach (var direction in RotationBattleGeometry.SpreadDirections)
+            {
+                var point = new RotationCell(basis.x + direction.x, basis.y + direction.y);
+                if (rules.InBounds(point.x, point.y) && !collision.Contains(point)) return true;
+            }
             return false;
         }
         public bool CanUseItem(string id) => catalog.IsVisible(id) && ItemCount(id) > 0 && CanApplyItem(id);
