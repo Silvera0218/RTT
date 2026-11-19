@@ -54,17 +54,22 @@ namespace MiniGameKit.Editor.Wechat
             WechatMiniGameBuildExtensionRunner.Validate(orderedExtensions, context);
             WechatMiniGameBuildExtensionRunner.BeforeBuild(orderedExtensions, context);
 
+            // The SDK exports to DST, not relativeDST. Recompute it for this checkout
+            // after extension hooks, before either the WebGL build or conversion starts.
+            SynchronizeSdkOutputDirectory(absoluteOutput);
+            ValidateSdkOutputDirectory(absoluteOutput);
+            DateTime exportStartedUtc = DateTime.UtcNow;
             WXConvertCore.WXExportError error = WXConvertCore.DoExport(request.BuildWebGL);
             if (error != WXConvertCore.WXExportError.SUCCEED)
             {
                 throw new InvalidOperationException(
                     "WeChat mini-game export failed during WXConvertCore.DoExport: " + error);
             }
-            if (!Directory.Exists(absoluteOutput))
-            {
-                throw new DirectoryNotFoundException(
-                    "WeChat export reported success but output is missing: " + absoluteOutput);
-            }
+            ValidateSdkOutputDirectory(absoluteOutput);
+            // Check before AfterBuild: audio/SDK patches also rewrite game.js and could
+            // otherwise make an old export appear newly generated.
+            WechatMiniGameBuildPathPolicy.ValidateGeneratedEntryPoint(
+                absoluteOutput, exportStartedUtc);
 
             var result = new WechatMiniGameBuildResult
             {
@@ -174,6 +179,39 @@ namespace MiniGameKit.Editor.Wechat
             if (property == null || property.propertyType != SerializedPropertyType.String)
                 throw new InvalidOperationException("WeChat SDK configuration string field is missing: " + propertyPath);
             return property.stringValue;
+        }
+
+        private static void SynchronizeSdkOutputDirectory(string absoluteOutput)
+        {
+            UnityEngine.Object config = AssetDatabase.LoadMainAssetAtPath(ConfigAssetPath);
+            if (config == null)
+                throw new FileNotFoundException("WeChat SDK configuration is missing.", ConfigAssetPath);
+
+            using (var sdk = new SerializedObject(config))
+            {
+                string previousOutput = ReadSdkString(sdk, "DST");
+                if (string.Equals(previousOutput, absoluteOutput, StringComparison.Ordinal))
+                    return;
+
+                sdk.FindProperty("ProjectConf.DST").stringValue = absoluteOutput;
+                sdk.ApplyModifiedPropertiesWithoutUndo();
+                AssetDatabase.SaveAssetIfDirty(config);
+                Debug.Log("[WeChat.Build] Updated SDK output directory: " + previousOutput +
+                          " -> " + absoluteOutput);
+            }
+        }
+
+        private static void ValidateSdkOutputDirectory(string absoluteOutput)
+        {
+            string sdkOutput = WXConvertCore.config.ProjectConf.DST;
+            if (string.IsNullOrWhiteSpace(sdkOutput) || !Path.IsPathRooted(sdkOutput) ||
+                !string.Equals(Path.GetFullPath(sdkOutput).TrimEnd('/', '\\'),
+                    absoluteOutput.TrimEnd('/', '\\'), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "WeChat SDK output directory differs from the build request. expected=" +
+                    absoluteOutput + " actual=" + sdkOutput);
+            }
         }
 
         private static string VerifyRemoteRelease(

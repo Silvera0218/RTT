@@ -20,7 +20,7 @@ MonoBehaviour:
     compressDataPackage: 1
     VideoUrl: 
     relativeDST: Builds/WechatMiniGame
-    DST: G:\ai_proj\rotation-items-touch-zoom\client\Builds/WechatMiniGame
+    DST: G:\ai_proj\rotation\client\Builds\WechatMiniGame
     StreamCDN: https://ai-minigame.lxguoyuan.com/game_res/1003/yoo/WebGL/DefaultPackage
     bundleHashLength: 32
     bundlePathIdentifier: StreamingAssets;.bundle;
@@ -30,7 +30,7 @@ MonoBehaviour:
     HideAfterCallMain: 1
     preloadFiles: 
     Orientation: 0
-    bgImageSrc: "Assets/Resources/UI/Loading/Bg.png"
+    bgImageSrc: Assets/Resources/UI/Loading/Bg.png
     dataFileSubPrefix: 
     maxStorage: 200
     defaultReleaseSize: 31457280

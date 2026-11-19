@@ -42,8 +42,7 @@ namespace Rotation.Battle
         private RotationBattleSaveService saves;
         private RotationBattleSaveService tutorialSaves;
         private RotationBattleRules rules;
-        private RotationLevelDocument levels, originalLevels, onboardingLevels;
-        private RotationBattleSaveService originalSaves, originalTutorialSaves, onboardingSaves, onboardingTutorialSaves;
+        private RotationLevelDocument levels;
         private readonly HashSet<int> completedOnboardingGuides = new HashSet<int>();
         private string onboardingGuideKey;
         private MainView main;
@@ -53,15 +52,17 @@ namespace Rotation.Battle
         { this.loader = loader; this.atlases = atlases; this.loading = loading; this.data = data; this.eventSystem = eventSystem; this.settings = settings ?? throw new ArgumentNullException(nameof(settings)); this.telemetry = telemetry ?? throw new ArgumentNullException(nameof(telemetry)); }
         internal Func<RotationBattleSaveService.CloudSlot[], bool, RotationBattleSaveService.CloudSlot[]> PrepareSaveMigration()
         {
-            originalLevels = data.GetContainer<RotationLevelConfigContainer>().CreateSnapshot();
+            levels = data.GetContainer<RotationLevelConfigContainer>().CreateSnapshot();
             var onboardingAsset = Resources.Load<TextAsset>("Config/RotationOnboardingLevels");
             if (onboardingAsset == null) throw new InvalidOperationException("前五关配置资源缺失。");
             var firstLevels = RotationLevelJson.Parse(onboardingAsset.text);
             if (firstLevels.levels.Length != RotationBattleSimulation.OnboardingLevelCount)
                 throw new FormatException("前五关配置数量不匹配。");
-            onboardingLevels = originalLevels.Clone();
-            onboardingLevels.levels = firstLevels.levels.Concat(onboardingLevels.levels.Skip(firstLevels.levels.Length)).ToArray();
-            RotationLevelValidator.Validate(onboardingLevels).ThrowIfInvalid();
+            levels.levels = firstLevels.levels.Concat(levels.levels.Skip(firstLevels.levels.Length)).ToArray();
+            RotationLevelValidator.Validate(levels).ThrowIfInvalid();
+            var preOnboardingAsset = Resources.Load<TextAsset>("Config/RotationLevelsBeforeOnboarding20261119");
+            if (preOnboardingAsset == null) throw new InvalidOperationException("前五关历史迁移资源缺失。");
+            var preOnboardingLevels = RotationLevelJson.Parse(preOnboardingAsset.text);
             var constants = data.GetContainer<ConstCfgs>();
             items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
                 data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value);
@@ -85,27 +86,17 @@ namespace Rotation.Battle
             string accountKey = LocalAccountPrefs.AccountKey("Save");
             onboardingGuideKey = accountKey + ".Rotation.OnboardingGuide.";
             completedOnboardingGuides.Clear();
-            originalSaves = new RotationBattleSaveService(store, accountKey, originalLevels, rules, values, items,
-                previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels);
-            originalTutorialSaves = new RotationBattleSaveService(store, accountKey, originalLevels, rules, values, items,
-                tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels);
-            onboardingSaves = new RotationBattleSaveService(store, accountKey, onboardingLevels, rules, values, items);
-            onboardingTutorialSaves = new RotationBattleSaveService(store, accountKey, onboardingLevels, rules, values, items,
-                tutorial: true);
-            return (slots, tutorial) =>
-            {
-                var oldService = tutorial ? originalTutorialSaves : originalSaves;
-                var newService = tutorial ? onboardingTutorialSaves : onboardingSaves;
-                // Each snapshot is validated with the document that created its target indices.
-                return slots != null && slots.Any(slot => slot != null && newService.IsSupportedConfigHash(slot.configHash))
-                    ? newService.UpgradeSlots(slots)
-                    : oldService.UpgradeSlots(slots);
-            };
+            saves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
+                previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
+                preOnboardingLevels: preOnboardingLevels);
+            tutorialSaves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
+                tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
+                preOnboardingLevels: preOnboardingLevels);
+            return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
         }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)
         {
-            if (originalSaves == null) PrepareSaveMigration();
-            SelectAccountLevels();
+            if (saves == null) PrepareSaveMigration();
             CheckpointTelemetrySession();
             this.main = main;
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
@@ -122,14 +113,6 @@ namespace Rotation.Battle
 #if UNITY_EDITOR
             DevelopmentActive = this;
 #endif
-        }
-        private void SelectAccountLevels()
-        {
-            // Run after cloud reconciliation, using the same account-scoped slots on every device.
-            bool onboarding = onboardingSaves.UsesConfigOrHasNoProgress(onboardingTutorialSaves);
-            levels = onboarding ? onboardingLevels : originalLevels;
-            saves = onboarding ? onboardingSaves : originalSaves;
-            tutorialSaves = onboarding ? onboardingTutorialSaves : originalTutorialSaves;
         }
         private void RefreshMain()
         {
@@ -406,7 +389,7 @@ namespace Rotation.Battle
             catch (Exception error) { Debug.LogWarning("[Rotation.Onboarding.Telemetry] " + error.GetType().Name); }
         }
         private int PveLevelId(int levelNumber)
-            => ReferenceEquals(levels, onboardingLevels) && levelNumber <= RotationBattleSimulation.OnboardingLevelCount
+            => levelNumber <= RotationBattleSimulation.OnboardingLevelCount
                 ? 20 + levelNumber : levelNumber; // 21–25 are reserved for the five replacement levels.
         private void OnLevelAdvanced(int levelId) => telemetry.RecordPveStart(PveLevelId(levelId));
         private RotationFluidTransition EnsureFluidTransition()

@@ -112,6 +112,8 @@ namespace Rotation.Battle
         // Compact/escaped JSON from a test serializer is not the persisted configHash format.
         private const string PreviousLevelHash = "e4abb76995e91a3da3a06fe4ea46a6f35d4373862c7250156b7481506aeb0550";
         private const string UpdatedLevelHash = "6685752ef43b4fcfdcaa9a762fe92a545b05f3dd8ba4b1bde0ff659aaf299c14";
+        private const string OnboardingLevelHash = "6f8d473080bf47dd86d97bb27644b412cfe4604e5ca776e835ef3d58eeab1c3c";
+        private readonly RotationBattleSaveService preOnboardingSource;
         private bool writeBlocked;
         public string LastError { get; private set; }
         public bool TutorialCompleted => store.GetString(tutorialCompletedKey) == "done";
@@ -122,45 +124,10 @@ namespace Rotation.Battle
         public int TotalChallenges => int.TryParse(store.GetString(metadataRoot + (tutorial ? "TutorialV1.TotalChallenges" : "TotalChallenges")), NumberStyles.None,
             CultureInfo.InvariantCulture, out int count) ? Math.Max(0, count) : 0;
 
-        internal bool UsesConfigOrHasNoProgress(RotationBattleSaveService tutorialSaves)
-        {
-            // Cloud initialization has reconciled the original keys. Prefer the formal run to
-            // the tutorial run, and treat unreadable or legacy entries as existing progress.
-            bool hasRun = false;
-            CloudSlot Latest(string prefix)
-            {
-                CloudSlot latest = null;
-                for (int slot = 0; slot < 2; slot++)
-                {
-                    string raw = store.GetString(prefix + slot);
-                    if (string.IsNullOrEmpty(raw)) continue;
-                    hasRun = true;
-                    try
-                    {
-                        var candidate = ToCloudSlot(raw, slot);
-                        if (candidate != null && (latest == null || candidate.generation > latest.generation))
-                            latest = candidate;
-                    }
-                    catch (FormatException) { }
-                    catch (ArgumentException) { }
-                }
-                return latest;
-            }
-            var active = Latest(key);
-            if (active != null) return IsSupportedConfigHash(active.configHash);
-            if (hasRun) return false;
-            active = Latest(tutorialSaves.key);
-            if (active != null) return IsSupportedConfigHash(active.configHash);
-            return !hasRun && !TutorialCompleted && BestLevel == 0 && BestTotalScore == 0
-                && TotalChallenges == 0 && tutorialSaves.TotalChallenges == 0
-                && string.IsNullOrEmpty(store.GetString(metadataRoot + "0"))
-                && string.IsNullOrEmpty(store.GetString(metadataRoot + "1"));
-        }
-
         public RotationBattleSaveService(IStringStore store, string fixedAccountKey,
             RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false,
             RotationLevelDocument previousLevels = null, RotationLevelDocument ordinary4Levels = null,
-            RotationLevelDocument ordinary5Levels = null)
+            RotationLevelDocument ordinary5Levels = null, RotationLevelDocument preOnboardingLevels = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             metadataRoot = fixedAccountKey + ".Rotation.1003.Battle.v1.";
@@ -173,6 +140,17 @@ namespace Rotation.Battle
             legacyHash = Hash(levelValues + "\n" + "v5-ordinary-6" + "\n" + ruleValues);
             previousLegacyHash = Hash(levelValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues);
             configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
+            if (preOnboardingLevels != null)
+            {
+                if (Hash(levelValues) != OnboardingLevelHash
+                    || Hash(RotationLevelJson.Serialize(preOnboardingLevels)) != UpdatedLevelHash)
+                    throw new FormatException("前五关迁移的源或目标配置未登记，原存档保留。");
+                currentLevels = levels.Clone();
+                // Historical v1/v2 sources keep their existing validators and conversion rules.
+                // This source service never writes: the cloud coordinator commits one final result.
+                preOnboardingSource = new RotationBattleSaveService(store, fixedAccountKey, preOnboardingLevels,
+                    rules, ruleValues, catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels);
+            }
             if (previousLevels != null && Hash(levelValues) == UpdatedLevelHash)
             {
                 string previousValues = RotationLevelJson.Serialize(previousLevels);
@@ -207,6 +185,52 @@ namespace Rotation.Battle
         }
         // Called on immutable decoded snapshots, including acknowledged baselines. No store writes here.
         internal CloudSlot[] UpgradeSlots(CloudSlot[] slots)
+            => preOnboardingSource == null ? UpgradeSlotsCore(slots) : UpgradeOnboardingSlots(slots);
+
+        private CloudSlot[] UpgradeOnboardingSlots(CloudSlot[] slots)
+        {
+            if (slots == null || slots.Length > 2) throw new FormatException("Invalid battle slots.");
+            if (slots.Length == 0) return slots;
+            var seen = new System.Collections.Generic.HashSet<int>();
+            foreach (var slot in slots)
+                if (slot == null || !seen.Add(slot.slot)) throw new FormatException("Missing or duplicate battle slot.");
+            // Validate both groups even if a new slot exists. Unknown configurations/future versions
+            // are never treated as damaged slots and never silently discarded.
+            CloudSlot[] ValidateGroup(CloudSlot[] group, RotationBattleSaveService service)
+            {
+                if (group.Length == 0) return Array.Empty<CloudSlot>();
+                try { return service.UpgradeSlotsCore(group); }
+                catch (FormatException) { return Array.Empty<CloudSlot>(); }
+            }
+            var current = ValidateGroup(slots.Where(s => s.configHash == configHash).ToArray(), this);
+            var previous = ValidateGroup(slots.Where(s => s.configHash != configHash).ToArray(), preOnboardingSource);
+            if (current.Length > 0) return current;
+            if (previous.Length == 0) throw new FormatException("没有有效战斗槽位，原数据保留，不能初始化新玩家。");
+            var latest = previous.OrderByDescending(s => s.generation).ThenBy(s => s.slot).First();
+            var migrated = MigrateOnboardingState(latest.state);
+            return new[] {
+                new CloudSlot { slot = 0, version = 1, generation = checked(latest.generation + 1), configHash = configHash, state = migrated },
+                new CloudSlot { slot = 1, version = 1, generation = checked(latest.generation + 2), configHash = configHash, state = migrated.Clone() }
+            };
+        }
+
+        private RotationRunState MigrateOnboardingState(RotationRunState source)
+        {
+            var result = source.Clone();
+            if (!tutorial && source.levelIndex < RotationBattleSimulation.OnboardingLevelCount)
+            {
+                // Exact documents above register these ordinal identities, despite renamed level IDs.
+                // square-ring -> square-ring; diamond -> onboard-torque; wide-rectangle -> onboard-bomb;
+                // cross-star -> onboard-trim; rounded-ring -> onboard-spread.
+                bool advance = source.status == RotationRunStatus.LevelComplete;
+                result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+            }
+            // Level 6 onward and the separate level-zero tutorial retain their complete state.
+            validator.ValidateState(result);
+            return result;
+        }
+
+        private CloudSlot[] UpgradeSlotsCore(CloudSlot[] slots)
         {
             if (slots == null || slots.Length > 2) throw new FormatException("Invalid battle slots.");
             if (slots.Length == 0) return slots;
@@ -216,6 +240,7 @@ namespace Rotation.Battle
             foreach (var slot in slots)
             {
                 if (slot == null || !seen.Add(slot.slot)) throw new FormatException("Missing or duplicate battle slot.");
+                if (slot.version > 1) throw new InvalidOperationException("存档封装来自更新客户端，禁止覆盖。");
                 if (slot.state != null && slot.state.version > 2) throw new InvalidOperationException("存档来自更新客户端，禁止覆盖。");
                 bool previousConfig = previousValidator != null && (slot.state?.version == 2 ? slot.configHash == previousConfigHash
                     : slot.configHash == previousV1Hash || slot.configHash == previousV1OlderHash);
