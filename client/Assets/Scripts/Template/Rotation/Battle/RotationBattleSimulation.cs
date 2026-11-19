@@ -100,6 +100,7 @@ namespace Rotation.Battle
             compactOrder.Capacity = BoardCapacity + 32;
             state = new RotationRunState { version = 2, randomState = seed, lives = rules.InitialLives };
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
+            SetupOnboardingLevel();
         }
         public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationRunState saved, RotationItemCatalog catalog = null)
             : this(document, rules, saved, catalog, false) { }
@@ -179,7 +180,9 @@ namespace Rotation.Battle
             state.dropsUsed = state.targetProgress = state.chain = state.clearStreak = 0;
             state.clearedTargetIndices.Clear(); InvalidateTargets();
             state.fallbackUsed = false; state.reason = null; state.status = RotationRunStatus.Playing;
-            UpdateIds(); Spawn(); Resolve(); CheckClosedDeadlock(); return true;
+            UpdateIds(); Spawn();
+            SetupOnboardingLevel();
+            Resolve(); CheckClosedDeadlock(); return true;
         }
         public RotationBoardCell[] ActiveCells() => Cells(state.current);
         public bool TryRevive()
@@ -392,7 +395,7 @@ namespace Rotation.Battle
                 bool compact = ApplyLandingEffect(cells, definition);
                 if (piece.IsWater) Compact();
                 double meanX = cells.Average(c => (double)c.x);
-                int direction = definition != null && definition.Effect != RotationItemEffect.Trim && !definition.RetainTorque ? 0 : meanX >= rules.TorqueThreshold ? -1 : meanX <= -rules.TorqueThreshold ? 1 : 0;
+                int direction = IsBoardTorqueLocked || definition != null && definition.Effect != RotationItemEffect.Trim && !definition.RetainTorque ? 0 : meanX >= rules.TorqueThreshold ? -1 : meanX <= -rules.TorqueThreshold ? 1 : 0;
                 if (compact && direction == 0)
                 {
                     settlement = Settlement.Clear;
@@ -403,7 +406,7 @@ namespace Rotation.Battle
                 if (CheckClear(definition?.Effect == RotationItemEffect.Mirror ? RotationClearSource.Glass : RotationClearSource.Perfect) || Complete()) return;
                 if (direction != 0)
                 {
-                    RotateBoard(direction); return;
+                    RotateBoard(direction); MarkOnboardingBoardTurned(); return;
                 }
             }
             else

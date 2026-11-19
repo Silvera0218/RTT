@@ -345,6 +345,13 @@ namespace Rotation.Battle
             if (animation == null)
             {
                 var ghostSprite = settings.GhostSprite;
+                if (frame.PlacementHint.Valid && ghostSprite != null)
+                {
+                    var tint = frame.PlacementHint.IsAligned ? new Color(.5f, 1f, .7f, .84f)
+                        : new Color(1f, .86f, .4f, .78f);
+                    foreach (var hintCell in frame.PlacementHint.Cells)
+                        pool.Draw(Position(hintCell.x, hintCell.y), cellSize, ghostSprite, tint);
+                }
                 if (ghostSprite != null) foreach (var c in ghost)
                     pool.Draw(Position(c.x, c.y), cellSize, ghostSprite, new Color(1, 1, 1, settings.GhostAlpha));
             }

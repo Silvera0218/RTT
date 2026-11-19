@@ -28,6 +28,7 @@ namespace Rotation.Battle
             enclosedDeadlockCells = Array.Empty<RotationCell>();
             state = previous;
             InvalidateTargets();
+            InvalidatePlacementHint();
             events.Clear(); settlement = Settlement.None; pendingPhase = -1;
             CancelDeadlockCheck(); deadlockDirty = true;
         }
@@ -112,7 +113,7 @@ namespace Rotation.Battle
             var item = catalog.Get(id);
             if (state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
             if (item.Effect == RotationItemEffect.Diamond) return false;
-            if (!catalog.IsVisible(id) || (!itemDemonstration && !catalog.IsUnlocked(item, state.levelIndex))) return false;
+            if (!catalog.IsVisible(id) || (!itemDemonstration && !IsQuickItemUnlocked(item))) return false;
             if (item.Special) return !state.current.IsCement && !state.current.IsWater && item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {
@@ -165,6 +166,8 @@ namespace Rotation.Battle
                 settlement = Settlement.Clear;
                 Resolve();
             }
+            InvalidatePlacementHint();
+            MarkOnboardingItemUsed(id);
             CheckClosedDeadlock();
             return true;
         }
@@ -404,7 +407,10 @@ namespace Rotation.Battle
         private string GrantStageItem()
         {
             if (!ItemsEnabled) return null;
-            var pool = catalog.Unlocked(state.levelIndex);
+            string teachingItem = IsOnboardingProtected ? OnboardingItem(state.levelIndex) : null;
+            if (teachingItem != null)
+                return ItemCount(teachingItem) == 0 && GrantItem(teachingItem) ? teachingItem : null;
+            var pool = catalog.Unlocked(state.levelIndex).Where(IsQuickItemUnlocked).ToArray();
             if (pool.Length == 0) return null;
             string id = pool[(int)(ItemRandom() * pool.Length)].Id;
             return GrantItem(id) ? id : null;

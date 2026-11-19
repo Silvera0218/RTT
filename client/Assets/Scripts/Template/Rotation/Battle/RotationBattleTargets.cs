@@ -73,6 +73,7 @@ namespace Rotation.Battle
             if (pendingPhase < 0 || IsTutorial || state.status != RotationRunStatus.Playing) return;
             state.phaseIndex = pendingPhase; pendingPhase = -1;
             state.clearedTargetIndices.Clear(); InvalidateTargets(); UpdateIds();
+            SetupOnboardingFollowUp();
             Emit(RotationBattleEventKind.Phase, state.board);
         }
         private static bool TargetsFinished(RotationRunState saved, RotationLevelConfig level)
@@ -116,6 +117,7 @@ namespace Rotation.Battle
             worker.InitializeItems();
             if (grantEntryReward) worker.GrantStageItem();
             worker.UpdateIds(); worker.state.next = worker.Take(); worker.Spawn();
+            worker.SetupOnboardingLevel();
             worker.ValidateState(worker.state);
             return worker.state;
         }

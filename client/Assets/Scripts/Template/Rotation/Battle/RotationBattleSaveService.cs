@@ -112,6 +112,41 @@ namespace Rotation.Battle
         public int TotalChallenges => int.TryParse(store.GetString(metadataRoot + (tutorial ? "TutorialV1.TotalChallenges" : "TotalChallenges")), NumberStyles.None,
             CultureInfo.InvariantCulture, out int count) ? Math.Max(0, count) : 0;
 
+        internal bool UsesConfigOrHasNoProgress(RotationBattleSaveService tutorialSaves)
+        {
+            // Cloud initialization has reconciled the original keys. Prefer the formal run to
+            // the tutorial run, and treat unreadable or legacy entries as existing progress.
+            bool hasRun = false;
+            CloudSlot Latest(string prefix)
+            {
+                CloudSlot latest = null;
+                for (int slot = 0; slot < 2; slot++)
+                {
+                    string raw = store.GetString(prefix + slot);
+                    if (string.IsNullOrEmpty(raw)) continue;
+                    hasRun = true;
+                    try
+                    {
+                        var candidate = ToCloudSlot(raw, slot);
+                        if (candidate != null && (latest == null || candidate.generation > latest.generation))
+                            latest = candidate;
+                    }
+                    catch (FormatException) { }
+                    catch (ArgumentException) { }
+                }
+                return latest;
+            }
+            var active = Latest(key);
+            if (active != null) return IsSupportedConfigHash(active.configHash);
+            if (hasRun) return false;
+            active = Latest(tutorialSaves.key);
+            if (active != null) return IsSupportedConfigHash(active.configHash);
+            return !hasRun && !TutorialCompleted && BestLevel == 0 && BestTotalScore == 0
+                && TotalChallenges == 0 && tutorialSaves.TotalChallenges == 0
+                && string.IsNullOrEmpty(store.GetString(metadataRoot + "0"))
+                && string.IsNullOrEmpty(store.GetString(metadataRoot + "1"));
+        }
+
         public RotationBattleSaveService(IStringStore store, string fixedAccountKey,
             RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false,
             RotationLevelDocument previousLevels = null)
@@ -322,7 +357,7 @@ namespace Rotation.Battle
             }
             return changed;
         }
-        private bool IsSupportedConfigHash(string value) => value == configHash;
+        internal bool IsSupportedConfigHash(string value) => value == configHash;
         private void InvalidateSlotValidation() => Array.Clear(slotValidation, 0, slotValidation.Length);
         private Envelope ReadSlot(int slot, out bool present, out RotationRunState decoded, bool reuseValidation = false)
         {

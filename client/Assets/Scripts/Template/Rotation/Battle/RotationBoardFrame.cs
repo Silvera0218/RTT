@@ -8,6 +8,7 @@ namespace Rotation.Battle
     /// <summary>Frozen replay snapshot, or a presenter-owned live frame refreshed into reusable piece buffers.</summary>
     public sealed class RotationBoardFrame
     {
+        internal RotationPlacementHint PlacementHint;
         internal RotationCell[] Target;
         internal RotationCell[] Axis;
         internal RotationCell[] Enclosed = Array.Empty<RotationCell>();
@@ -44,7 +45,8 @@ namespace Rotation.Battle
             if (count > 0 && activeBuffer.Length != count)
             { activeBuffer = CreatePieceBuffer(count); ghostBuffer = CreatePieceBuffer(count); }
             Active = model.FillPieceCells(activeBuffer) > 0 ? activeBuffer : Array.Empty<RotationBoardCell>();
-            Ghost = model.FillPieceCells(ghostBuffer, true) > 0 ? ghostBuffer : Array.Empty<RotationBoardCell>();
+            PlacementHint = model.GetPlacementHint();
+            Ghost = !PlacementHint.Valid && model.FillPieceCells(ghostBuffer, true) > 0 ? ghostBuffer : Array.Empty<RotationBoardCell>();
             Displayed = model.PresentationState.board;
             UpdateBounds();
         }
@@ -58,7 +60,8 @@ namespace Rotation.Battle
             Enclosed = animation != null ? animation.EnclosedCells
                 : (model.PresentationState.status == RotationRunStatus.Lost ? model.EnclosedDeadlockCells : Array.Empty<RotationCell>());
             Active = animation == null && showActive ? model.ActiveCells() : Array.Empty<RotationBoardCell>();
-            Ghost = animation == null && showActive ? model.Ghost() : Array.Empty<RotationBoardCell>();
+            PlacementHint = animation == null && showActive ? model.GetPlacementHint() : default;
+            Ghost = animation == null && showActive && !PlacementHint.Valid ? model.Ghost() : Array.Empty<RotationBoardCell>();
             Displayed = animation?.Before ?? model.Snapshot.board.ToArray();
             Before = animation == null ? null : new HashSet<int>(animation.Before.Select(c => c.id));
             After = animation?.After.ToDictionary(c => c.id);
