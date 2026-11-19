@@ -36,7 +36,7 @@ namespace Rotation.Battle
     public static class RotationPauseDemoScene
     {
         public static bool RequiresBoardDemo(RotationItemDefinition item)
-            => item != null && (item.Special || item.Effect == RotationItemEffect.Column || item.Effect == RotationItemEffect.Bomb
+            => item != null && (item.Special || item.Effect == RotationItemEffect.Trim || item.Effect == RotationItemEffect.Column || item.Effect == RotationItemEffect.Bomb
                 || item.Effect == RotationItemEffect.Dye || item.Effect == RotationItemEffect.Spread);
 
         public static RotationPauseDemoClip Build(string id, int stage, RotationLevelDocument source,
@@ -78,6 +78,8 @@ namespace Rotation.Battle
             Cell(-1,0,"T"); Cell(1,0,"L"); Cell(-1,-1,"T"); Cell(0,-1,"T"); Cell(1,-1,"L");
             if (item?.Effect == RotationItemEffect.Dye) state.current.color = "I";
             if (item?.Effect == RotationItemEffect.Column) state.current.x = 1;
+            if (item?.Effect == RotationItemEffect.Trim)
+            { Cell(-2,0,"S"); Cell(-3,0,"S"); Cell(2,0,"O"); Cell(2,-1,"Z"); }
             if (item?.Effect == RotationItemEffect.Pack)
             { Cell(-3,2,"S"); Cell(3,2,"O"); Cell(-2,-3,"J"); Cell(2,-3,"Z"); }
             if (item?.Effect == RotationItemEffect.Heavy)
@@ -135,7 +137,7 @@ namespace Rotation.Battle
             if (!natural)
             {
                 if (!model.TryUseItem(id)) throw new InvalidOperationException("Demo item rejected: " + id);
-                if (item.Effect == RotationItemEffect.Spread || item.Effect == RotationItemEffect.Bomb) Events();
+                if (item.Effect == RotationItemEffect.Spread || item.Effect == RotationItemEffect.Bomb || item.Effect == RotationItemEffect.Trim) Events();
                 else Hold(.7f, item.Special ? "已改造 · 本次投放消耗 " + (1 + item.Cost) + " 次" : "使用后");
             }
             if (natural || item.Special || item.Effect == RotationItemEffect.Column)

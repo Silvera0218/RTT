@@ -137,4 +137,97 @@ namespace Rotation.Battle
             }
         }
     }
+
+    /// <summary>
+    /// Clean iOS frosted-ice double-ring empty track matching PauseBtn and gameplay control buttons:
+    /// crisp 2.4px pure-white outer hairline ring + 3.6px transparent sky gap + uniform #DBEAF5 (48% alpha)
+    /// frosted sky-ice inner capsule, mipmapped (256x128 POT) for smooth antialiasing at every Game View scale.
+    /// </summary>
+    [RequireComponent(typeof(CanvasRenderer))]
+    internal sealed class RotationScoreTrackGraphic : MaskableGraphic
+    {
+        private static Texture2D trackPill;
+        public override Texture mainTexture => TrackPill;
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            var r = GetPixelAdjustedRect();
+            if (r.width <= 0f || r.height <= 0f) return;
+
+            float cap = Mathf.Min(r.height * .5f, r.width * .5f);
+            int start = vh.currentVertCount;
+            Color32 tint = color;
+            float x0 = r.xMin, x1 = r.xMin + cap, x2 = r.xMax - cap, x3 = r.xMax;
+            float y0 = r.yMin, y1 = r.yMax;
+            vh.AddVert(new Vector3(x0, y0), tint, new Vector2(0f, 0f));
+            vh.AddVert(new Vector3(x0, y1), tint, new Vector2(0f, 1f));
+            vh.AddVert(new Vector3(x1, y0), tint, new Vector2(.25f, 0f));
+            vh.AddVert(new Vector3(x1, y1), tint, new Vector2(.25f, 1f));
+            vh.AddVert(new Vector3(x2, y0), tint, new Vector2(.75f, 0f));
+            vh.AddVert(new Vector3(x2, y1), tint, new Vector2(.75f, 1f));
+            vh.AddVert(new Vector3(x3, y0), tint, new Vector2(1f, 0f));
+            vh.AddVert(new Vector3(x3, y1), tint, new Vector2(1f, 1f));
+            for (int i = 0; i < 3; i++)
+            {
+                int a = start + i * 2;
+                vh.AddTriangle(a, a + 1, a + 3);
+                vh.AddTriangle(a, a + 3, a + 2);
+            }
+        }
+
+        private static Texture2D TrackPill
+        {
+            get
+            {
+                if (trackPill != null) return trackPill;
+                // 256x128 POT with mipChain=true + Trilinear prevents sub-pixel aliasing when Game View scales < 1x.
+                // 70px plump mobile outer height = 54px inner capsule + 8px collar on each side (scale = 128 / 70 = 1.82857f texels/px).
+                const int W = 256, H = 128;
+                const float R = 64f, RingTexels = 6.21714f, CollarTexels = 14.62857f;
+                trackPill = new Texture2D(W, H, TextureFormat.RGBA32, true)
+                {
+                    name = "RotationScoreFrostedIceTrack",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Trilinear,
+                    hideFlags = HideFlags.DontSave
+                };
+                var pixels = new Color32[W * H];
+                for (int y = 0; y < H; y++)
+                {
+                    float fy = y + .5f;
+                    for (int x = 0; x < W; x++)
+                    {
+                        float fx = x + .5f;
+                        float cx = Mathf.Clamp(fx, R, W - R);
+                        float dOut = Mathf.Sqrt((fx - cx) * (fx - cx) + (fy - R) * (fy - R)) - R;
+
+                        // 1. Crisp pure-white outer hairline ring (2.4px UI thickness, matching PauseBtn).
+                        float covOuter = Mathf.Clamp01(.5f - dOut);
+                        float covRingInner = Mathf.Clamp01(.5f - (dOut + RingTexels));
+                        float ringA = (covOuter - covRingInner) * (238f / 255f);
+
+                        // 2. Clean 3.6px transparent sky gap, then uniform frosted sky-ice inner capsule (#DBEAF5 @ 48% alpha).
+                        float covBody = Mathf.Clamp01(.5f - (dOut + CollarTexels));
+                        float bodyA = covBody * (122f / 255f);
+
+                        float outA = ringA + bodyA * (1f - ringA);
+                        if (outA <= .001f) continue;
+                        float inv = 1f / outA;
+                        float r = (255f * ringA + 219f * bodyA * (1f - ringA)) * inv;
+                        float g = (255f * ringA + 234f * bodyA * (1f - ringA)) * inv;
+                        float b = (255f * ringA + 245f * bodyA * (1f - ringA)) * inv;
+                        pixels[y * W + x] = new Color32(
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(r), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(g), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(b), 0, 255),
+                            (byte)Mathf.Clamp(Mathf.RoundToInt(outA * 255f), 0, 255));
+                    }
+                }
+                trackPill.SetPixels32(pixels);
+                trackPill.Apply(true, true);
+                return trackPill;
+            }
+        }
+    }
 }
