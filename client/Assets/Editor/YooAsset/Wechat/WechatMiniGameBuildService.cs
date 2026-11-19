@@ -128,52 +128,52 @@ namespace MiniGameKit.Editor.Wechat
 
         private static void ValidateSdkConfiguration(string outputDirectory)
         {
-            string absoluteConfig = Path.GetFullPath(
-                Path.Combine(Application.dataPath, "..", ConfigAssetPath));
-            if (!File.Exists(absoluteConfig))
-                throw new FileNotFoundException("WeChat SDK configuration is missing.", absoluteConfig);
+            UnityEngine.Object config = AssetDatabase.LoadMainAssetAtPath(ConfigAssetPath);
+            if (config == null)
+                throw new FileNotFoundException("WeChat SDK configuration is missing.", ConfigAssetPath);
 
-            string yaml = File.ReadAllText(absoluteConfig);
-            string normalizedOutput = outputDirectory.Replace('\\', '/').TrimEnd('/');
-            if (!string.Equals(ReadYamlValue(yaml, "relativeDST").Replace('\\', '/').TrimEnd('/'),
-                normalizedOutput, StringComparison.Ordinal))
+            // Read decoded SDK fields, not YAML source text (quotes/escapes are not path characters).
+            using (var sdk = new SerializedObject(config))
             {
-                throw new InvalidOperationException(
-                    "MiniGameConfig relativeDST must target " + normalizedOutput + ".");
-            }
+                string normalizedOutput = outputDirectory.Replace('\\', '/').TrimEnd('/');
+                if (!string.Equals(ReadSdkString(sdk, "relativeDST").Replace('\\', '/').TrimEnd('/'),
+                    normalizedOutput, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        "MiniGameConfig relativeDST must target " + normalizedOutput + ".");
+                }
 
-            string appId = ReadYamlValue(yaml, "Appid");
-            if (string.IsNullOrWhiteSpace(appId))
-            {
-                throw new InvalidOperationException(
-                    "MiniGameConfig Appid must be configured before WeChat export.");
-            }
+                string appId = ReadSdkString(sdk, "Appid");
+                if (string.IsNullOrWhiteSpace(appId))
+                {
+                    throw new InvalidOperationException(
+                        "MiniGameConfig Appid must be configured before WeChat export.");
+                }
 
-            string backgroundAssetPath = ReadYamlValue(yaml, "bgImageSrc");
-            if (string.IsNullOrWhiteSpace(backgroundAssetPath) ||
-                Path.IsPathRooted(backgroundAssetPath))
-            {
-                throw new InvalidOperationException(
-                    "MiniGameConfig bgImageSrc must be a project-relative asset path.");
+                string backgroundAssetPath = ReadSdkString(sdk, "bgImageSrc");
+                if (string.IsNullOrWhiteSpace(backgroundAssetPath) ||
+                    backgroundAssetPath.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ||
+                    Path.IsPathRooted(backgroundAssetPath))
+                {
+                    throw new InvalidOperationException(
+                        "MiniGameConfig ProjectConf.bgImageSrc must be a valid project-relative asset path without literal quotes or control characters.");
+                }
+                string backgroundPath = Path.GetFullPath(Path.Combine(
+                    Application.dataPath,
+                    "..",
+                    backgroundAssetPath));
+                if (!File.Exists(backgroundPath))
+                    throw new FileNotFoundException("WeChat loading background is missing.", backgroundPath);
             }
-            string backgroundPath = Path.GetFullPath(Path.Combine(
-                Application.dataPath,
-                "..",
-                backgroundAssetPath));
-            if (!File.Exists(backgroundPath))
-                throw new FileNotFoundException("WeChat loading background is missing.", backgroundPath);
         }
 
-        private static string ReadYamlValue(string yaml, string fieldName)
+        private static string ReadSdkString(SerializedObject sdk, string fieldName)
         {
-            string prefix = fieldName + ":";
-            foreach (string line in yaml.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                string trimmed = line.Trim();
-                if (trimmed.StartsWith(prefix, StringComparison.Ordinal))
-                    return trimmed.Substring(prefix.Length).Trim();
-            }
-            return string.Empty;
+            string propertyPath = "ProjectConf." + fieldName;
+            SerializedProperty property = sdk.FindProperty(propertyPath);
+            if (property == null || property.propertyType != SerializedPropertyType.String)
+                throw new InvalidOperationException("WeChat SDK configuration string field is missing: " + propertyPath);
+            return property.stringValue;
         }
 
         private static string VerifyRemoteRelease(
