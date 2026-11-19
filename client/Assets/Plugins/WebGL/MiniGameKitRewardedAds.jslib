@@ -79,7 +79,7 @@ mergeInto(LibraryManager.library, {
     var state = MiniGameKitRewardedAdState();
     var key = adUnitId;
     var entry = state.ads[key];
-    if (entry && entry.adUnitId === adUnitId) {
+    if (entry && !entry.retired && entry.adUnitId === adUnitId) {
       if (placement) {
         entry.placement = placement;
       }
@@ -90,7 +90,8 @@ mergeInto(LibraryManager.library, {
       entry = {
         placement: placement || '',
         adUnitId: adUnitId,
-        ad: wx.createRewardedVideoAd({ adUnitId: adUnitId }),
+        // Our cache shares healthy instances; replacements must not reuse a cancelled native load.
+        ad: wx.createRewardedVideoAd({ adUnitId: adUnitId, multiton: true }),
         loadState: 'idle',
         loadPromise: null,
         loadError: '',
@@ -105,13 +106,27 @@ mergeInto(LibraryManager.library, {
     }
   },
 
+  $MiniGameKitRewardedAdRetireEntry__deps: ['$MiniGameKitRewardedAdState', '$MiniGameKitRewardedAdWarn'],
+  $MiniGameKitRewardedAdRetireEntry: function (entry) {
+    if (!entry || entry.retired) return;
+    entry.retired = true;
+    entry.loadPromise = null;
+    entry.loadState = 'retired';
+    if (entry.preloadTimer) clearTimeout(entry.preloadTimer);
+    entry.preloadTimer = null;
+    var state = MiniGameKitRewardedAdState();
+    if (state.ads[entry.adUnitId] === entry) delete state.ads[entry.adUnitId];
+    try { if (entry.ad && entry.ad.destroy) entry.ad.destroy(); }
+    catch (error) { MiniGameKitRewardedAdWarn('retired ad destroy failed: ' + String(error)); }
+  },
+
   $MiniGameKitRewardedAdPreloadEntry__deps: [
     '$MiniGameKitRewardedAdErrorText',
     '$MiniGameKitRewardedAdLog',
     '$MiniGameKitRewardedAdWarn'
   ],
   $MiniGameKitRewardedAdPreloadEntry: function (entry, reason) {
-    if (!entry || !entry.ad || !entry.ad.load) {
+    if (!entry || entry.retired || !entry.ad || !entry.ad.load) {
       return null;
     }
     // Background refill must never reload a video owned by a live show request.
@@ -136,12 +151,12 @@ mergeInto(LibraryManager.library, {
       var pendingLoad = entry.ad.load();
       entry.loadPromise = pendingLoad;
       pendingLoad.then(function () {
-        if (entry.loadPromise !== pendingLoad) return;
+        if (entry.retired || entry.loadPromise !== pendingLoad) return;
         entry.loadState = 'loaded';
         entry.loadError = '';
         MiniGameKitRewardedAdLog('preload success placement=' + entry.placement);
       }).catch(function (err) {
-        if (entry.loadPromise !== pendingLoad) return;
+        if (entry.retired || entry.loadPromise !== pendingLoad) return;
         entry.loadState = 'failed';
         entry.loadPromise = null;
         entry.loadError = MiniGameKitRewardedAdErrorText(err) || 'rewarded_ad_preload_failed';
@@ -159,7 +174,7 @@ mergeInto(LibraryManager.library, {
 
   $MiniGameKitRewardedAdSchedulePreload__deps: ['$MiniGameKitRewardedAdPreloadEntry'],
   $MiniGameKitRewardedAdSchedulePreload: function (entry) {
-    if (!entry) {
+    if (!entry || entry.retired) {
       return;
     }
     if (entry.preloadTimer) {
@@ -169,48 +184,6 @@ mergeInto(LibraryManager.library, {
       entry.preloadTimer = null;
       MiniGameKitRewardedAdPreloadEntry(entry, 'after_result');
     }, 500);
-  },
-
-  $MiniGameKitRewardedAdRetryShow__deps: [
-    '$MiniGameKitRewardedAdErrorText',
-    '$MiniGameKitRewardedAdLog'
-  ],
-  $MiniGameKitRewardedAdRetryShow: function (entry, pushResult, canRetry, markShowing) {
-    if (!canRetry()) return;
-    MiniGameKitRewardedAdLog('show fallback load placement=' + entry.placement);
-    try {
-      var loadPromise = entry.loadState === 'loading' && entry.loadPromise
-        ? entry.loadPromise
-        : entry.ad && entry.ad.load ? entry.ad.load() : null;
-      if (entry.loadState !== 'loading') {
-        entry.loadState = 'loading';
-        entry.loadPromise = loadPromise;
-      }
-      if (loadPromise && loadPromise.then) {
-        loadPromise.then(function () {
-          if (!canRetry()) return;
-          entry.loadState = 'loaded';
-          MiniGameKitRewardedAdLog('show fallback loaded placement=' + entry.placement);
-          var showPromise = entry.ad.show();
-          if (showPromise && showPromise.then) return showPromise.then(markShowing);
-          markShowing();
-        }).catch(function (err) {
-          if (!canRetry()) return;
-          entry.loadState = 'failed';
-          entry.loadPromise = null;
-          entry.loadError = MiniGameKitRewardedAdErrorText(err) || 'rewarded_ad_show_failed';
-          pushResult('Failed', entry.loadError);
-        });
-      } else {
-        entry.loadState = 'failed';
-        pushResult('Failed', 'rewarded_ad_load_unavailable');
-      }
-    } catch (e) {
-      entry.loadState = 'failed';
-      entry.loadPromise = null;
-      entry.loadError = MiniGameKitRewardedAdErrorText(e) || 'rewarded_ad_show_failed';
-      pushResult('Failed', entry.loadError);
-    }
   },
 
   MiniGameKitRewardedAdCanUseWechat__deps: ['$MiniGameKitRewardedAdCanUse'],
@@ -244,9 +217,10 @@ mergeInto(LibraryManager.library, {
     '$MiniGameKitRewardedAdErrorText',
     '$MiniGameKitRewardedAdEnsureEntry',
     '$MiniGameKitRewardedAdSchedulePreload',
-    '$MiniGameKitRewardedAdRetryShow',
+    '$MiniGameKitRewardedAdRetireEntry',
     '$MiniGameKitRewardedAdRecoverAudio',
-    '$MiniGameKitRewardedAdLog'
+    '$MiniGameKitRewardedAdLog',
+    '$MiniGameKitRewardedAdWarn'
   ],
   MiniGameKitRewardedAdShow: function (placementPtr, adUnitIdPtr) {
     if (!MiniGameKitRewardedAdCanUse()) {
@@ -276,82 +250,107 @@ mergeInto(LibraryManager.library, {
     var ad = entry.ad;
     var completed = false;
     var cancelled = false;
-    state.pendingRequests[requestId] = function () { cancelled = true; };
+    var phase = 'opening';
+    state.pendingRequests[requestId] = function () {
+      if (!isCurrent()) return;
+      cancelled = true;
+      // No native video is open during fallback load. Release even if load never settles.
+      // Opening/showing may already be visible; retain ownership until a native result arrives.
+      if (phase === 'loading') pushResult('Skipped', 'rewarded_ad_cancelled', true);
+    };
     var closeHandler = null;
     var errorHandler = null;
 
-    function pushResult(status, err) {
-      if (completed) {
-        return;
-      }
+    function isCurrent() {
+      return !completed && !entry.retired && state.ads[adUnitId] === entry && entry.activeRequestId === requestId;
+    }
+
+    function pushResult(status, err, retire) {
+      if (!isCurrent()) return;
       completed = true;
+      phase = 'finished';
       entry.activeRequestId = 0;
+      entry.loadPromise = null;
+      entry.loadState = status === 'Failed' ? 'failed' : 'idle';
       delete state.pendingRequests[requestId];
       MiniGameKitRewardedAdRecoverAudio();
-      if (ad.offClose && closeHandler) {
-        ad.offClose(closeHandler);
-      }
-      if (ad.offError && errorHandler) {
-        ad.offError(errorHandler);
-      }
+      try { if (ad.offClose && closeHandler) ad.offClose(closeHandler); }
+      catch (error) { MiniGameKitRewardedAdWarn('offClose failed: ' + String(error)); retire = true; }
+      try { if (ad.offError && errorHandler) ad.offError(errorHandler); }
+      catch (error) { MiniGameKitRewardedAdWarn('offError failed: ' + String(error)); retire = true; }
       if (!cancelled) state.results.push(JSON.stringify({
         requestId: requestId,
         status: status,
         err: err || ''
       }));
-      MiniGameKitRewardedAdSchedulePreload(entry);
+      if (retire || cancelled) MiniGameKitRewardedAdRetireEntry(entry);
+      else MiniGameKitRewardedAdSchedulePreload(entry);
     }
 
-    function canRetry() {
-      if (completed) return false;
-      if (!cancelled) return true;
-      // A cancelled request waiting for load has no visible video to close.
-      // Release it without showing late or delivering a reward to a new run.
-      entry.loadState = 'idle';
-      entry.loadPromise = null;
-      pushResult('Skipped', 'rewarded_ad_cancelled');
-      return false;
+    function fail(error) {
+      if (!isCurrent()) return;
+      entry.loadError = MiniGameKitRewardedAdErrorText(error) || 'rewarded_ad_show_failed';
+      pushResult('Failed', entry.loadError, true);
     }
 
     function markShowing() {
-      if (completed) return;
+      if (!isCurrent()) return;
+      phase = 'showing';
       entry.loadState = 'showing';
       entry.loadPromise = null;
     }
 
+    function show(allowLoad) {
+      if (!isCurrent()) return;
+      if (cancelled) { pushResult('Skipped', 'rewarded_ad_cancelled', true); return; }
+      phase = 'opening';
+      function rejected(error) {
+        if (!isCurrent()) return;
+        if (allowLoad) retryLoad();
+        else fail(error);
+      }
+      try {
+        var promise = ad.show();
+        if (promise && promise.then) promise.then(markShowing).catch(rejected);
+        else markShowing();
+      } catch (error) { rejected(error); }
+    }
+
+    function retryLoad() {
+      if (!isCurrent()) return;
+      phase = 'loading'; // Reached only after show rejected/threw; no video is visible.
+      if (cancelled) { pushResult('Skipped', 'rewarded_ad_cancelled', true); return; }
+      MiniGameKitRewardedAdLog('show fallback load placement=' + placement);
+      try {
+        var promise = entry.loadState === 'loading' && entry.loadPromise ? entry.loadPromise : ad.load();
+        if (!isCurrent()) return;
+        entry.loadState = 'loading';
+        entry.loadPromise = promise;
+        if (!promise || !promise.then) { fail('rewarded_ad_load_unavailable'); return; }
+        promise.then(function () {
+          if (!isCurrent()) return;
+          entry.loadState = 'loaded';
+          entry.loadPromise = null;
+          show(false);
+        }).catch(fail);
+      } catch (error) { fail(error); }
+    }
+
     closeHandler = function (res) {
-      if (completed) return;
+      if (!isCurrent() || phase === 'loading') return;
       var watchedToEnd = !res || res.isEnded;
-      entry.loadState = 'idle';
-      entry.loadPromise = null;
       pushResult(watchedToEnd ? 'Completed' : 'Skipped', watchedToEnd ? '' : 'rewarded_ad_skipped');
     };
 
-    errorHandler = function (res) {
-      if (completed) return;
-      entry.loadState = 'failed';
-      entry.loadPromise = null;
-      entry.loadError = MiniGameKitRewardedAdErrorText(res) || 'rewarded_ad_error';
-      pushResult('Failed', entry.loadError);
-    };
-
-    ad.onClose(closeHandler);
-    ad.onError(errorHandler);
+    errorHandler = fail;
 
     try {
+      ad.onClose(closeHandler);
+      ad.onError(errorHandler);
       var hot = entry.loadState === 'loaded';
       MiniGameKitRewardedAdLog('show ' + (hot ? 'hot' : 'cold') + ' placement=' + placement + ' loadState=' + entry.loadState);
-      var showPromise = ad.show();
-      if (showPromise && showPromise.then) {
-        showPromise.then(markShowing).catch(function () {
-          MiniGameKitRewardedAdRetryShow(entry, pushResult, canRetry, markShowing);
-        });
-      } else {
-        markShowing();
-      }
-    } catch (e) {
-      MiniGameKitRewardedAdRetryShow(entry, pushResult, canRetry, markShowing);
-    }
+      show(true);
+    } catch (error) { fail(error); }
 
     return requestId;
   },
