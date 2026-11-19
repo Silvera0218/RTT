@@ -627,8 +627,8 @@ namespace Rotation.Battle
             for (int turn = 0; turn < 4; turn++)
                 if (!EnclosedAtOrientation(turn, water, out bool valid) && valid) return;
             if (HasLandingRescue()) return;
-            bool tools = DropsRemaining > 0 && state.current != null && (ItemCount(RotationItemCatalog.BombId) > 0
-                || ItemCount(RotationItemCatalog.RefillId) > 0);
+            // Use the search's tool roster so a shovel-only rescue reaches the worker too.
+            bool tools = DropsRemaining > 0 && state.current != null && HasOwnedRescueTool();
             if ((!water || state.board.Count == 0 || DropsRemaining == 0) && !tools)
             { Fail(ClosedDeadlockReason, FindCurrentEnclosedTargets()); return; }
             // Only the worker's immutable source snapshot is captured, never the live board.

@@ -64,10 +64,26 @@ namespace Rotation.Battle
             }
             return best;
         }
-        private bool HasTrimCandidate(IReadOnlyList<RotationBoardCell> board)
+        private RotationPhaseConfig trimPhase;
+        private readonly HashSet<RotationCell> trimContour = new HashSet<RotationCell>();
+        private HashSet<RotationCell> TrimContour(RotationRunState candidate)
         {
+            // Search candidates can advance phases independently of the live state.
+            var level = candidate.tutorialStep != RotationTutorialStep.None ? TutorialLevel : levels.levels[candidate.levelIndex];
+            var phase = level.phases[candidate.phaseIndex];
+            if (!ReferenceEquals(trimPhase, phase))
+            {
+                trimContour.Clear();
+                foreach (var cell in phase.cells) trimContour.Add(cell);
+                trimPhase = phase;
+            }
+            return trimContour;
+        }
+        private bool HasTrimCandidate(RotationRunState candidate)
+        {
+            var board = candidate.board;
             if (board == null || board.Count == 0) return false;
-            var inside = new HashSet<RotationCell>(CurrentPhase.cells);
+            var inside = TrimContour(candidate);
             for (int i = 0; i < board.Count; i++)
             {
                 var cell = board[i];
@@ -75,7 +91,7 @@ namespace Rotation.Battle
             }
             return false;
         }
-        private bool CanTrim() => HasTrimCandidate(state.board);
+        private bool CanTrim() => HasTrimCandidate(state);
         private int QuickItemIndex(string id)
         {
             for (int i = 0; i < 3; i++)
@@ -173,7 +189,7 @@ namespace Rotation.Battle
         }
         private void TrimOutsideContour()
         {
-            var inside = new HashSet<RotationCell>(CurrentPhase.cells);
+            var inside = TrimContour(state);
             var before = state.board.Select(c => c.Clone()).ToArray();
             var removed = state.board.Where(c => !c.IsCement && !inside.Contains(c.Position)).ToArray();
             RemoveBoardCells(c => !c.IsCement && !inside.Contains(c.Position));
@@ -273,29 +289,35 @@ namespace Rotation.Battle
             return false;
         }
 
+        private static readonly string[] RescueToolIds =
+            { RotationItemCatalog.SameColorId, RotationItemCatalog.BombId, RotationItemCatalog.RefillId };
+        private bool HasOwnedRescueTool()
+        {
+            foreach (var id in RescueToolIds)
+                if (ItemCount(id) > 0) return true;
+            return false;
+        }
         private IEnumerable<DeadlockResult> CanRescueClosedBoard()
         {
             if (!ItemsEnabled) { yield return DeadlockResult.Closed; yield break; }
             // Only owned, usable geometry-changing tools count. Replay actual effects, including multiple owned tools.
             if (HasLandingRescue()) { yield return DeadlockResult.Open; yield break; }
-            if (state.current == null || ItemCount(RotationItemCatalog.SameColorId) == 0
-                && ItemCount(RotationItemCatalog.BombId) == 0 && ItemCount(RotationItemCatalog.RefillId) == 0)
+            if (state.current == null || !HasOwnedRescueTool())
             { yield return DeadlockResult.Closed; yield break; }
             var pending = new Stack<RotationRunState>(); pending.Push(state);
             var seen = new HashSet<RotationRunState>(DeadlockStateComparer.Full) { state };
-            string[] toolIds = { RotationItemCatalog.SameColorId, RotationItemCatalog.BombId, RotationItemCatalog.RefillId };
             while (pending.Count > 0)
             {
                 var candidate = pending.Pop();
-                for (int tool = 0; tool < toolIds.Length; tool++)
+                for (int tool = 0; tool < RescueToolIds.Length; tool++)
                 {
-                    string id = toolIds[tool];
+                    string id = RescueToolIds[tool];
                     bool owned = false;
                     foreach (var entry in candidate.inventory)
                         if (entry.id == id && entry.count > 0) { owned = true; break; }
                     if (!owned) continue;
                     if (id == RotationItemCatalog.BombId && DominantColor(candidate.board) == null) continue;
-                    if (id == RotationItemCatalog.SameColorId && !HasTrimCandidate(candidate.board)) continue;
+                    // Rotation can move cells outside the contour; test shovel eligibility per orientation below.
                     for (int turn = 0; turn < 4; turn++)
                     {
                         var probe = CreateDeadlockProbe(candidate);
