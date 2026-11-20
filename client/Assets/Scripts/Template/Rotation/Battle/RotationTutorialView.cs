@@ -18,6 +18,10 @@ namespace Rotation.Battle
         // One control ring follows the active button, with separate sizing for movement and drop controls.
         [SerializeField, Min(.01f)] private float moveGuideScale = 236.4564f / 188.1f;
         [SerializeField, Min(.01f)] private float dropGuideScale = 204f / 168f;
+        // Match the white ring centerlines, including each authored sprite's transparent padding:
+        // item_ring_background: 248/256; tutorial_action_guide: 168/204.
+        [SerializeField, Min(.01f)] private float itemGuideScale = (248f / 256f) / (168f / 204f);
+        [SerializeField, Min(1f)] private float coachFingerSize = 92f;
         // Normalized sprite point at the tip of the authored pointing finger (bottom-left origin).
         [SerializeField] private Vector2 fingerTip = new Vector2(.06f, .96f);
         [SerializeField] private GameObject[] normalHud;
@@ -88,6 +92,9 @@ namespace Rotation.Battle
         private RectTransform fingerArrow;
         private Image fingerImage;
         private Color fingerColor;
+        private Image controlGuideImage;
+        private Color controlGuideColor;
+        private int coachAnimationFrame = -1;
         private Vector2 fingerStart, fingerEnd;
         private float fingerAnimationStartedAt;
         private const float RetryTipSeconds = 1.3f;
@@ -101,6 +108,7 @@ namespace Rotation.Battle
                 || dropGuideA == null || blockGuide == null || fingerGuide == null
                 || swipeLeftGuide == null || swipeRightGuide == null || swipeDownGuide == null
                 || !ValidScale(moveGuideScale) || !ValidScale(dropGuideScale)
+                || !ValidScale(itemGuideScale) || !ValidScale(coachFingerSize)
                 || normalHud == null || normalHud.Length == 0 || Array.Exists(normalHud, h => h == null || h == gameObject))
                 throw new InvalidOperationException("Tutorial overlay serialized bindings are missing.");
             if (stepText.raycastTarget || titleText.raycastTarget || copyText.raycastTarget || retryTipBackground.raycastTarget
@@ -131,6 +139,8 @@ namespace Rotation.Battle
             }
             fingerImage = fingerGuide.GetComponent<Image>();
             fingerColor = fingerImage.color;
+            controlGuideImage = dropGuideA.GetComponent<Image>();
+            controlGuideColor = controlGuideImage.color;
             stepText.text = copyText.text = titleText.text = string.Empty;
             SetVisible(stepText.gameObject, false); SetVisible(copyText.gameObject, false);
             SetVisible(titleText.gameObject, false);
@@ -249,13 +259,15 @@ namespace Rotation.Battle
             renderedCoach = coach;
 
             RectTransform targetButton = ResolveCoachTarget(coach, commands, itemSlots);
+            if (coachButtonTarget != targetButton) coachAnimationFrame = -1;
             coachButtonTarget = targetButton;
             if (targetButton != null && targetButton.gameObject.activeInHierarchy)
             {
-                FitControlGuide(targetButton, dropGuideScale);
+                FitControlGuide(targetButton, coach == RotationOnboardingCoach.RotatePiece ? dropGuideScale : itemGuideScale);
                 SetVisible(dropGuideA.gameObject, true);
-                fingerGuide.localScale = Vector3.one;
-                SetSizeDelta(fingerGuide, new Vector2(156f, 156f));
+                // Mirror the hand toward the right-side control from inside the screen.
+                fingerGuide.localScale = new Vector3(-1f, 1f, 1f);
+                SetSizeDelta(fingerGuide, Vector2.one * coachFingerSize);
                 if (fingerImage != null) fingerImage.color = fingerColor;
                 fingerGuide.SetAsLastSibling();
                 SetVisible(fingerGuide.gameObject, true);
@@ -313,7 +325,7 @@ namespace Rotation.Battle
                     : coach == RotationOnboardingCoach.UseBomb ? 1
                     : coach == RotationOnboardingCoach.UseSpread ? 2 : -1;
                 if (slot >= 0 && slot < itemSlots.Length && itemSlots[slot] != null && itemSlots[slot].gameObject.activeInHierarchy)
-                    return itemSlots[slot].IconTransform;
+                    return itemSlots[slot].GuideTarget;
             }
             return null;
         }
@@ -321,10 +333,19 @@ namespace Rotation.Battle
         private void ApplyCoachFingerTap()
         {
             if (coachButtonTarget == null || !coachButtonTarget.gameObject.activeInHierarchy) return;
-            float wave = .5f + .5f * Mathf.Sin(Time.unscaledTime * 5.6f);
-            Vector3 offset = fingerGuide.TransformVector(new Vector3(14f, -18f, 0f) * wave);
+            if (coachAnimationFrame == Time.frameCount) return;
+            coachAnimationFrame = Time.frameCount;
+            float wave = .5f + .5f * Mathf.Sin(Time.unscaledTime * 3.2f);
+            // Point at the upper-left rim. The palm stays left of the icon and its label.
+            Rect bounds = coachButtonTarget.rect;
+            Vector2 touch = bounds.center + Vector2.Scale(bounds.size, new Vector2(-.48f, .25f));
+            Vector3 offset = coachButtonTarget.TransformVector(new Vector3(-3f, 3f, 0f) * wave);
             var tip = Vector2.Scale(fingerTip - fingerGuide.pivot, fingerGuide.rect.size);
-            SetPosition(fingerGuide, dropGuideA.position + offset - fingerGuide.TransformVector(tip));
+            SetPosition(fingerGuide, coachButtonTarget.TransformPoint(touch) + offset - fingerGuide.TransformVector(tip));
+            // Only opacity breathes: the circle must stay concentric and keep a fixed diameter.
+            var color = controlGuideColor;
+            color.a *= .45f + .2f * wave;
+            if (!controlGuideImage.color.Equals(color)) controlGuideImage.color = color;
         }
 
         private void ShowSwipeGuide(RotationBattleCommand command, BoardPresenter board, RotationPiece piece, float activeOffsetY)
@@ -462,6 +483,9 @@ namespace Rotation.Battle
         private void ResetFingerAnimation()
         {
             fingerAnimationFrame = -1;
+            coachAnimationFrame = -1;
+            if (controlGuideImage != null && !controlGuideImage.color.Equals(controlGuideColor))
+                controlGuideImage.color = controlGuideColor;
             if (activeProjection != null) activeProjection.Valid = false;
             activeProjection = null;
             fingerArrow = null;

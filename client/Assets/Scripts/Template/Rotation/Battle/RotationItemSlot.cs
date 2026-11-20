@@ -17,6 +17,11 @@ namespace Rotation.Battle
         private Action<string> clicked;
         public event Action<RotationItemSlot, string> SourceClicked;
         public RectTransform IconTransform => icon.rectTransform;
+        // Battle buttons explicitly bind their circular Bg image as targetGraphic.
+        // Keep IconTransform for reward flights and item-use effects.
+        public RectTransform GuideTarget => button != null && button.targetGraphic != null
+            ? button.targetGraphic.rectTransform
+            : throw new InvalidOperationException("Item guide background binding missing: " + name);
         private bool listening;
         private RotationItemDefinition renderedItem;
         private RotationAtlasSprites renderedSprites;

@@ -82,6 +82,8 @@ namespace MiniGameKit.Template.Editor
                 Set(fields, binding.field, node);
             }
             fields.FindProperty("fingerTip").vector2Value = new Vector2(.06f, .96f);
+            fields.FindProperty("itemGuideScale").floatValue = (248f / 256f) / (168f / 204f);
+            fields.FindProperty("coachFingerSize").floatValue = 92f;
             var hud = fields.FindProperty("normalHud"); hud.arraySize = HudPaths.Length;
             for (int i = 0; i < HudPaths.Length; i++) hud.GetArrayElementAtIndex(i).objectReferenceValue = Node(root.transform, HudPaths[i]).gameObject;
             fields.ApplyModifiedPropertiesWithoutUndo();

@@ -12460,6 +12460,8 @@ MonoBehaviour:
   swipeDownGuide: {fileID: 890600000000000022}
   moveGuideScale: 1.2570782
   dropGuideScale: 1.2142857
+  itemGuideScale: 1.1763393
+  coachFingerSize: 92
   fingerTip: {x: 0.06, y: 0.96}
   normalHud:
   - {fileID: 911161181821754551}
