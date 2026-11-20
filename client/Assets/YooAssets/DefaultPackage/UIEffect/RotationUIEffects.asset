@@ -48,10 +48,3 @@ MonoBehaviour:
     loopAnimation:
     capacity: 1
     scale: 1
-  - id: 6
-    prefab: {fileID: 1140, guid: cf7157f73bb4599bbbe4df931eb7958d, type: 3}
-    playback: 0
-    animation: animation
-    loopAnimation:
-    capacity: 3
-    scale: 1

@@ -7,6 +7,7 @@ namespace Rotation.Battle
     public sealed class RotationBattleRules
     {
         public const string Revision = "targets-v2";
+        // InitialLives and its config entry are retained for historical save validation/hash compatibility.
         public readonly int MinX, MaxX, MinY, MaxY, InitialLives, PointsPerCell;
         public readonly int LineMinimum, ConnectedMinimum, FirstBonus, SecondBonus, BonusEnd;
         public readonly int ReviveExtraDrops;

@@ -12,7 +12,7 @@ namespace MiniGameKit.Template.Editor
     public static class RotationTutorialSetup
     {
         private static readonly string[] HudPaths = { "Panel/TopArea/Score",
-            "Panel/TopArea/Slider", "Panel/TopArea/HeartGroup", "Panel/LeftArea/CurBlock", "Panel/LeftArea/CurBlockBg",
+            "Panel/TopArea/Slider", "Panel/LeftArea/CurBlock", "Panel/LeftArea/CurBlockBg",
             "Panel/LeftArea/NextBlock", "Panel/LeftArea/NextBlockBg", "Panel/LeftArea/BlockCountBg" };
 
         private static readonly (string field, string node, string sprite)[] GuideBindings = {

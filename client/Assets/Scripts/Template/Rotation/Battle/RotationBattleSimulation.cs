@@ -412,8 +412,8 @@ namespace Rotation.Battle
             else
             {
                 if (definition != null) state.dropsUsed = checked(state.dropsUsed + 1 + definition.Cost);
-                state.lives--; state.clearStreak = 0; Emit(RotationBattleEventKind.Miss, before, cells);
-                if (state.lives == 0) { Fail("落空次数用尽：把落点对准转轴或已有结构"); return; }
+                // A miss no longer spends legacy lives or ends the run. Keep existing special-piece costs.
+                state.clearStreak = 0; Emit(RotationBattleEventKind.Miss, before, cells);
             }
             state.clearStreak = 0; Spawn();
         }

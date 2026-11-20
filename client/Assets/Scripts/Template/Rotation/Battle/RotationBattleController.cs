@@ -69,7 +69,7 @@ namespace Rotation.Battle
         private int renderedFrame = -1;
         internal void InvalidateLayout() => layoutDirty = true;
         public bool Paused { get; private set; }
-        public bool HasPendingMotion => Busy || view.Effects.IsHpLossPlaying;
+        public bool HasPendingMotion => Busy;
         public bool IsTutorial => model.IsTutorial;
         public bool ItemsEnabled => model.ItemsEnabled;
         public bool CanCompleteTutorial => !disposed && IsTutorial && model.TutorialStep == RotationTutorialStep.Done
@@ -529,8 +529,7 @@ namespace Rotation.Battle
             if (animation.Kind == RotationBattleEventKind.Rotate)
             {
                 turn.Begin(animation.Direction, animationDuration);
-                if (applicationFocused && !applicationPaused && !Paused && !disposed
-                    && !view.Effects.IsHpLossPlaying)
+                if (applicationFocused && !applicationPaused && !Paused && !disposed)
                 {
                     bool successful = RotationAxisFeedback.HasDirectClear(animationQueue.Count > 0 ? animationQueue.Peek() : null);
                     view.BeginAxisTurn(successful);
@@ -560,8 +559,7 @@ namespace Rotation.Battle
             {
                 case RotationBattleEventKind.Lock: RotationAudioService.Play(RotationSound.Land); break;
                 case RotationBattleEventKind.Miss:
-                    if (applicationFocused && !applicationPaused && !Paused) RotationHapticsService.PlayHpLoss();
-                    view.PlayHpLoss(entry.Lives + 1, entry.Lives);
+                    if (applicationFocused && !applicationPaused && !Paused) RotationHapticsService.PlayMiss();
                     RotationAudioService.Play(RotationSound.Miss); break;
                 case RotationBattleEventKind.Rotate: RotationAudioService.Play(RotationSound.Turn); break;
                 case RotationBattleEventKind.Clear:
@@ -595,7 +593,7 @@ namespace Rotation.Battle
                 var entry = pendingClearEffect; pendingClearEffect = null;
                 view.PlayClearEffects(entry);
                 PlayEventSound(entry);
-                if (applicationFocused && !applicationPaused && !disposed && !view.Effects.IsHpLossPlaying)
+                if (applicationFocused && !applicationPaused && !disposed)
                     RotationHapticsService.PlayClear(RotationClearFeedback.Strong(entry.Cells.Length, entry.Combo));
             }
         }
@@ -603,7 +601,6 @@ namespace Rotation.Battle
         {
             ResetItemHints();
             fall.Reset(); landing.Reset(); animation = null; animationQueue.Clear();
-            view.Effects.CancelHpLoss();
             view.Effects.CancelClear();
             view.ResetFallEffects();
             pendingClearEffect = null;
@@ -613,8 +610,8 @@ namespace Rotation.Battle
         }
         private void NotifySettlement()
         {
-            // A loss must finish its heart feedback before the settlement page pauses battle effects.
-            if (model.Status == RotationRunStatus.Playing || notified || Busy || view.Effects.IsHpLossPlaying) return;
+            // Wait for the board's event sequence before showing settlement.
+            if (model.Status == RotationRunStatus.Playing || notified || Busy) return;
             if (IsTutorial)
             {
                 if (Paused || model.TutorialStep != RotationTutorialStep.Done) return;

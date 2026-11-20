@@ -140,7 +140,6 @@ namespace Rotation.Battle
                 case RotationItemEffect.Column: return !state.current.IsCement && !state.current.IsWater && state.current.effectId != item.Id;
                 case RotationItemEffect.Bomb: return DominantColor() != null;
                 case RotationItemEffect.Dye: return !state.current.IsCement && !state.current.IsWater && DominantColor() is string color && color != state.current.color;
-                case RotationItemEffect.Repair: return state.lives < Math.Min(rules.InitialLives, item.Maximum);
                 case RotationItemEffect.Supply: return (long)CurrentLevel.Drops + state.extraDrops + SupplyAmount <= int.MaxValue;
                 case RotationItemEffect.Swap: return catalog.HasUnlockedSpecial(state.levelIndex);
                 case RotationItemEffect.Spread: return CanSpread();
@@ -159,7 +158,6 @@ namespace Rotation.Battle
             switch (item.Effect)
             {
                 case RotationItemEffect.Dye: state.current.color = DominantColor(); break;
-                case RotationItemEffect.Repair: state.lives = (int)Math.Min(Math.Min(rules.InitialLives, item.Maximum), (long)state.lives + item.Amount); break;
                 case RotationItemEffect.Supply: state.extraDrops = checked(state.extraDrops + SupplyAmount); break;
                 case RotationItemEffect.Swap:
                     var pool = catalog.Unlocked(state.levelIndex).Where(i => i.Special).ToArray();

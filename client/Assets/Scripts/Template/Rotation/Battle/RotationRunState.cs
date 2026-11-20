@@ -58,7 +58,9 @@ namespace Rotation.Battle
         public string levelId, phaseId;
         // Frozen v1 compatibility fields. Never interpreted as target progress.
         public int totalScore, levelScore;
-        public int lives, dropsUsed;
+        // Frozen compatibility value: misses no longer decrement lives. Preserve historical saves.
+        public int lives;
+        public int dropsUsed;
         public int targetProgress;
         public List<int> clearedTargetIndices = new List<int>();
         // An old final victory is retained without fabricating a history of target clears.

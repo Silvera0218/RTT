@@ -24,7 +24,6 @@ namespace Rotation.Battle
         [SerializeField] private RectTransform nextPreview;
         [SerializeField] private TMP_Text levelScore, goalScore, dropCount;
         [SerializeField] private Slider progress;
-        [SerializeField] private Image[] hearts;
         [SerializeField] private Button pauseButton;
         [SerializeField] private RotationBattleCommandButton[] sharedCommands;
         [SerializeField] private RotationBattleCommandButton fastDropA, fastDropB;
@@ -42,7 +41,7 @@ namespace Rotation.Battle
         private Vector3 dropCountBasePosition;
         private float dropCountShakeLeft;
         private int rewardSlot = -1;
-        private int renderedLevel, renderedGoal, renderedDrops, renderedLives;
+        private int renderedLevel, renderedGoal, renderedDrops;
         private readonly char[] numberBuffer = new char[11];
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("UIPrefab/BattleView");
         private TMP_Text stageBadge, cachedSlashText;
@@ -109,7 +108,7 @@ namespace Rotation.Battle
             itemReward.ValidateBindings();
             if (presentation == null || boardRoot == null || cellTemplate == null || currentPreview == null || nextPreview == null
                 || levelScore == null || goalScore == null || dropCount == null || progress == null
-                || pauseButton == null || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null)
+                || pauseButton == null
                 || itemGroup == null)
                 throw new InvalidOperationException("BattleView serialized bindings are missing.");
             ValidateLayouts();
@@ -288,9 +287,6 @@ namespace Rotation.Battle
         private void ApplyBattleHudUxLayout(bool isTutorial)
         {
             CaptureHudDefaultsIfNeeded();
-            if (hearts != null && hearts.Length > 0 && hearts[0] != null && hearts[0].transform.parent != null
-                && hearts[0].transform.parent.name == "HeartGroup")
-                hearts[0].transform.parent.gameObject.SetActive(isTutorial);
             if (isTutorial)
             {
                 RestoreTutorialHudDefaults();
@@ -472,8 +468,6 @@ namespace Rotation.Battle
             resources.Check(goalScore, nameof(goalScore));
             resources.Check(dropCount, nameof(dropCount)); resources.Check(progress, nameof(progress));
             resources.Check(pauseButton, nameof(pauseButton));
-            if (hearts == null || hearts.Length != 3) resources.Error("hearts", "Expected three heart Images; missing displays are skipped.");
-            if (hearts != null) for (int i = 0; i < hearts.Length; i++) resources.Check(hearts[i], "hearts[" + i + "]");
             ValidateLayouts();
         }
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float animationProgress = 1, RotationBattleVisualFrame visual = null)
@@ -525,10 +519,8 @@ namespace Rotation.Battle
                 }
             }
             effects.RefreshScore();
-            if (model.IsTutorial && hearts != null && (!hudReady || renderedLives != state.lives))
-                for (int i = 0; i < hearts.Length; i++) if (hearts[i] != null) hearts[i].enabled = i < state.lives;
             renderedLevel = displayedLevel; renderedGoal = model.Goal;
-            renderedDrops = model.DropsRemaining; renderedLives = state.lives; hudReady = true;
+            renderedDrops = model.DropsRemaining; hudReady = true;
             current?.Render(visual != null && visual.Resolving ? null : state.current);
             string nextType = visual != null && visual.Resolving ? visual.NextPreview : state.next;
             next?.RenderNext(nextType,
@@ -619,7 +611,6 @@ namespace Rotation.Battle
             if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation);
         }
         internal void FollowClearEffects() => effects.FollowClear(board);
-        public void PlayHpLoss(int before, int after) => effects.HpLoss(before, after);
         public void ShowTutorialCompletionRetry() => tutorial.ShowCompletionRetry();
         public void ShowTutorialInputRetry() => tutorial.ShowInputRetry();
         public void PlayItemUsed(string id)

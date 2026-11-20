@@ -7,7 +7,7 @@ namespace Rotation.Battle
 {
     public static class RotationEffects
     {
-        public const int BlockExplosion = 1, ItemClick = 2, ScoreBar = 3, Success = 4, Fail = 5, Hp = 6;
+        public const int BlockExplosion = 1, ItemClick = 2, ScoreBar = 3, Success = 4, Fail = 5;
     }
 
     /// <summary>Only this presenter knows gameplay anchors; the effect service knows no Rotation types.</summary>
@@ -18,29 +18,18 @@ namespace Rotation.Battle
         [SerializeField] private RectTransform poolRoot, overlay;
         [SerializeField] private Slider progress;
         [SerializeField] private Image progressFill;
-        [SerializeField] private Image[] hearts;
         [Tooltip("Per-cell Spine layer. The shared clear flash, impact ring and supporting flecks also play.")]
         [SerializeField] private bool spineClearBurst;
         private UIEffectHandle score;
-        private readonly UIEffectHandle[] hpLoss = new UIEffectHandle[3];
         private const int ClearBurstLimit = 32;
         private readonly UIEffectHandle[] clearBursts = new UIEffectHandle[ClearBurstLimit];
         private readonly Vector2[] clearCells = new Vector2[ClearBurstLimit];
         private int clearCount;
         private readonly Vector3[] corners = new Vector3[4];
         public IUIEffectService Service { get; private set; }
-        public bool IsHpLossPlaying
-        {
-            get
-            {
-                for (int i = 0; i < hpLoss.Length; i++) if (hpLoss[i].IsActive) return true;
-                return false;
-            }
-        }
         public void ValidateBindings()
         {
-            if (catalog == null || poolRoot == null || overlay == null || progress == null || progress.fillRect == null || progressFill == null || progressFill.rectTransform != progress.fillRect
-                || hearts == null || hearts.Length != 3 || Array.Exists(hearts, h => h == null))
+            if (catalog == null || poolRoot == null || overlay == null || progress == null || progress.fillRect == null || progressFill == null || progressFill.rectTransform != progress.fillRect)
                 throw new InvalidOperationException("Rotation battle effect anchors are missing.");
             catalog.Validate();
         }
@@ -50,7 +39,7 @@ namespace Rotation.Battle
         }
         public void Bind(bool showScore = true)
         {
-            CancelHpLoss(); CancelClear();
+            CancelClear();
             Service?.ReturnOwner(this);
             score = default;
             if (Service == null || !showScore) return;
@@ -120,40 +109,14 @@ namespace Rotation.Battle
             for (int i = 0; i < clearCount; i++) { Service?.Stop(clearBursts[i]); clearBursts[i] = default; }
             clearCount = 0;
         }
-        public void HpLoss(int before, int after)
-        {
-            if (Service == null) return;
-            for (int i = Mathf.Max(0, after); i < Mathf.Min(before, hearts.Length); i++)
-            {
-                var rect = hearts[i].rectTransform;
-                rect.GetWorldCorners(corners);
-                Vector2 bottomLeft = overlay.InverseTransformPoint(corners[0]);
-                Vector2 topLeft = overlay.InverseTransformPoint(corners[1]);
-                Vector2 topRight = overlay.InverseTransformPoint(corners[2]);
-                Vector2 bottomRight = overlay.InverseTransformPoint(corners[3]);
-                Vector2 position = (bottomLeft + topRight) * .5f;
-                // Fit the visible heart to the icon, independently of Canvas scale and parent transforms.
-                Vector2 size = new Vector2(Vector2.Distance(bottomLeft, bottomRight), Vector2.Distance(bottomLeft, topLeft));
-                Service.Stop(hpLoss[i]);
-                Service.TryPlay(RotationEffects.Hp, new UIEffectRequest(overlay, position, size, this), out hpLoss[i]);
-            }
-        }
-        public void CancelHpLoss()
-        {
-            for (int i = 0; i < hpLoss.Length; i++)
-            {
-                Service?.Stop(hpLoss[i]);
-                hpLoss[i] = default;
-            }
-        }
         public Vector2 CaptureItemPosition(RectTransform source) => overlay.InverseTransformPoint(source.TransformPoint(source.rect.center));
         public void ItemUsed(Vector2 position)
         {
             Service?.TryPlay(RotationEffects.ItemClick, new UIEffectRequest(overlay, position, Vector2.one * 140, this), out _);
         }
         public void SetPaused(bool paused) { Service?.SetOwnerPaused(this, paused); }
-        public void Unbind() { CancelHpLoss(); CancelClear(); Service?.ReturnOwner(this); score = default; }
-        public void StopSession() { CancelHpLoss(); CancelClear(); Service?.Dispose(); Service = null; }
+        public void Unbind() { CancelClear(); Service?.ReturnOwner(this); score = default; }
+        public void StopSession() { CancelClear(); Service?.Dispose(); Service = null; }
         private void Update() { Service?.Tick(Time.unscaledDeltaTime); }
         private void OnDestroy() { StopSession(); }
     }

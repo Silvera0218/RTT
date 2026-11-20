@@ -102,8 +102,8 @@ namespace MiniGameKit.Template.Editor
             var catalog = AssetDatabase.LoadAssetAtPath<UIEffectCatalog>(CatalogPath);
             if (catalog == null) throw new InvalidOperationException("Missing Rotation UI effects catalog.");
             catalog.Validate();
-            if (catalog.Effects.Length != 6) throw new InvalidOperationException("Rotation requires six UI effects.");
-            for (int id = RotationEffects.BlockExplosion; id <= RotationEffects.Hp; id++)
+            if (catalog.Effects.Length != 5) throw new InvalidOperationException("Rotation requires five UI effects.");
+            for (int id = RotationEffects.BlockExplosion; id <= RotationEffects.Fail; id++)
             {
                 bool found = false;
                 foreach (var entry in catalog.Effects) if (entry.id == id) found = true;
@@ -111,11 +111,10 @@ namespace MiniGameKit.Template.Editor
             }
             AssetDatabase.LoadAssetAtPath<GameObject>(RotationBattleSetup.BattlePath).GetComponent<BattleView>().Effects.ValidateBindings();
             AssetDatabase.LoadAssetAtPath<GameObject>(SettlePath).GetComponent<SettleView>().Effects.ValidateBindings();
-            Debug.Log("[Rotation.Effects] Six effects and serialized UI anchors validated.");
+            Debug.Log("[Rotation.Effects] Five effects and serialized UI anchors validated.");
         }
         public static void BindBattle(GameObject root)
         {
-            CalibrateHpEffectLayout();
             var view = root.GetComponent<BattleView>();
             var effect = root.GetComponent<RotationBattleEffects>() ?? root.AddComponent<RotationBattleEffects>();
             var fields = new SerializedObject(effect);
@@ -126,49 +125,9 @@ namespace MiniGameKit.Template.Editor
             Set(fields, "progress", source.FindProperty("progress").objectReferenceValue);
             var slider = (Slider)source.FindProperty("progress").objectReferenceValue;
             Set(fields, "progressFill", slider.fillRect.GetComponent<Image>());
-            var hearts = fields.FindProperty("hearts"); var sourceHearts = source.FindProperty("hearts");
-            hearts.arraySize = sourceHearts.arraySize;
-            for (int i = 0; i < hearts.arraySize; i++) hearts.GetArrayElementAtIndex(i).objectReferenceValue = sourceHearts.GetArrayElementAtIndex(i).objectReferenceValue;
             fields.ApplyModifiedPropertiesWithoutUndo();
             Set(source, "effects", effect); source.ApplyModifiedPropertiesWithoutUndo();
             RotationAudioSetup.Bind(root);
-        }
-        [MenuItem("MiniGameKit/Rotation/Effects/Rebuild HP Effect Layout")]
-        public static void CalibrateHpEffectLayout()
-        {
-            const string path = "Assets/YooAssets/DefaultPackage/UIEffect/Hp/Hp.prefab";
-            var root = PrefabUtility.LoadPrefabContents(path);
-            try
-            {
-                var adapter = root.GetComponent<SpineUIEffect>();
-                if (adapter == null) throw new InvalidOperationException("HP effect requires SpineUIEffect.");
-                var fields = new SerializedObject(adapter);
-                var graphic = fields.FindProperty("graphic").objectReferenceValue as SkeletonGraphic;
-                if (graphic == null || graphic.skeletonDataAsset == null) throw new InvalidOperationException("HP effect requires its serialized SkeletonGraphic.");
-                var data = graphic.skeletonDataAsset.GetSkeletonData(false);
-                if (data == null || data.FindAnimation("animation") == null) throw new InvalidOperationException("HP effect animation cannot be parsed.");
-                var skeleton = new global::Spine.Skeleton(data);
-                var state = new global::Spine.AnimationState(graphic.skeletonDataAsset.GetAnimationStateData());
-                state.SetAnimation(0, "animation", false); state.Apply(skeleton); skeleton.UpdateWorldTransform();
-                var slot = skeleton.FindSlot("xin01_00000");
-                var heart = slot?.Attachment as global::Spine.RegionAttachment;
-                if (heart == null) throw new InvalidOperationException("HP effect must provide the first-frame heart slot xin01_00000.");
-                // Exported skeleton bounds include an invisible context plate and particle travel.
-                // The trimmed first-frame region still includes a large blue glow. Its green/orange
-                // heart body occupies pixel rect (27,32)-(125,113) in the 165x155 atlas region.
-                // Align that body, rather than the glow, to the existing life icon.
-                var vertices = new float[8]; heart.ComputeWorldVertices(slot.Bone, vertices, 0, 2);
-                Vector2 min = new Vector2(vertices[0], vertices[1]), max = min;
-                for (int i = 2; i < vertices.Length; i += 2)
-                { min = Vector2.Min(min, new Vector2(vertices[i], vertices[i + 1])); max = Vector2.Max(max, new Vector2(vertices[i], vertices[i + 1])); }
-                Vector2 regionSize = max - min;
-                Vector2 bodyMin = min + new Vector2(regionSize.x * (27f / 165f), regionSize.y * (42f / 155f));
-                Vector2 bodyMax = min + new Vector2(regionSize.x * (125f / 165f), regionSize.y * (123f / 155f));
-                fields.FindProperty("referenceSize").vector2Value = bodyMax - bodyMin;
-                fields.FindProperty("referenceCenter").vector2Value = (bodyMin + bodyMax) * .5f;
-                fields.ApplyModifiedPropertiesWithoutUndo(); PrefabUtility.SaveAsPrefabAsset(root, path);
-            }
-            finally { PrefabUtility.UnloadPrefabContents(root); }
         }
         public static void BindSettlement(GameObject root)
         {

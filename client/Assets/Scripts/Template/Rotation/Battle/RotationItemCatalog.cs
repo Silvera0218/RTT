@@ -34,7 +34,9 @@ namespace Rotation.Battle
         public IEnumerable<RotationItemDefinition> All => items.Values.OrderBy(i => i.Id, StringComparer.Ordinal);
         public const string SameColorId = "10006", BombId = "10007", RefillId = "10008";
         public RotationItemDefinition AtSlot(int index) => Get(index == 0 ? SameColorId : index == 1 ? BombId : index == 2 ? RefillId : null);
-        public bool IsVisible(string id) => (DeveloperItemsEnabled || id == SameColorId || id == BombId || id == RefillId) && Get(id) != null;
+        // Keep retired item definitions/IDs readable for old inventories, but never offer health repair.
+        public bool IsVisible(string id) => (DeveloperItemsEnabled || id == SameColorId || id == BombId || id == RefillId)
+            && Get(id) is RotationItemDefinition item && item.Effect != RotationItemEffect.Repair;
 #if UNITY_EDITOR
         public bool DeveloperItemsEnabled { get; internal set; }
 #else

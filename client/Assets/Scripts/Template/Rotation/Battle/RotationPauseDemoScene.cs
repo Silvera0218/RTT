@@ -100,7 +100,7 @@ namespace Rotation.Battle
                 : RotationBattleSimulation.CreateItemDemonstration(document, rules, state, catalog);
             var initial = model.Snapshot;
             var steps = new List<RotationPauseDemoStep>();
-            string Numbers(RotationRunState value) => "生命 " + value.lives + "  次数 "
+            string Numbers(RotationRunState value) => "次数 "
                 + (document.levels[stage].Drops + value.extraDrops - value.dropsUsed) + "  目标完成 " + value.targetProgress;
             void Hold(float seconds, string label, bool active = true)
                 => steps.Add(new RotationPauseDemoStep(new RotationBoardFrame(model, showActive: active), seconds, label + "\n" + Numbers(model.Snapshot)));

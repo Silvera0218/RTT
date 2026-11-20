@@ -73,11 +73,6 @@ namespace MiniGameKit.Template.Editor
                 Set(fields, "dropCount", Get<TMP_Text>(root, "Panel/LeftArea/BlockCountBg/BlockCount"));
                 ConfigureScoreProgressPresentation(root);
                 var slider = Get<Slider>(root, "Panel/TopArea/Slider"); Set(fields, "progress", slider);
-                var hearts = Node(root, "Panel/TopArea/HeartGroup").GetComponentsInChildren<Image>(true);
-                // The original PSD heart overlaps the group and is not controlled by the life counter.
-                var legacyHeart = root.transform.Find("Panel/TopArea/Heart");
-                if (legacyHeart != null) UnityEngine.Object.DestroyImmediate(legacyHeart.gameObject);
-                SetArray(fields, "hearts", hearts);
                 Set(fields, "pauseButton", Button(root, "Panel/TopArea/PauseBtn"));
                 fields.ApplyModifiedPropertiesWithoutUndo();
                 RotationItemSetup.BindBattle(root);
@@ -115,8 +110,6 @@ namespace MiniGameKit.Template.Editor
             new RotationBattleRules(key => constants.TryGetValue(key, out var row) ? row.value : throw new FormatException("Missing battle constant: " + key));
             var battle = AssetDatabase.LoadAssetAtPath<GameObject>(BattlePath);
             if (battle == null || battle.GetComponent<BattleView>() == null) throw new InvalidOperationException("BattleView is not bound.");
-            if (battle.transform.Find("Panel/TopArea/Heart") != null)
-                throw new InvalidOperationException("Duplicate PSD heart remains outside HeartGroup. Rebind Battle prefabs.");
             battle.GetComponent<BattleView>().ValidateBindings();
             ValidateScoreProgressPresentation(battle);
             ValidateControlPresentation(battle);

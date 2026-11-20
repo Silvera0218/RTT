@@ -14,7 +14,7 @@ namespace Rotation.Battle
                 var probe = CreateDeadlockProbe(state);
                 bool used = probe.TryUseItemAt(slot);
                 yield return DeadlockResult.Pending;
-                if (!used || probe.Status == RotationRunStatus.Lost || probe.Lives < Lives) continue;
+                if (!used || probe.Status == RotationRunStatus.Lost) continue;
                 var hint = slot == 0 ? DeadlockResult.TrimRescue
                     : slot == 1 ? DeadlockResult.BombRescue : DeadlockResult.RefillRescue;
                 if (probe.Status != RotationRunStatus.Playing) { yield return hint; yield break; }

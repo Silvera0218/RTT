@@ -73,7 +73,7 @@ namespace MiniGameKit.Template.Editor
             CheckPage(errors, "SettingView", typeof(SettingView), new[] { "soundButton", "planAButton", "planBButton", "confirmButton", "closeButton", "vibrationButton", "vibrationText", "soundSlider", "percentText", "soundOn", "soundOff", "planAImage", "planBImage", "mask" });
             CheckPage(errors, "PopupView", typeof(PopupView), new[] { "titleText", "messageText", "primaryText", "secondaryText", "primaryButton", "secondaryButton", "closeButton" });
             CheckPage(errors, "PauseView", typeof(PauseView), new[] { "continueButton", "returnButton", "closeButton", "mask" });
-            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "levelScore", "goalScore", "dropCount", "progress", "hearts", "pauseButton", "sharedCommands", "fastDropA", "fastDropB", "itemGroup", "itemSlots", "tutorial" });
+            CheckPage(errors, "BattleView", typeof(BattleView), new[] { "presentation", "boardRoot", "cellTemplate", "currentPreview", "nextPreview", "levelScore", "goalScore", "dropCount", "progress", "pauseButton", "sharedCommands", "fastDropA", "fastDropB", "itemGroup", "itemSlots", "tutorial" });
             CheckPage(errors, "SettleView", typeof(SettleView), new[] { "successPanel", "failPanel", "nextLevelButton", "returnButton", "failReturnButton", "restartButton", "adButton", "reasonText", "currentLevel", "background", "safeArea" });
             CheckPage(errors, "SupplyView", typeof(SupplyView), new[] { "options", "confirmButton", "refreshButton", "nextButton", "refreshText", "adSettings" });
             Check(errors, "Item config and bindings", RotationItemSetup.Validate);

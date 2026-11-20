@@ -11,7 +11,7 @@ namespace Rotation
         private readonly Action requestStrong;
         private readonly Action requestMedium;
         private readonly Action requestLight;
-        private double lastHpLoss = double.NegativeInfinity, lastAxisStart = double.NegativeInfinity, lastClear = double.NegativeInfinity;
+        private double lastMiss = double.NegativeInfinity, lastAxisStart = double.NegativeInfinity, lastClear = double.NegativeInfinity;
         private bool disposed, paused, warned;
 
         public RotationHapticsService(RotationSettingsService settings) : this(settings, null) { }
@@ -54,25 +54,25 @@ namespace Rotation
             current = this;
         }
 
-        public static void PlayHpLoss()
+        public static void PlayMiss()
         {
             if (current == null) return;
-            current.lastHpLoss = Time.realtimeSinceStartupAsDouble;
+            current.lastMiss = Time.realtimeSinceStartupAsDouble;
             current.Play(current.requestStrong);
         }
         public static void PlayAxisStarted(bool successful = false)
         {
             if (current == null || successful) return; // A direct clear owns the one meaningful impact pulse.
             double now = Time.realtimeSinceStartupAsDouble;
-            // Health loss takes priority; suppress duplicates without scheduling a delayed pulse.
-            if (now - current.lastHpLoss < .2 || now - current.lastAxisStart < .1 || now - current.lastClear < .15) return;
+            // Miss feedback takes priority; suppress duplicates without scheduling a delayed pulse.
+            if (now - current.lastMiss < .2 || now - current.lastAxisStart < .1 || now - current.lastClear < .15) return;
             if (current.Play(current.requestLight)) current.lastAxisStart = now;
         }
         public static void PlayClear(bool strong)
         {
             if (current == null) return;
             double now = Time.realtimeSinceStartupAsDouble;
-            if (now - current.lastHpLoss < .2 || now - current.lastClear < .12) return;
+            if (now - current.lastMiss < .2 || now - current.lastClear < .12) return;
             if (current.Play(strong ? current.requestStrong : current.requestMedium)) current.lastClear = now;
         }
         private bool Play(Action request)

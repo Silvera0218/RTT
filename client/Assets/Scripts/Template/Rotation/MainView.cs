@@ -78,7 +78,7 @@ namespace Rotation
         public void Render(RotationMainProgress progress)
         {
             hasProgress = progress.HasProgress;
-            if (restartText != null) restartText.text = hasProgress ? "重新开始" : "开始游戏";
+            if (restartText != null) restartText.text = "新游戏";
             int number = progress.DisplayLevelNumber;
             UpdateButtons();
             if (!usableDigits) return;

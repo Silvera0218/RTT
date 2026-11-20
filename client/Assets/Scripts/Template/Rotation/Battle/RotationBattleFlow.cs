@@ -197,15 +197,13 @@ namespace Rotation.Battle
                     if (!restart) return;
                     state = null; restartRun = true;
                 }
-                if (restartRun && read == RotationSaveReadResult.Valid && state != null
-                    && state.tutorialStep == RotationTutorialStep.None
-                    && (state.status == RotationRunStatus.Lost || state.status == RotationRunStatus.Playing))
+                if (restartRun)
                 {
-                    var retry = new RotationBattleSimulation(levels, rules, state, items).BuildLevelStart(state, state.levelIndex, false);
-                    if (!saves.Save(retry)) throw new InvalidOperationException("本关重开未能保存：" + saves.LastError);
-                    state = retry;
+                    // Hall "New Game" always starts a fresh formal run at level 1.
+                    // Leave the previous save intact until the normal entry commit.
+                    state = null;
+                    tutorial = false;
                 }
-                else if (restartRun) state = null;
                 else if (!new RotationMainProgress(state).HasProgress)
                 { RefreshMain(); return; }
                 while (true)
