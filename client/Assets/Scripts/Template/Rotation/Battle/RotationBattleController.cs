@@ -76,7 +76,7 @@ namespace Rotation.Battle
             && tutorialTransitionStarted && tutorialTransitionTime >= TutorialTransitionSeconds && !Paused && !Busy;
         public RotationRunState Snapshot => model.Snapshot;
         public int Goal => model.Goal;
-        public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot);
+        public RotationSettlementData SettlementData => new RotationSettlementData(model.Snapshot, model.Goal);
         public int RevivesNumber => model.LevelRevives;
         public int AdCounts => model.ChallengeAdCounts;
         public void CountAdvertisement() { if (!disposed) { model.CountAdvertisement(); Save(); } }

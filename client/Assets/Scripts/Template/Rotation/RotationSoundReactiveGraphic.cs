@@ -25,6 +25,34 @@ namespace Rotation
         private readonly float[] levels = new float[Columns];
         private Material source, animated;
         private bool moving, paused, runtimeActive;
+        private int activeSkyTheme;
+        private Color? themeTop, themeBottom;
+
+        public void SetSkyTheme(int theme)
+        {
+            if (activeSkyTheme == theme) return;
+            activeSkyTheme = theme;
+            switch (theme)
+            {
+                case 1:
+                    themeTop = new Color(11f / 255f, 148f / 255f, 144f / 255f, 1f);
+                    themeBottom = new Color(96f / 255f, 228f / 255f, 196f / 255f, 1f);
+                    break;
+                case 2:
+                    themeTop = new Color(188f / 255f, 68f / 255f, 130f / 255f, 1f);
+                    themeBottom = new Color(252f / 255f, 152f / 255f, 186f / 255f, 1f);
+                    break;
+                case 3:
+                    themeTop = new Color(64f / 255f, 44f / 255f, 156f / 255f, 1f);
+                    themeBottom = new Color(152f / 255f, 108f / 255f, 246f / 255f, 1f);
+                    break;
+                default:
+                    themeTop = null;
+                    themeBottom = null;
+                    break;
+            }
+            SetVerticesDirty();
+        }
 
         protected override void OnEnable()
         {
@@ -168,8 +196,8 @@ namespace Rotation
             mesh.Clear();
             Rect rect = rectTransform.rect;
             float split = Mathf.Lerp(rect.yMin, rect.yMax, .7f);
-            AddSky(mesh, rect.xMin, rect.xMax, rect.yMin, split, skyBottom * color, skyTop * color);
-            AddSky(mesh, rect.xMin, rect.xMax, split, rect.yMax, skyTop * color, skyTop * color);
+            AddSky(mesh, rect.xMin, rect.xMax, rect.yMin, split, (themeBottom ?? skyBottom) * color, (themeTop ?? skyTop) * color);
+            AddSky(mesh, rect.xMin, rect.xMax, split, rect.yMax, (themeTop ?? skyTop) * color, (themeTop ?? skyTop) * color);
             float pitch = rect.width / Columns, size = pitch * .64f, half = size * .5f;
             float top = Mathf.Min(rect.height * .65f, pitch * Rows);
             float step = top / Rows;

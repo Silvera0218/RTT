@@ -38,6 +38,47 @@ namespace Rotation.Levels
                         level.axisCells[k] = new RotationCell(Integer(c, "x"), Integer(c, "y"));
                     }
                 }
+                if (l.ContainsKey("skyTheme")) level.skyTheme = Integer(l, "skyTheme");
+                if (l.ContainsKey("torqueMode")) level.torqueMode = String(l, "torqueMode");
+                if (l.ContainsKey("lockTorqueDrops")) level.lockTorqueDrops = Integer(l, "lockTorqueDrops");
+                if (l.ContainsKey("deck") && l["deck"] != null)
+                {
+                    var dk = Object(l["deck"], "deck");
+                    var deck = new RotationLevelDeckConfig();
+                    if (dk.ContainsKey("colors"))
+                    {
+                        var cols = Array(dk, "colors");
+                        deck.colors = new string[cols.Count];
+                        for (int k = 0; k < cols.Count; k++)
+                            deck.colors[k] = cols[k] as string ?? throw new FormatException("colors元素必须为字符串");
+                    }
+                    if (dk.ContainsKey("excludeShapes"))
+                    {
+                        var ex = Array(dk, "excludeShapes");
+                        deck.excludeShapes = new string[ex.Count];
+                        for (int k = 0; k < ex.Count; k++)
+                            deck.excludeShapes[k] = ex[k] as string ?? throw new FormatException("excludeShapes元素必须为字符串");
+                    }
+                    if (dk.ContainsKey("waterPercent")) deck.waterPercent = Integer(dk, "waterPercent");
+                    if (dk.ContainsKey("cementPercent")) deck.cementPercent = Integer(dk, "cementPercent");
+                    if (dk.ContainsKey("firstPieceColor") && dk["firstPieceColor"] != null) deck.firstPieceColor = String(dk, "firstPieceColor");
+                    if (dk.ContainsKey("dotInterval")) deck.dotInterval = Integer(dk, "dotInterval");
+                    if (dk.ContainsKey("endgameDotThreshold")) deck.endgameDotThreshold = Integer(dk, "endgameDotThreshold");
+                    level.deck = deck;
+                }
+                if (l.ContainsKey("initialBoard"))
+                {
+                    var seeded = Array(l, "initialBoard");
+                    level.initialBoard = new RotationInitialBoardCell[seeded.Count];
+                    for (int k = 0; k < seeded.Count; k++)
+                    {
+                        var c = Object(seeded[k], "initialBoardCell");
+                        bool crate = c.ContainsKey("crate") && Bool(c, "crate");
+                        string color = c.ContainsKey("color") && c["color"] != null ? String(c, "color") : (crate ? "crate" : string.Empty);
+                        if (color == "crate") crate = true;
+                        level.initialBoard[k] = new RotationInitialBoardCell(Integer(c, "x"), Integer(c, "y"), crate ? "crate" : color, crate);
+                    }
+                }
                 result.levels[i] = level;
                 for (int j = 0; j < phases.Count; j++)
                 {
@@ -52,6 +93,16 @@ namespace Rotation.Levels
                             phase.cells[k] = new RotationCell(IntegerValue(pair[0], "x"), IntegerValue(pair[1], "y"));
                         else { var c = Object(cells[k], "cell"); phase.cells[k] = new RotationCell(Integer(c, "x"), Integer(c, "y")); }
                     }
+                    if (p.ContainsKey("mines"))
+                    {
+                        var mines = Array(p, "mines");
+                        phase.mines = new RotationMineCell[mines.Count];
+                        for (int k = 0; k < mines.Count; k++)
+                        {
+                            var m = Object(mines[k], "mine");
+                            phase.mines[k] = new RotationMineCell(Integer(m, "x"), Integer(m, "y"), Integer(m, "radius"));
+                        }
+                    }
                 }
             }
             return result;
@@ -60,13 +111,157 @@ namespace Rotation.Levels
         public static string Serialize(RotationLevelDocument doc)
         {
             RotationLevelValidator.Validate(doc).ThrowIfInvalid();
-            return JsonUtility.ToJson(doc, true) + "\n";
+            // Deterministic serializer matching Unity JsonUtility.ToJson(doc, true) + "\n" byte-for-byte
+            // for legacy documents, while omitting default-valued optional fields so historical hashes remain invariant.
+            var sb = new StringBuilder(16384);
+            sb.Append("{\n");
+            sb.Append("    \"version\": ").Append(doc.version.ToString(CultureInfo.InvariantCulture)).Append(",\n");
+            sb.Append("    \"levels\": ");
+            if (doc.levels == null || doc.levels.Length == 0) { sb.Append("[]\n}\n"); return sb.ToString(); }
+            sb.Append("[\n");
+            for (int i = 0; i < doc.levels.Length; i++)
+            {
+                var lv = doc.levels[i];
+                sb.Append("        {\n");
+                AppendStringField(sb, 12, "id", lv.id ?? string.Empty, true);
+                AppendStringField(sb, 12, "name", lv.name ?? string.Empty, true);
+                AppendStringField(sb, 12, "axisShape", lv.axisShape ?? RotationAxisGeometry.Point, true);
+                AppendCellsField(sb, 12, "axisCells", lv.axisCells, true);
+                if (lv.skyTheme != 0) AppendIntField(sb, 12, "skyTheme", lv.skyTheme, true);
+                if (!string.IsNullOrEmpty(lv.torqueMode) && lv.torqueMode != "normal") AppendStringField(sb, 12, "torqueMode", lv.torqueMode, true);
+                if (lv.lockTorqueDrops > 0) AppendIntField(sb, 12, "lockTorqueDrops", lv.lockTorqueDrops, true);
+                if (lv.HasCustomDeck) AppendDeckField(sb, 12, lv.deck, true);
+                if (lv.initialBoard != null && lv.initialBoard.Length > 0) AppendInitialBoardField(sb, 12, lv.initialBoard, true);
+                Indent(sb, 12); sb.Append("\"phases\": ");
+                if (lv.phases == null || lv.phases.Length == 0) sb.Append("[]\n");
+                else
+                {
+                    sb.Append("[\n");
+                    for (int j = 0; j < lv.phases.Length; j++)
+                    {
+                        var p = lv.phases[j];
+                        bool hasMines = p.mines != null && p.mines.Length > 0;
+                        Indent(sb, 16); sb.Append("{\n");
+                        AppendStringField(sb, 20, "id", p.id ?? string.Empty, true);
+                        AppendStringField(sb, 20, "name", p.name ?? string.Empty, true);
+                        AppendStringField(sb, 20, "style", p.style ?? "geometry", true);
+                        AppendIntField(sb, 20, "goal", p.goal, true);
+                        AppendIntField(sb, 20, "drops", p.drops, true);
+                        AppendCellsField(sb, 20, "cells", p.cells, hasMines);
+                        if (hasMines) AppendMinesField(sb, 20, p.mines, false);
+                        Indent(sb, 16); sb.Append(j + 1 < lv.phases.Length ? "},\n" : "}\n");
+                    }
+                    Indent(sb, 12); sb.Append("]\n");
+                }
+                sb.Append(i + 1 < doc.levels.Length ? "        },\n" : "        }\n");
+            }
+            sb.Append("    ]\n}\n");
+            return sb.ToString();
+        }
+
+        private static void Indent(StringBuilder sb, int spaces) { for (int i = 0; i < spaces; i++) sb.Append(' '); }
+        private static void AppendJsonString(StringBuilder sb, string value)
+        {
+            sb.Append('"');
+            if (value != null)
+            {
+                for (int i = 0; i < value.Length; i++)
+                {
+                    char c = value[i];
+                    switch (c)
+                    {
+                        case '"': sb.Append("\\\""); break;
+                        case '\\': sb.Append("\\\\"); break;
+                        case '\b': sb.Append("\\b"); break;
+                        case '\f': sb.Append("\\f"); break;
+                        case '\n': sb.Append("\\n"); break;
+                        case '\r': sb.Append("\\r"); break;
+                        case '\t': sb.Append("\\t"); break;
+                        default:
+                            if (c < 32) sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                            else sb.Append(c);
+                            break;
+                    }
+                }
+            }
+            sb.Append('"');
+        }
+        private static void AppendStringField(StringBuilder sb, int spaces, string name, string value, bool comma)
+        { Indent(sb, spaces); AppendJsonString(sb, name); sb.Append(": "); AppendJsonString(sb, value); sb.Append(comma ? ",\n" : "\n"); }
+        private static void AppendIntField(StringBuilder sb, int spaces, string name, int value, bool comma)
+        { Indent(sb, spaces); AppendJsonString(sb, name); sb.Append(": ").Append(value.ToString(CultureInfo.InvariantCulture)).Append(comma ? ",\n" : "\n"); }
+        private static void AppendBoolField(StringBuilder sb, int spaces, string name, bool value, bool comma)
+        { Indent(sb, spaces); AppendJsonString(sb, name); sb.Append(value ? ": true" : ": false").Append(comma ? ",\n" : "\n"); }
+        private static void AppendStringArrayField(StringBuilder sb, int spaces, string name, string[] values, bool comma)
+        {
+            Indent(sb, spaces); AppendJsonString(sb, name); sb.Append(": ");
+            if (values == null || values.Length == 0) { sb.Append(comma ? "[],\n" : "[]\n"); return; }
+            sb.Append("[\n");
+            for (int i = 0; i < values.Length; i++)
+            { Indent(sb, spaces + 4); AppendJsonString(sb, values[i]); sb.Append(i + 1 < values.Length ? ",\n" : "\n"); }
+            Indent(sb, spaces); sb.Append(comma ? "],\n" : "]\n");
+        }
+        private static void AppendCellsField(StringBuilder sb, int spaces, string name, RotationCell[] cells, bool comma)
+        {
+            Indent(sb, spaces); AppendJsonString(sb, name); sb.Append(": ");
+            if (cells == null || cells.Length == 0) { sb.Append(comma ? "[],\n" : "[]\n"); return; }
+            sb.Append("[\n");
+            for (int i = 0; i < cells.Length; i++)
+            {
+                Indent(sb, spaces + 4); sb.Append("{\n");
+                AppendIntField(sb, spaces + 8, "x", cells[i].x, true);
+                AppendIntField(sb, spaces + 8, "y", cells[i].y, false);
+                Indent(sb, spaces + 4); sb.Append(i + 1 < cells.Length ? "},\n" : "}\n");
+            }
+            Indent(sb, spaces); sb.Append(comma ? "],\n" : "]\n");
+        }
+        private static void AppendDeckField(StringBuilder sb, int spaces, RotationLevelDeckConfig deck, bool comma)
+        {
+            Indent(sb, spaces); sb.Append("\"deck\": {\n");
+            var fields = new List<Action<bool>>();
+            if (deck.colors != null && deck.colors.Length > 0) fields.Add(c => AppendStringArrayField(sb, spaces + 4, "colors", deck.colors, c));
+            if (deck.excludeShapes != null && deck.excludeShapes.Length > 0) fields.Add(c => AppendStringArrayField(sb, spaces + 4, "excludeShapes", deck.excludeShapes, c));
+            if (deck.waterPercent >= 0) fields.Add(c => AppendIntField(sb, spaces + 4, "waterPercent", deck.waterPercent, c));
+            if (deck.cementPercent >= 0) fields.Add(c => AppendIntField(sb, spaces + 4, "cementPercent", deck.cementPercent, c));
+            if (!string.IsNullOrEmpty(deck.firstPieceColor)) fields.Add(c => AppendStringField(sb, spaces + 4, "firstPieceColor", deck.firstPieceColor, c));
+            if (deck.dotInterval > 0) fields.Add(c => AppendIntField(sb, spaces + 4, "dotInterval", deck.dotInterval, c));
+            if (deck.endgameDotThreshold > 0) fields.Add(c => AppendIntField(sb, spaces + 4, "endgameDotThreshold", deck.endgameDotThreshold, c));
+            for (int i = 0; i < fields.Count; i++) fields[i](i + 1 < fields.Count);
+            Indent(sb, spaces); sb.Append(comma ? "},\n" : "}\n");
+        }
+        private static void AppendInitialBoardField(StringBuilder sb, int spaces, RotationInitialBoardCell[] cells, bool comma)
+        {
+            Indent(sb, spaces); sb.Append("\"initialBoard\": [\n");
+            for (int i = 0; i < cells.Length; i++)
+            {
+                Indent(sb, spaces + 4); sb.Append("{\n");
+                AppendIntField(sb, spaces + 8, "x", cells[i].x, true);
+                AppendIntField(sb, spaces + 8, "y", cells[i].y, true);
+                AppendStringField(sb, spaces + 8, "color", cells[i].crate ? "crate" : (cells[i].color ?? string.Empty), cells[i].crate);
+                if (cells[i].crate) AppendBoolField(sb, spaces + 8, "crate", true, false);
+                Indent(sb, spaces + 4); sb.Append(i + 1 < cells.Length ? "},\n" : "}\n");
+            }
+            Indent(sb, spaces); sb.Append(comma ? "],\n" : "]\n");
+        }
+        private static void AppendMinesField(StringBuilder sb, int spaces, RotationMineCell[] mines, bool comma)
+        {
+            Indent(sb, spaces); sb.Append("\"mines\": [\n");
+            for (int i = 0; i < mines.Length; i++)
+            {
+                Indent(sb, spaces + 4); sb.Append("{\n");
+                AppendIntField(sb, spaces + 8, "x", mines[i].x, true);
+                AppendIntField(sb, spaces + 8, "y", mines[i].y, true);
+                AppendIntField(sb, spaces + 8, "radius", mines[i].radius, false);
+                Indent(sb, spaces + 4); sb.Append(i + 1 < mines.Length ? "},\n" : "}\n");
+            }
+            Indent(sb, spaces); sb.Append(comma ? "],\n" : "]\n");
         }
 
         private static Dictionary<string, object> Object(object value, string name) => value as Dictionary<string, object> ?? throw new FormatException(name + "必须为对象");
         private static object Get(Dictionary<string, object> obj, string name) => obj.TryGetValue(name, out var v) ? v : throw new FormatException("缺少字段：" + name);
         private static List<object> Array(Dictionary<string, object> obj, string name) => Get(obj, name) as List<object> ?? throw new FormatException(name + "必须为数组");
         private static string String(Dictionary<string, object> obj, string name) => Get(obj, name) as string ?? throw new FormatException(name + "必须为字符串");
+        private static bool Bool(Dictionary<string, object> obj, string name) => Get(obj, name) is bool b ? b : throw new FormatException(name + "必须为布尔值");
         private static int Integer(Dictionary<string, object> obj, string name) => IntegerValue(Get(obj, name), name);
         private static int IntegerValue(object value, string name)
         {

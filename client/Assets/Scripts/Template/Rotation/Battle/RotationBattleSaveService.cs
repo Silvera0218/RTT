@@ -113,6 +113,8 @@ namespace Rotation.Battle
         private const string PreviousLevelHash = "e4abb76995e91a3da3a06fe4ea46a6f35d4373862c7250156b7481506aeb0550";
         private const string UpdatedLevelHash = "6685752ef43b4fcfdcaa9a762fe92a545b05f3dd8ba4b1bde0ff659aaf299c14";
         private const string OnboardingLevelHash = "6f8d473080bf47dd86d97bb27644b412cfe4604e5ca776e835ef3d58eeab1c3c";
+        private const string SinglePhaseLevelHash = "79378fde61c0c0150326fd3e32ac932a1e6f81f10f2338ee8e66ead019b5bf1c";
+        private readonly RotationBattleSaveService preSinglePhaseSource;
         private readonly RotationBattleSaveService preOnboardingSource;
         private bool writeBlocked;
         public string LastError { get; private set; }
@@ -127,7 +129,8 @@ namespace Rotation.Battle
         public RotationBattleSaveService(IStringStore store, string fixedAccountKey,
             RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false,
             RotationLevelDocument previousLevels = null, RotationLevelDocument ordinary4Levels = null,
-            RotationLevelDocument ordinary5Levels = null, RotationLevelDocument preOnboardingLevels = null)
+            RotationLevelDocument ordinary5Levels = null, RotationLevelDocument preOnboardingLevels = null,
+            RotationLevelDocument preSinglePhaseLevels = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             metadataRoot = fixedAccountKey + ".Rotation.1003.Battle.v1.";
@@ -140,7 +143,16 @@ namespace Rotation.Battle
             legacyHash = Hash(levelValues + "\n" + "v5-ordinary-6" + "\n" + ruleValues);
             previousLegacyHash = Hash(levelValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues);
             configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
-            if (preOnboardingLevels != null)
+            if (preSinglePhaseLevels != null)
+            {
+                if (Hash(levelValues) != SinglePhaseLevelHash
+                    || Hash(RotationLevelJson.Serialize(preSinglePhaseLevels)) != OnboardingLevelHash)
+                    throw new FormatException("单阶段关卡迁移的源或目标配置未登记，原存档保留。");
+                currentLevels = levels.Clone();
+                preSinglePhaseSource = new RotationBattleSaveService(store, fixedAccountKey, preSinglePhaseLevels,
+                    rules, ruleValues, catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels, preOnboardingLevels);
+            }
+            else if (preOnboardingLevels != null)
             {
                 if (Hash(levelValues) != OnboardingLevelHash
                     || Hash(RotationLevelJson.Serialize(preOnboardingLevels)) != UpdatedLevelHash)
@@ -185,7 +197,61 @@ namespace Rotation.Battle
         }
         // Called on immutable decoded snapshots, including acknowledged baselines. No store writes here.
         internal CloudSlot[] UpgradeSlots(CloudSlot[] slots)
-            => preOnboardingSource == null ? UpgradeSlotsCore(slots) : UpgradeOnboardingSlots(slots);
+            => preSinglePhaseSource != null ? UpgradeSinglePhaseSlots(slots)
+                : preOnboardingSource == null ? UpgradeSlotsCore(slots) : UpgradeOnboardingSlots(slots);
+
+        private CloudSlot[] UpgradeSinglePhaseSlots(CloudSlot[] slots)
+        {
+            if (slots == null || slots.Length > 2) throw new FormatException("Invalid battle slots.");
+            if (slots.Length == 0) return slots;
+            var seen = new System.Collections.Generic.HashSet<int>();
+            foreach (var slot in slots)
+                if (slot == null || !seen.Add(slot.slot)) throw new FormatException("Missing or duplicate battle slot.");
+            CloudSlot[] ValidateCurrent(CloudSlot[] group)
+            {
+                if (group.Length == 0) return Array.Empty<CloudSlot>();
+                try { return UpgradeSlotsCore(group); }
+                catch (FormatException) { return Array.Empty<CloudSlot>(); }
+            }
+            CloudSlot[] ValidatePrevious(CloudSlot[] group)
+            {
+                if (group.Length == 0) return Array.Empty<CloudSlot>();
+                try { return preSinglePhaseSource.UpgradeSlots(group); }
+                catch (FormatException) { return Array.Empty<CloudSlot>(); }
+            }
+            var current = ValidateCurrent(slots.Where(s => s.configHash == configHash).ToArray());
+            var previous = ValidatePrevious(slots.Where(s => s.configHash != configHash).ToArray());
+            if (current.Length > 0) return current;
+            if (previous.Length == 0) throw new FormatException("没有有效战斗槽位，原数据保留，不能初始化新玩家。");
+            var latest = previous.OrderByDescending(s => s.generation).ThenBy(s => s.slot).First();
+            var migrated = MigrateSinglePhaseState(latest.state);
+            return new[] {
+                new CloudSlot { slot = 0, version = 1, generation = checked(latest.generation + 1), configHash = configHash, state = migrated },
+                new CloudSlot { slot = 1, version = 1, generation = checked(latest.generation + 2), configHash = configHash, state = migrated.Clone() }
+            };
+        }
+
+        private RotationRunState MigrateSinglePhaseState(RotationRunState source)
+        {
+            var result = source.Clone();
+            if (!tutorial && source.levelIndex >= RotationBattleSimulation.OnboardingLevelCount)
+            {
+                if (source.status == RotationRunStatus.Won)
+                {
+                    result = validator.BuildLevelStart(source, source.levelIndex, false);
+                    result.current = null;
+                    result.status = RotationRunStatus.Won;
+                    result.legacyVictory = true;
+                }
+                else
+                {
+                    bool advance = source.status == RotationRunStatus.LevelComplete;
+                    result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+                }
+            }
+            validator.ValidateState(result);
+            return result;
+        }
 
         private CloudSlot[] UpgradeOnboardingSlots(CloudSlot[] slots)
         {

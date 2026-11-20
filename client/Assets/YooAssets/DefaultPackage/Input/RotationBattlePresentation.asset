@@ -28,6 +28,9 @@ MonoBehaviour:
   - id: Z
     sprite: {fileID: 21300000, guid: 8f97f9759b0ab394198ea7f1cea7d45a, type: 3}
   axisSprite: {fileID: 21300000, guid: 6ac07265cf528524fbf01e654c44d30e, type: 3}
+  shaftArmSprite: {fileID: 21300000, guid: d1a7e842c6b34f91a2e5c8d3f0194b11, type: 3}
+  cementSprite: {fileID: 21300000, guid: d2b8f953d7c44a02b3f6d9e4012a5c22, type: 3}
+  crateSprite: {fileID: 21300000, guid: d3c90a64e8d54b13c407eaf5123b6d33, type: 3}
   pivotSprite: {fileID: 21300000, guid: a4c87265cf528524fbf01e654c44d30e, type: 3}
   pivotInnerSprite: {fileID: 21300000, guid: b5d97265cf528524fbf01e654c44d30e, type: 3}
   waterSprite: {fileID: 21300000, guid: c6ea7265cf528524fbf01e654c44d30e, type: 3}

@@ -18,6 +18,9 @@ namespace Rotation.Battle
         [SerializeField] private RotationColorBinding[] colors;
         [SerializeField] private RotationScoreStyle scoreStyle;
         [SerializeField] private Sprite axisSprite;
+        [SerializeField] private Sprite shaftArmSprite;
+        [SerializeField] private Sprite cementSprite;
+        [SerializeField] private Sprite crateSprite;
         [SerializeField] private Sprite pivotSprite;
         [SerializeField] private Sprite pivotInnerSprite;
         [SerializeField] private Sprite waterSprite;
@@ -45,6 +48,9 @@ namespace Rotation.Battle
         public RotationMotionSettings Motion => motion;
         private readonly RotationResourceDiagnostics resources = new RotationResourceDiagnostics("Input/RotationBattlePresentation");
         public Sprite AxisSprite { get { resources.Check(axisSprite, "axisSprite"); return axisSprite; } }
+        public Sprite ShaftArmSprite => shaftArmSprite != null ? shaftArmSprite : AxisSprite;
+        public Sprite CementSprite => cementSprite != null ? cementSprite : AxisSprite;
+        public Sprite CrateSprite => crateSprite != null ? crateSprite : Sprite("L");
         public Sprite PivotSprite => pivotSprite != null ? pivotSprite : AxisSprite;
         public Sprite PivotInnerSprite => pivotInnerSprite;
         public Sprite WaterSprite => waterSprite != null ? waterSprite : GhostSprite;
@@ -72,8 +78,9 @@ namespace Rotation.Battle
             : kind == RotationBattleEventKind.Spread ? motion.spreadSeconds : 0;
         public Sprite Sprite(string id)
         {
-            if (RotationShapes.IsCement(id)) return AxisSprite;
+            if (RotationShapes.IsCement(id)) return CementSprite;
             if (RotationShapes.IsWater(id)) return WaterSprite;
+            if (RotationShapes.IsCrate(id)) return CrateSprite;
             if (colors != null)
                 foreach (var binding in colors)
                     if (binding != null && binding.id == id && binding.sprite != null) return binding.sprite;

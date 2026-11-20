@@ -111,11 +111,11 @@ namespace Rotation.Battle
         }
         internal static List<List<RotationBoardCell>> ColorGroups(IEnumerable<RotationBoardCell> cells)
         {
-            var remaining = cells.Where(c => !c.IsCement).ToDictionary(c => c.Position);
+            var remaining = cells.Where(c => !c.IsCement && !c.IsCrate).ToDictionary(c => c.Position);
             var groups = new List<List<RotationBoardCell>>();
             foreach (var start in cells)
             {
-                if (start.IsCement || !remaining.Remove(start.Position)) continue;
+                if (start.IsCement || start.IsCrate || !remaining.Remove(start.Position)) continue;
                 var group = new List<RotationBoardCell> { start };
                 for (int i = 0; i < group.Count; i++)
                     foreach (var d in Neighbours)
@@ -130,11 +130,11 @@ namespace Rotation.Battle
         }
         internal static List<List<RotationBoardCell>> Lines(IEnumerable<RotationBoardCell> cells, int minimum)
         {
-            var map = cells.Where(c => !c.IsCement).ToDictionary(c => c.Position);
+            var map = cells.Where(c => !c.IsCement && !c.IsCrate).ToDictionary(c => c.Position);
             var result = new List<List<RotationBoardCell>>();
             foreach (var c in cells)
             {
-                if (c.IsCement) continue;
+                if (c.IsCement || c.IsCrate) continue;
                 foreach (var d in LineDirections)
                 {
                     if (map.TryGetValue(new RotationCell(c.x - d.x, c.y - d.y), out var previous) && previous.color == c.color) continue;

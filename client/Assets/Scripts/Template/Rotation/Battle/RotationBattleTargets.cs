@@ -12,6 +12,8 @@ namespace Rotation.Battle
         private readonly Dictionary<RotationCell, int> targetIndices = new Dictionary<RotationCell, int>();
         private bool[] completedTargets = Array.Empty<bool>();
         private RotationCell[] remainingTargets = Array.Empty<RotationCell>();
+        private RotationCell[] clearedTargets = Array.Empty<RotationCell>();
+        private int clearedTargetCount = -1;
         private bool targetsDirty = true;
 
         private void InvalidateTargets() { targetOwner = null; targetsDirty = true; }
@@ -19,6 +21,7 @@ namespace Rotation.Battle
         {
             if (ReferenceEquals(targetOwner, state) && ReferenceEquals(targetPhase, CurrentPhase)) return;
             targetOwner = state;
+            clearedTargetCount = -1;
             if (!ReferenceEquals(targetPhase, CurrentPhase))
             {
                 targetPhase = CurrentPhase; targetIndices.Clear();
@@ -42,6 +45,24 @@ namespace Rotation.Battle
                     if (!completedTargets[i]) cells[n++] = targetPhase.cells[i];
                 remainingTargets = cells; targetsDirty = false;
                 return cells;
+            }
+        }
+        internal RotationCell[] ClearedTargets
+        {
+            get
+            {
+                if (IsTutorial || state.levelIndex < OnboardingLevelCount || CurrentLevel.phases.Length != 1
+                    || state.clearedTargetIndices == null || state.clearedTargetIndices.Count == 0)
+                    return Array.Empty<RotationCell>();
+                EnsureTargets();
+                if (clearedTargetCount != state.clearedTargetIndices.Count)
+                {
+                    clearedTargetCount = state.clearedTargetIndices.Count;
+                    clearedTargets = new RotationCell[clearedTargetCount];
+                    for (int i = 0; i < clearedTargetCount; i++)
+                        clearedTargets[i] = targetPhase.cells[state.clearedTargetIndices[i]];
+                }
+                return clearedTargets;
             }
         }
         private int CreditTargets(IEnumerable<RotationCell> positions)
@@ -72,7 +93,9 @@ namespace Rotation.Battle
         {
             if (pendingPhase < 0 || IsTutorial || state.status != RotationRunStatus.Playing) return;
             state.phaseIndex = pendingPhase; pendingPhase = -1;
-            state.clearedTargetIndices.Clear(); InvalidateTargets(); UpdateIds();
+            state.clearedTargetIndices.Clear();
+            state.triggeredMines?.Clear();
+            InvalidateTargets(); UpdateIds();
             SetupOnboardingFollowUp();
             Emit(RotationBattleEventKind.Phase, state.board);
         }
@@ -118,6 +141,7 @@ namespace Rotation.Battle
             if (grantEntryReward) worker.GrantStageItem();
             worker.UpdateIds(); worker.state.next = worker.Take(); worker.Spawn();
             worker.SetupOnboardingLevel();
+            worker.SetupLevelInitialBoard();
             worker.ValidateState(worker.state);
             return worker.state;
         }

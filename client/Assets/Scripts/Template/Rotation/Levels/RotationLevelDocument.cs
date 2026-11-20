@@ -16,6 +16,64 @@ namespace Rotation.Levels
     }
 
     [Serializable]
+    public struct RotationMineCell : IEquatable<RotationMineCell>
+    {
+        public int x;
+        public int y;
+        public int radius;
+        public RotationMineCell(int x, int y, int radius) { this.x = x; this.y = y; this.radius = radius; }
+        public RotationCell Position => new RotationCell(x, y);
+        public bool Equals(RotationMineCell other) => x == other.x && y == other.y && radius == other.radius;
+        public override bool Equals(object obj) => obj is RotationMineCell other && Equals(other);
+        public override int GetHashCode() => unchecked((x * 397 ^ y) * 397 ^ radius);
+    }
+
+    [Serializable]
+    public struct RotationInitialBoardCell : IEquatable<RotationInitialBoardCell>
+    {
+        public int x;
+        public int y;
+        public string color;
+        public bool crate;
+        public RotationInitialBoardCell(int x, int y, string color, bool crate = false)
+        { this.x = x; this.y = y; this.color = color; this.crate = crate; }
+        public RotationCell Position => new RotationCell(x, y);
+        public bool Equals(RotationInitialBoardCell other) => x == other.x && y == other.y && color == other.color && crate == other.crate;
+        public override bool Equals(object obj) => obj is RotationInitialBoardCell other && Equals(other);
+        public override int GetHashCode() => unchecked(((x * 397 ^ y) * 397 ^ (color?.GetHashCode() ?? 0)) * 397 ^ (crate ? 1 : 0));
+    }
+
+    [Serializable]
+    public sealed class RotationLevelDeckConfig
+    {
+        public string[] colors = Array.Empty<string>();
+        public string[] excludeShapes = Array.Empty<string>();
+        // -1 uses the legacy stage-based rule; 0 disables; 1..100 sets exact percentage chance per spawn.
+        public int waterPercent = -1;
+        public int cementPercent = -1;
+        public string firstPieceColor = string.Empty;
+        public int dotInterval;
+        public int endgameDotThreshold;
+
+        public bool IsDefault => (colors == null || colors.Length == 0)
+            && (excludeShapes == null || excludeShapes.Length == 0)
+            && waterPercent < 0 && cementPercent < 0
+            && string.IsNullOrEmpty(firstPieceColor)
+            && dotInterval <= 0 && endgameDotThreshold <= 0;
+
+        public RotationLevelDeckConfig Clone() => new RotationLevelDeckConfig
+        {
+            colors = colors == null ? Array.Empty<string>() : (string[])colors.Clone(),
+            excludeShapes = excludeShapes == null ? Array.Empty<string>() : (string[])excludeShapes.Clone(),
+            waterPercent = waterPercent,
+            cementPercent = cementPercent,
+            firstPieceColor = firstPieceColor ?? string.Empty,
+            dotInterval = dotInterval,
+            endgameDotThreshold = endgameDotThreshold
+        };
+    }
+
+    [Serializable]
     public sealed class RotationPhaseConfig
     {
         public string id;
@@ -24,8 +82,13 @@ namespace Rotation.Levels
         public int goal;
         public int drops;
         public RotationCell[] cells = Array.Empty<RotationCell>();
+        public RotationMineCell[] mines = Array.Empty<RotationMineCell>();
         public RotationPhaseConfig Clone() => new RotationPhaseConfig
-        { id = id, name = name, style = style, goal = goal, drops = drops, cells = cells == null ? null : (RotationCell[])cells.Clone() };
+        {
+            id = id, name = name, style = style, goal = goal, drops = drops,
+            cells = cells == null ? null : (RotationCell[])cells.Clone(),
+            mines = mines == null ? Array.Empty<RotationMineCell>() : (RotationMineCell[])mines.Clone()
+        };
     }
 
     [Serializable]
@@ -36,6 +99,11 @@ namespace Rotation.Levels
         public string axisShape = RotationAxisGeometry.Point;
         // Initial-orientation shaft cells, used only when axisShape is "custom".
         public RotationCell[] axisCells = Array.Empty<RotationCell>();
+        public int skyTheme;
+        public string torqueMode = string.Empty;
+        public int lockTorqueDrops;
+        public RotationLevelDeckConfig deck;
+        public RotationInitialBoardCell[] initialBoard = Array.Empty<RotationInitialBoardCell>();
         public RotationPhaseConfig[] phases = Array.Empty<RotationPhaseConfig>();
         public int Goal => phases[0].goal; // Legacy score budget; only v1 validation/editor export reads this.
         public int TargetCount
@@ -48,9 +116,31 @@ namespace Rotation.Levels
             }
         }
         public int Drops => phases[0].drops;
+        public bool IsCwOnly => torqueMode == "cwOnly";
+        public bool AllowsDot => deck != null && (deck.dotInterval > 0 || deck.endgameDotThreshold > 0);
+        public bool HasCrates => initialBoard != null && initialBoard.Any(c => c.crate);
+        public bool HasCustomDeck => deck != null && !deck.IsDefault;
+        public bool AllowsWater(bool legacyDefault)
+            => deck != null && deck.waterPercent >= 0 ? deck.waterPercent > 0 : legacyDefault;
+        public bool AllowsCement(bool legacyDefault)
+            => deck != null && deck.cementPercent >= 0 ? deck.cementPercent > 0 : legacyDefault;
+        public double WaterChance(bool legacyDefault, int legacyDenominator)
+            => deck != null && deck.waterPercent >= 0 ? deck.waterPercent / 100.0
+                : legacyDefault ? 1.0 / legacyDenominator : 0.0;
+        public double CementChance(bool legacyDefault, int legacyDenominator)
+            => deck != null && deck.cementPercent >= 0 ? deck.cementPercent / 100.0
+                : legacyDefault ? 1.0 / legacyDenominator : 0.0;
         public RotationLevelConfig Clone() => new RotationLevelConfig
-        { id = id, name = name, axisShape = axisShape, axisCells = axisCells == null ? Array.Empty<RotationCell>() : (RotationCell[])axisCells.Clone(),
-            phases = phases?.Select(p => p?.Clone()).ToArray() };
+        {
+            id = id, name = name, axisShape = axisShape,
+            axisCells = axisCells == null ? Array.Empty<RotationCell>() : (RotationCell[])axisCells.Clone(),
+            skyTheme = skyTheme,
+            torqueMode = torqueMode ?? string.Empty,
+            lockTorqueDrops = lockTorqueDrops,
+            deck = deck?.Clone(),
+            initialBoard = initialBoard == null ? Array.Empty<RotationInitialBoardCell>() : (RotationInitialBoardCell[])initialBoard.Clone(),
+            phases = phases?.Select(p => p?.Clone()).ToArray()
+        };
         public bool HasCustomAxis => axisShape == RotationAxisGeometry.Custom;
         // Cached by shape name and axisCells (reference, plus contents for custom shafts edited in place by Undo).
         [NonSerialized] private string cachedAxisShape;
@@ -118,8 +208,8 @@ namespace Rotation.Levels
             Turns(0,0, -1,0, 1,0, 0,-1, 0,1),
             Turns(0,1, 0,0, 0,-1, 1,-1),
             Turns(-1,1, 0,1, 0,0, 0,-1, 1,-1),
-            // Hollow 3x3 C opening to +x; the free centre is reachable only through the opening.
-            Turns(1,1, 0,1, -1,1, -1,0, -1,-1, 0,-1, 1,-1)
+            // Solid 5-cell C/bowl centred on the origin so (0,0) can never be occupied by blocks.
+            Turns(-1,1, 1,1, -1,0, 0,0, 1,0)
         };
         private static readonly RotationCell[][] Footprints = Orientations.Select(Footprint).ToArray();
         private static RotationCell[][] Turns(params int[] values)
@@ -194,6 +284,49 @@ namespace Rotation.Levels
                     if (!RotationAxisGeometry.IsConnected(shaft)) result.Warnings.Add(lp + "自定义转轴不连通");
                 }
                 var axisCells = new HashSet<RotationCell>(level.AxisCells(0));
+                if (level.skyTheme < 0 || level.skyTheme > 3) result.Errors.Add(lp + "天空主题无效：" + level.skyTheme);
+                if (!string.IsNullOrEmpty(level.torqueMode) && level.torqueMode != "normal" && level.torqueMode != "cwOnly")
+                    result.Errors.Add(lp + "旋转模式无效：" + level.torqueMode);
+                if (level.lockTorqueDrops < 0) result.Errors.Add(lp + "锁轴步数不能为负");
+                if (level.deck != null && !level.deck.IsDefault)
+                {
+                    if (level.deck.waterPercent < -1 || level.deck.waterPercent > 100) result.Errors.Add(lp + "水玻璃概率无效");
+                    if (level.deck.cementPercent < -1 || level.deck.cementPercent > 100) result.Errors.Add(lp + "水泥概率无效");
+                    if (level.deck.waterPercent >= 0 && level.deck.cementPercent >= 0 && level.deck.waterPercent + level.deck.cementPercent > 100)
+                        result.Errors.Add(lp + "水玻璃与水泥概率之和超过100");
+                    if (level.deck.dotInterval < 0 || level.deck.endgameDotThreshold < 0) result.Errors.Add(lp + "小豆参数不能为负");
+                    var validTypes = new HashSet<string>(StringComparer.Ordinal) { "I", "O", "T", "L", "J", "S", "Z" };
+                    if (level.deck.colors != null)
+                        foreach (var col in level.deck.colors)
+                            if (!validTypes.Contains(col)) result.Errors.Add(lp + "发牌颜色无效：" + col);
+                    if (level.deck.excludeShapes != null)
+                    {
+                        var excluded = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var sh in level.deck.excludeShapes)
+                        {
+                            if (!validTypes.Contains(sh)) result.Errors.Add(lp + "排除形状无效：" + sh);
+                            excluded.Add(sh);
+                        }
+                        if (excluded.Count >= validTypes.Count) result.Errors.Add(lp + "不能排除全部基础形状");
+                    }
+                    if (!string.IsNullOrEmpty(level.deck.firstPieceColor)
+                        && !validTypes.Contains(level.deck.firstPieceColor)
+                        && level.deck.firstPieceColor != "water"
+                        && level.deck.firstPieceColor != "cement")
+                        result.Errors.Add(lp + "首块颜色无效：" + level.deck.firstPieceColor);
+                }
+                if (level.initialBoard != null && level.initialBoard.Length > 0)
+                {
+                    var seeded = new HashSet<RotationCell>();
+                    var validColors = new HashSet<string>(StringComparer.Ordinal) { "I", "O", "T", "L", "J", "S", "Z", "water", "cement", "crate" };
+                    foreach (var cell in level.initialBoard)
+                    {
+                        if (Math.Abs((long)cell.x) > 6 || Math.Abs((long)cell.y) > 6) result.Errors.Add(lp + "预置方块越界");
+                        if (axisCells.Contains(cell.Position)) result.Errors.Add(lp + "预置方块占用转轴");
+                        if (!seeded.Add(cell.Position)) result.Errors.Add(lp + "预置方块重复");
+                        if (!cell.crate && !validColors.Contains(cell.color ?? "")) result.Errors.Add(lp + "预置方块颜色无效：" + cell.color);
+                    }
+                }
                 if (level.phases == null || level.phases.Length == 0) { result.Errors.Add(lp + "至少需要一阶段"); continue; }
                 for (int j = 0; j < level.phases.Length; j++)
                 {
@@ -212,6 +345,15 @@ namespace Rotation.Levels
                         if (c.x == 0 && c.y == 0) result.Errors.Add(pp + "占用了轴心");
                         else if (axisCells.Contains(c)) result.Errors.Add(pp + "占用了转轴格(" + c.x + "," + c.y + ")");
                         if (!occupied.Add(c)) result.Errors.Add(pp + "有重复格子");
+                    }
+                    if (phase.mines != null && phase.mines.Length > 0)
+                    {
+                        var seenM = new HashSet<RotationCell>();
+                        foreach (var m in phase.mines)
+                        {
+                            if (!occupied.Contains(m.Position)) result.Errors.Add(pp + "引爆雷不在轮廓内");
+                            if (m.radius <= 0 || m.radius > 3 || !seenM.Add(m.Position)) result.Errors.Add(pp + "引爆雷配置无效或重复");
+                        }
                     }
                     var previous = j > 0 ? level.phases[j - 1]?.cells : null;
                     if (previous != null && previous.Length > 0)

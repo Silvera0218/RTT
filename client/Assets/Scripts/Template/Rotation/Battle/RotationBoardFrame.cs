@@ -10,6 +10,11 @@ namespace Rotation.Battle
     {
         internal RotationPlacementHint PlacementHint;
         internal RotationCell[] Target;
+        internal RotationCell[] ClearedTargets = Array.Empty<RotationCell>();
+        internal RotationMineCell[] Mines = Array.Empty<RotationMineCell>();
+        internal int LockedTorqueDrops;
+        internal bool IsCwOnly;
+        internal bool ActiveIsDot;
         internal RotationCell[] Axis;
         internal RotationCell[] Enclosed = Array.Empty<RotationCell>();
         internal string LevelId;
@@ -40,6 +45,11 @@ namespace Rotation.Battle
             PieceSerial = model.PieceSerial;
             Axis = model.PresentationAxis;
             Target = model.PresentationTarget;
+            ClearedTargets = model.ClearedTargets;
+            Mines = model.ActiveMines;
+            LockedTorqueDrops = model.LockedTorqueDropsRemaining;
+            IsCwOnly = model.IsBoardCwOnly;
+            ActiveIsDot = model.PresentationState.current?.IsDot == true;
             Enclosed = model.PresentationState.status == RotationRunStatus.Lost ? model.EnclosedDeadlockCells : Array.Empty<RotationCell>();
             int count = model.PresentationState.current?.shape.Length ?? 0;
             if (count > 0 && activeBuffer.Length != count)
@@ -57,6 +67,11 @@ namespace Rotation.Battle
             PieceSerial = model.PieceSerial;
             Animation = animation; Axis = animation?.Axis ?? model.PresentationAxis;
             Target = animation?.Target ?? model.Target;
+            ClearedTargets = animation?.ClearedTargets ?? model.ClearedTargets;
+            Mines = animation?.Mines ?? model.ActiveMines;
+            LockedTorqueDrops = animation?.LockedTorqueDrops ?? model.LockedTorqueDropsRemaining;
+            IsCwOnly = animation?.IsCwOnly ?? model.IsBoardCwOnly;
+            ActiveIsDot = animation == null && showActive && model.PresentationState.current?.IsDot == true;
             Enclosed = animation != null ? animation.EnclosedCells
                 : (model.PresentationState.status == RotationRunStatus.Lost ? model.EnclosedDeadlockCells : Array.Empty<RotationCell>());
             Active = animation == null && showActive ? model.ActiveCells() : Array.Empty<RotationBoardCell>();

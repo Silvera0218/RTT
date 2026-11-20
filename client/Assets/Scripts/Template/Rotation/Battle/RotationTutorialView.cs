@@ -81,14 +81,27 @@ namespace Rotation.Battle
         }
         private int renderedStep = -1, renderedRetries = -1;
         private RotationOnboardingCoach renderedCoach;
+        private string renderedDebutBanner;
         private RectTransform coachButtonTarget;
-        private bool coachLayoutApplied;
-        private Vector2 bannerMin, bannerMax, bannerSize, copyMin, copyMax, copySize;
-        private bool copyAutoSize;
-        private float copyMinSize, copyMaxSize;
+        private bool tipDefaultsCaptured;
+        private bool floatingTipVisualsApplied;
+        private Vector2 bannerMin, bannerMax, bannerPos, bannerSize, copyMin, copyMax, copyPos, copySize;
+        private Vector3 bannerScale = Vector3.one, copyScale = Vector3.one;
+        private bool copyAutoSize, copyWordWrap;
+        private float copyFontSize, copyMinSize, copyMaxSize;
+        private FontStyles copyFontStyle;
+        private Material copyDefaultMaterial, tipTextMaterial;
+        private RotationFloatingTipGraphic floatingScrim;
+        private float lastTipParentWidth = -1f;
+        private bool pendingTipRefit;
+        private float coachTipStartedAt = -1f;
         private bool completionRetry;
         private const float FingerSlideSeconds = .9f, FingerPauseSeconds = .2f;
         private const float FingerFadeInSeconds = .15f, FingerFadeOutSeconds = .18f;
+        private const float TipHeight = 74f;
+        private const float CoachTipAnchorY = .842f;
+        private const float CoachTipEnterSeconds = .26f;
+        private const float RetryTipEnterSeconds = .16f;
         private RectTransform fingerArrow;
         private Image fingerImage;
         private Color fingerColor;
@@ -129,7 +142,7 @@ namespace Rotation.Battle
         public void Bind(RotationBattleController owner, Canvas sourceCanvas)
         {
             ValidateBindings(); Unbind(); controller = owner;
-            retryTipBackgroundColor = retryTipBackground.color;
+            CaptureTipDefaultsIfNeeded();
             boardCanvas = sourceCanvas != null ? sourceCanvas.rootCanvas : null;
             if (owner.IsTutorial)
             {
@@ -151,7 +164,10 @@ namespace Rotation.Battle
             foreach (var hud in normalHud) SetVisible(hud, !owner.IsTutorial);
             renderedStep = renderedRetries = -1;
             renderedCoach = RotationOnboardingCoach.None;
+            renderedDebutBanner = null;
             coachButtonTarget = null;
+            coachTipStartedAt = -1f;
+            pendingTipRefit = false;
             SetVisible(gameObject, owner.IsTutorial);
         }
         public void Render(RotationBattleSimulation model, bool resolving, BoardPresenter board,
@@ -203,14 +219,52 @@ namespace Rotation.Battle
         private void RenderFormalOnboarding(RotationBattleSimulation model, bool resolving,
             RotationBattleCommandButton[] commands, RotationItemSlot[] itemSlots)
         {
-            if (!model.IsOnboardingProtected || controller.Paused || model.Status != RotationRunStatus.Playing)
+            if (controller.Paused || model.Status != RotationRunStatus.Playing)
             {
                 coachButtonTarget = null;
                 renderedCoach = RotationOnboardingCoach.None;
+                renderedDebutBanner = null;
+                HideCoachTip();
                 HideGuides();
                 SetVisible(gameObject, false);
                 return;
             }
+            if (!model.IsOnboardingProtected)
+            {
+                coachButtonTarget = null;
+                renderedCoach = RotationOnboardingCoach.None;
+                string debut = resolving || controller.HasPendingMotion || retryTipStartedAt >= 0 ? string.Empty : model.DebutBannerMessage;
+                if (string.IsNullOrEmpty(debut))
+                {
+                    renderedDebutBanner = null;
+                    HideCoachTip();
+                    HideGuides();
+                    SetVisible(gameObject, false);
+                    return;
+                }
+                SetVisible(gameObject, true);
+                SetVisible(titleText.gameObject, false);
+                SetVisible(stepText.gameObject, false);
+                SetVisible(nextButton.gameObject, false);
+                HideGuides();
+                if (renderedDebutBanner != debut || !copyText.gameObject.activeSelf)
+                {
+                    EnsureFloatingTipVisuals(CoachTipAnchorY, 26f, 36f);
+                    copyText.text = debut;
+                    copyText.color = Color.white;
+                    retryTipBackground.transform.SetAsLastSibling();
+                    copyText.transform.SetAsLastSibling();
+                    SetVisible(retryTipBackground.gameObject, true);
+                    SetVisible(copyText.gameObject, true);
+                    FitFloatingScrimToText();
+                    pendingTipRefit = true;
+                    coachTipStartedAt = Time.unscaledTime;
+                    ApplyCoachTipAnimation();
+                    renderedDebutBanner = debut;
+                }
+                return;
+            }
+            renderedDebutBanner = null;
 
             var coach = resolving || controller.HasPendingMotion
                 ? RotationOnboardingCoach.None : model.ActiveOnboardingCoach;
@@ -218,13 +272,14 @@ namespace Rotation.Battle
             {
                 coachButtonTarget = null;
                 renderedCoach = RotationOnboardingCoach.None;
+            renderedDebutBanner = null;
+                HideCoachTip();
                 HideGuides();
                 SetVisible(gameObject, false);
                 return;
             }
 
             SetVisible(gameObject, true);
-            ApplyCoachLayout();
             SetVisible(titleText.gameObject, false);
             SetVisible(stepText.gameObject, false);
             SetVisible(nextButton.gameObject, false);
@@ -240,20 +295,22 @@ namespace Rotation.Battle
                 {
                     if (renderedCoach != coach || !copyText.gameObject.activeSelf)
                     {
+                        EnsureFloatingTipVisuals(CoachTipAnchorY, 28f, 38f);
                         copyText.text = message;
                         copyText.color = Color.white;
-                        copyText.alpha = 1f;
-                        if (retryTipBackgroundColor.a > 0) retryTipBackground.color = retryTipBackgroundColor;
                         retryTipBackground.transform.SetAsLastSibling();
                         copyText.transform.SetAsLastSibling();
                         SetVisible(retryTipBackground.gameObject, true);
                         SetVisible(copyText.gameObject, true);
+                        FitFloatingScrimToText();
+                        pendingTipRefit = true;
+                        coachTipStartedAt = Time.unscaledTime;
+                        ApplyCoachTipAnimation();
                     }
                 }
                 else
                 {
-                    SetVisible(retryTipBackground.gameObject, false);
-                    SetVisible(copyText.gameObject, false);
+                    HideCoachTip();
                 }
             }
             renderedCoach = coach;
@@ -284,30 +341,181 @@ namespace Rotation.Battle
         {
             switch (coach)
             {
-                case RotationOnboardingCoach.RotatePiece: return "点击右侧旋转键（或轻点棋盘）调整方块方向";
-                case RotationOnboardingCoach.AlignBestSpot: return "左右移动对准闪烁框，再点快降放置";
-                case RotationOnboardingCoach.TorqueTurn: return "放在右侧闪烁框，压动中心转盘旋转！";
-                case RotationOnboardingCoach.UseBomb: return "点击右侧【炸弹】，一键清空最多同色块！";
-                case RotationOnboardingCoach.UseTrim: return "虚线框外有多余块？点【铲除】一键清光！";
-                case RotationOnboardingCoach.UseSpread: return "点击【补充】，沿外围扩充一整圈方块！";
+                case RotationOnboardingCoach.RotatePiece: return "点右侧 <color=#FFE36E>旋转键</color> 或轻点屏幕，调整方向";
+                case RotationOnboardingCoach.AlignBestSpot: return "左右对准 <color=#7CF9E2>闪烁框</color>，点 <color=#FFE36E>快降</color> 放置";
+                case RotationOnboardingCoach.TorqueTurn: return "落到右侧 <color=#FFE36E>闪烁框</color>，压动转盘旋转！";
+                case RotationOnboardingCoach.UseBomb: return "点右侧 <color=#FFE36E>炸弹</color>，一键清空最多同色块！";
+                case RotationOnboardingCoach.UseTrim: return "框外多余块，点 <color=#7CF9E2>铲除</color> 一键清光！";
+                case RotationOnboardingCoach.UseSpread: return "点 <color=#7CF9E2>补充</color>，沿外围扩充一整圈方块！";
                 default: return string.Empty;
             }
         }
 
-        private void ApplyCoachLayout()
+        private void CaptureTipDefaultsIfNeeded()
         {
-            if (coachLayoutApplied) return;
-            coachLayoutApplied = true;
+            if (tipDefaultsCaptured) return;
+            tipDefaultsCaptured = true;
+            retryTipBackgroundColor = retryTipBackground.color;
             var banner = retryTipBackground.rectTransform;
             var copy = copyText.rectTransform;
-            bannerMin = banner.anchorMin; bannerMax = banner.anchorMax; bannerSize = banner.sizeDelta;
-            copyMin = copy.anchorMin; copyMax = copy.anchorMax; copySize = copy.sizeDelta;
-            copyAutoSize = copyText.enableAutoSizing; copyMinSize = copyText.fontSizeMin; copyMaxSize = copyText.fontSizeMax;
-            banner.anchorMin = copy.anchorMin = new Vector2(.08f, .845f);
-            banner.anchorMax = copy.anchorMax = new Vector2(.92f, .845f);
-            banner.sizeDelta = copy.sizeDelta = new Vector2(0f, 70f);
+            bannerMin = banner.anchorMin; bannerMax = banner.anchorMax;
+            bannerPos = banner.anchoredPosition; bannerSize = banner.sizeDelta; bannerScale = banner.localScale;
+            copyMin = copy.anchorMin; copyMax = copy.anchorMax;
+            copyPos = copy.anchoredPosition; copySize = copy.sizeDelta; copyScale = copy.localScale;
+            copyFontSize = copyText.fontSize; copyAutoSize = copyText.enableAutoSizing;
+            copyMinSize = copyText.fontSizeMin; copyMaxSize = copyText.fontSizeMax;
+            copyFontStyle = copyText.fontStyle; copyWordWrap = copyText.enableWordWrapping;
+            copyDefaultMaterial = copyText.fontSharedMaterial;
+        }
+
+        private Material EnsureFloatingTipTextMaterial()
+        {
+            if (tipTextMaterial != null) return tipTextMaterial;
+            Material sourceMat = copyDefaultMaterial != null ? copyDefaultMaterial
+                : copyText != null ? copyText.fontSharedMaterial : null;
+            if (sourceMat == null) return null;
+            tipTextMaterial = new Material(sourceMat)
+            {
+                name = "RotationFloatingTipGlowSdf",
+                hideFlags = HideFlags.DontSave
+            };
+            tipTextMaterial.SetFloat(ShaderUtilities.ID_OutlineWidth, 0f);
+            tipTextMaterial.SetFloat(ShaderUtilities.ID_OutlineSoftness, 0f);
+            tipTextMaterial.EnableKeyword(ShaderUtilities.Keyword_Underlay);
+            tipTextMaterial.SetColor(ShaderUtilities.ID_UnderlayColor, new Color(.016f, .133f, .329f, .72f));
+            tipTextMaterial.SetFloat(ShaderUtilities.ID_UnderlayOffsetX, 0f);
+            tipTextMaterial.SetFloat(ShaderUtilities.ID_UnderlayOffsetY, -.32f);
+            tipTextMaterial.SetFloat(ShaderUtilities.ID_UnderlayDilate, .10f);
+            tipTextMaterial.SetFloat(ShaderUtilities.ID_UnderlaySoftness, .34f);
+            return tipTextMaterial;
+        }
+
+        private void EnsureFloatingTipVisuals(float anchorY, float minFontSize, float maxFontSize)
+        {
+            CaptureTipDefaultsIfNeeded();
+            floatingTipVisualsApplied = true;
+
+            // Hide the raw solid rectangle while keeping retryTipBackground as the layout/visibility host.
+            retryTipBackground.color = new Color(1f, 1f, 1f, 0f);
+            if (floatingScrim == null)
+            {
+                floatingScrim = retryTipBackground.GetComponentInChildren<RotationFloatingTipGraphic>(true);
+                if (floatingScrim == null)
+                {
+                    var node = new GameObject("FloatingTipScrim", typeof(RectTransform), typeof(CanvasRenderer));
+                    node.layer = retryTipBackground.gameObject.layer;
+                    var rect = (RectTransform)node.transform;
+                    rect.SetParent(retryTipBackground.transform, false);
+                    rect.anchorMin = Vector2.zero;
+                    rect.anchorMax = Vector2.one;
+                    rect.offsetMin = rect.offsetMax = Vector2.zero;
+                    rect.localScale = Vector3.one;
+                    floatingScrim = node.AddComponent<RotationFloatingTipGraphic>();
+                    floatingScrim.raycastTarget = false;
+                }
+            }
+            floatingScrim.color = Color.white;
+            SetVisible(floatingScrim.gameObject, true);
+
+            var banner = retryTipBackground.rectTransform;
+            banner.anchorMin = banner.anchorMax = new Vector2(.5f, anchorY);
+            banner.pivot = new Vector2(.5f, .5f);
+
+            var copy = copyText.rectTransform;
+            copy.anchorMin = new Vector2(.06f, anchorY);
+            copy.anchorMax = new Vector2(.94f, anchorY);
+            copy.pivot = new Vector2(.5f, .5f);
+            copy.sizeDelta = new Vector2(0f, TipHeight);
+
+            copyText.richText = true;
+            copyText.overrideColorTags = false;
+            copyText.fontStyle = FontStyles.Bold;
+            copyText.enableWordWrapping = false;
             copyText.enableAutoSizing = true;
-            copyText.fontSizeMin = 24f; copyText.fontSizeMax = 36f;
+            copyText.fontSizeMin = minFontSize;
+            copyText.fontSizeMax = maxFontSize;
+            copyText.alignment = TextAlignmentOptions.Center;
+            var glowMat = EnsureFloatingTipTextMaterial();
+            if (glowMat != null && copyText.fontSharedMaterial != glowMat)
+            {
+                copyText.fontSharedMaterial = glowMat;
+                copyText.UpdateMeshPadding();
+            }
+        }
+
+        private void FitFloatingScrimToText()
+        {
+            if (copyText == null || retryTipBackground == null) return;
+            float parentWidth = retryTipBackground.rectTransform.parent is RectTransform pr && pr.rect.width > 100f
+                ? pr.rect.width : 1080f;
+            lastTipParentWidth = parentWidth;
+            copyText.ForceMeshUpdate(false, false);
+            float maxTextWidth = copyText.rectTransform.rect.width;
+            if (maxTextWidth <= 1f) maxTextWidth = parentWidth * .88f;
+            float textWidth = copyText.renderedWidth;
+            if (textWidth <= 1f || float.IsNaN(textWidth) || float.IsInfinity(textWidth))
+                textWidth = copyText.GetPreferredValues(copyText.text).x;
+            textWidth = Mathf.Clamp(textWidth, 120f, maxTextWidth);
+            float scrimWidth = Mathf.Clamp(textWidth + 280f, 400f, parentWidth * .96f);
+            SetSizeDelta(retryTipBackground.rectTransform, new Vector2(scrimWidth, TipHeight));
+            floatingScrim?.SetTextWidth(textWidth);
+        }
+
+        private void ApplyTipTransform(float yOffset, float scale)
+        {
+            var pos = new Vector2(0f, yOffset);
+            var s = new Vector3(scale, scale, 1f);
+            if (retryTipBackground != null)
+            {
+                var br = retryTipBackground.rectTransform;
+                if (!br.anchoredPosition.Equals(pos)) br.anchoredPosition = pos;
+                if (!br.localScale.Equals(s)) br.localScale = s;
+            }
+            if (copyText != null)
+            {
+                var cr = copyText.rectTransform;
+                if (!cr.anchoredPosition.Equals(pos)) cr.anchoredPosition = pos;
+                if (!cr.localScale.Equals(s)) cr.localScale = s;
+            }
+        }
+
+        private void ApplyCoachTipAnimation()
+        {
+            if (coachTipStartedAt < 0f || retryTipStartedAt >= 0f) return;
+            if (copyText == null || !copyText.gameObject.activeInHierarchy) return;
+            float elapsed = Mathf.Max(0f, Time.unscaledTime - coachTipStartedAt);
+            float alpha, yOffset, scale;
+            if (elapsed < CoachTipEnterSeconds)
+            {
+                float t = elapsed / CoachTipEnterSeconds;
+                float inv = 1f - t;
+                float ease = 1f - inv * inv * inv;
+                alpha = ease;
+                yOffset = Mathf.Lerp(-12f, 0f, ease);
+                scale = Mathf.Lerp(.95f, 1f, ease);
+            }
+            else
+            {
+                float idle = elapsed - CoachTipEnterSeconds;
+                alpha = 1f;
+                yOffset = Mathf.Sin(idle * 2.4f) * 3.5f;
+                scale = 1f;
+            }
+            float sparkPulse = .80f + .20f * Mathf.Sin(elapsed * 3.2f);
+            if (!Mathf.Approximately(copyText.alpha, alpha)) copyText.alpha = alpha;
+            floatingScrim?.SetVisualState(alpha, sparkPulse);
+            ApplyTipTransform(yOffset, scale);
+        }
+
+        private void HideCoachTip()
+        {
+            coachTipStartedAt = -1f;
+            pendingTipRefit = false;
+            if (retryTipStartedAt >= 0f) return;
+            if (copyText != null) { SetVisible(copyText.gameObject, false); copyText.alpha = 1f; }
+            if (retryTipBackground != null) SetVisible(retryTipBackground.gameObject, false);
+            floatingScrim?.SetVisualState(1f, 1f);
+            ApplyTipTransform(0f, 1f);
         }
 
         private static RectTransform ResolveCoachTarget(RotationOnboardingCoach coach,
@@ -413,7 +621,21 @@ namespace Rotation.Battle
 
         private void LateUpdate()
         {
+            if (controller != null && !controller.Paused
+                && retryTipBackground != null && retryTipBackground.gameObject.activeInHierarchy
+                && copyText != null && copyText.gameObject.activeInHierarchy)
+            {
+                float parentWidth = retryTipBackground.rectTransform.parent is RectTransform pr && pr.rect.width > 100f
+                    ? pr.rect.width : lastTipParentWidth;
+                if (pendingTipRefit || (parentWidth > 100f && !Mathf.Approximately(parentWidth, lastTipParentWidth)))
+                {
+                    pendingTipRefit = false;
+                    FitFloatingScrimToText();
+                }
+            }
             ApplyRetryTipAnimation();
+            if (controller != null && !controller.Paused)
+                ApplyCoachTipAnimation();
             if (coachButtonTarget != null)
             {
                 if (fingerGuide.gameObject.activeInHierarchy && dropGuideA.gameObject.activeInHierarchy)
@@ -433,36 +655,67 @@ namespace Rotation.Battle
         {
             if (controller == null || !controller.IsTutorial || controller.Paused) return;
             // Reuse the authored banner: consecutive failures restart one timer instead of queuing tips.
+            EnsureFloatingTipVisuals(bannerMin.y > 0f ? bannerMin.y : .76f, 28f, 36f);
             copyText.text = message;
             copyText.color = Color.white;
             retryTipBackground.transform.SetAsLastSibling();
             copyText.transform.SetAsLastSibling();
             SetVisible(retryTipBackground.gameObject, true);
             SetVisible(copyText.gameObject, true);
+            FitFloatingScrimToText();
+            pendingTipRefit = true;
+            coachTipStartedAt = -1f;
             retryTipStartedAt = Time.unscaledTime;
             ApplyRetryTipAnimation();
         }
         private void ApplyRetryTipAnimation()
         {
             if (retryTipStartedAt < 0) return;
-            float progress = (Time.unscaledTime - retryTipStartedAt) / RetryTipSeconds;
-            if (progress >= 1) { HideRetryTip(); return; }
-            float alpha = 1 - Mathf.Clamp01((progress - .35f) / .65f);
-            if (copyText.alpha != alpha) copyText.alpha = alpha;
-            var color = retryTipBackgroundColor;
-            color.a *= copyText.alpha;
-            if (!retryTipBackground.color.Equals(color)) retryTipBackground.color = color;
+            float elapsed = Mathf.Max(0f, Time.unscaledTime - retryTipStartedAt);
+            float progress = elapsed / RetryTipSeconds;
+            if (progress >= 1f) { HideRetryTip(); return; }
+            float alpha, yOffset, scale;
+            if (elapsed < RetryTipEnterSeconds)
+            {
+                float t = elapsed / RetryTipEnterSeconds;
+                float inv = 1f - t;
+                float ease = 1f - inv * inv * inv;
+                alpha = ease;
+                yOffset = Mathf.Lerp(-10f, 0f, ease);
+                scale = Mathf.Lerp(.94f, 1f, ease);
+            }
+            else
+            {
+                float fadeT = Mathf.Clamp01((progress - .35f) / .65f);
+                alpha = 1f - fadeT * fadeT;
+                yOffset = fadeT * 18f;
+                scale = 1f;
+            }
+            float sparkPulse = .80f + .20f * Mathf.Sin(elapsed * 4.2f);
+            if (!Mathf.Approximately(copyText.alpha, alpha)) copyText.alpha = alpha;
+            if (floatingScrim != null) floatingScrim.SetVisualState(alpha, sparkPulse);
+            else
+            {
+                var color = retryTipBackgroundColor;
+                color.a *= copyText.alpha;
+                if (!retryTipBackground.color.Equals(color)) retryTipBackground.color = color;
+            }
+            ApplyTipTransform(yOffset, scale);
         }
         private void HideRetryTip()
         {
-            retryTipStartedAt = -1;
-            if (copyText != null) { SetVisible(copyText.gameObject, false); copyText.alpha = 1; }
+            retryTipStartedAt = -1f;
+            pendingTipRefit = false;
+            if (copyText != null) { SetVisible(copyText.gameObject, false); copyText.alpha = 1f; }
             if (retryTipBackground != null)
             {
                 SetVisible(retryTipBackground.gameObject, false);
                 // Keep the authored opacity when Unbind runs before the first Bind.
-                if (retryTipBackgroundColor.a > 0) retryTipBackground.color = retryTipBackgroundColor;
+                if (!floatingTipVisualsApplied && retryTipBackgroundColor.a > 0f)
+                    retryTipBackground.color = retryTipBackgroundColor;
             }
+            floatingScrim?.SetVisualState(1f, 1f);
+            ApplyTipTransform(0f, 1f);
         }
         private void ApplyFingerAnimation(bool projectionChanged = false)
         {
@@ -566,16 +819,27 @@ namespace Rotation.Battle
         private void Complete() => controller?.RequestTutorialCompletion();
         public void Unbind()
         {
-            if (coachLayoutApplied)
+            if (floatingTipVisualsApplied)
             {
-                coachLayoutApplied = false;
+                floatingTipVisualsApplied = false;
+                if (floatingScrim != null) SetVisible(floatingScrim.gameObject, false);
                 var banner = retryTipBackground.rectTransform;
                 var copy = copyText.rectTransform;
-                banner.anchorMin = bannerMin; banner.anchorMax = bannerMax; banner.sizeDelta = bannerSize;
-                copy.anchorMin = copyMin; copy.anchorMax = copyMax; copy.sizeDelta = copySize;
-                copyText.enableAutoSizing = copyAutoSize; copyText.fontSizeMin = copyMinSize; copyText.fontSizeMax = copyMaxSize;
+                banner.anchorMin = bannerMin; banner.anchorMax = bannerMax;
+                banner.anchoredPosition = bannerPos; banner.sizeDelta = bannerSize; banner.localScale = bannerScale;
+                if (retryTipBackgroundColor.a > 0f) retryTipBackground.color = retryTipBackgroundColor;
+                copy.anchorMin = copyMin; copy.anchorMax = copyMax;
+                copy.anchoredPosition = copyPos; copy.sizeDelta = copySize; copy.localScale = copyScale;
+                copyText.fontSize = copyFontSize; copyText.enableAutoSizing = copyAutoSize;
+                copyText.fontSizeMin = copyMinSize; copyText.fontSizeMax = copyMaxSize;
+                copyText.fontStyle = copyFontStyle; copyText.enableWordWrapping = copyWordWrap;
+                if (copyDefaultMaterial != null) { copyText.fontSharedMaterial = copyDefaultMaterial; copyText.UpdateMeshPadding(); }
             }
             coachButtonTarget = null;
+            coachTipStartedAt = -1f;
+            pendingTipRefit = false;
+            lastTipParentWidth = -1f;
+            renderedDebutBanner = null;
             ResetFingerAnimation();
             HideRetryTip();
             nextButton?.onClick.RemoveListener(Complete);
@@ -584,7 +848,155 @@ namespace Rotation.Battle
             leftProjection = rightProjection = downProjection = activeProjection = null;
             controller = null; SetVisible(gameObject, false);
         }
-        private void OnDisable() { ResetFingerAnimation(); HideRetryTip(); }
-        private void OnDestroy() => Unbind();
+        private void OnDisable() { ResetFingerAnimation(); HideRetryTip(); HideCoachTip(); }
+        private void OnDestroy()
+        {
+            Unbind();
+            if (tipTextMaterial != null) { Destroy(tipTextMaterial); tipTextMaterial = null; }
+        }
+    }
+
+    /// <summary>
+    /// Frameless feathered optical glow backdrop for floating tutorial/onboarding tips:
+    /// soft 2D-feathered deep-sky translucent scrim + top/bottom fading ice-white hairlines
+    /// + symmetric ice-cyan diamond sparks hugging the rendered text width.
+    /// </summary>
+    [RequireComponent(typeof(CanvasRenderer))]
+    internal sealed class RotationFloatingTipGraphic : MaskableGraphic
+    {
+        private static readonly float[] ScrimU = { 0f, .09f, .19f, .50f, .81f, .91f, 1f };
+        private static readonly float[] ScrimAlphaX = { 0f, .34f, .92f, 1f, .92f, .34f, 0f };
+        private static readonly float[] ScrimV = { 0f, .17f, .50f, .83f, 1f };
+        private static readonly float[] ScrimAlphaY = { 0f, .84f, 1f, .84f, 0f };
+        private static readonly float[] LineU = { .08f, .24f, .50f, .76f, .92f };
+        private static readonly float[] LineAlpha = { 0f, .54f, 1f, .54f, 0f };
+        private const float PeakScrimAlpha = .48f;
+        private const float PeakLineAlpha = .48f;
+        private const float LineThickness = 2f;
+        private const float SparkGap = 28f;
+        private const float SparkHaloRadius = 12.5f;
+        private const float SparkCoreRadius = 5.5f;
+
+        private float visualAlpha = 1f;
+        private float sparkPulse = 1f;
+        private float textWidth;
+
+        public void SetTextWidth(float width)
+        {
+            float clamped = Mathf.Max(0f, width);
+            if (Mathf.Abs(textWidth - clamped) < .5f) return;
+            textWidth = clamped;
+            SetVerticesDirty();
+        }
+
+        public void SetVisualState(float alpha, float pulse)
+        {
+            float a = Mathf.Clamp01(alpha);
+            float p = Mathf.Clamp01(pulse);
+            if (Mathf.Abs(visualAlpha - a) < .002f && Mathf.Abs(sparkPulse - p) < .004f) return;
+            visualAlpha = a;
+            sparkPulse = p;
+            SetVerticesDirty();
+        }
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            float masterAlpha = visualAlpha * color.a;
+            if (masterAlpha <= .001f) return;
+            Rect r = GetPixelAdjustedRect();
+            if (r.width <= 1f || r.height <= 1f) return;
+
+            AddFeatheredScrim(vh, r, masterAlpha);
+            AddHairline(vh, r, r.yMax - LineThickness - 1f, r.yMax - 1f, masterAlpha);
+            AddHairline(vh, r, r.yMin + 1f, r.yMin + LineThickness + 1f, masterAlpha);
+
+            if (textWidth > 1f && r.width > 160f)
+            {
+                float halfOffset = Mathf.Min(textWidth * .5f + SparkGap, r.width * .44f);
+                if (halfOffset > 24f)
+                {
+                    float cx = r.center.x, cy = r.center.y;
+                    float sparkAlpha = masterAlpha * sparkPulse;
+                    AddDiamondSpark(vh, cx - halfOffset, cy, sparkAlpha);
+                    AddDiamondSpark(vh, cx + halfOffset, cy, sparkAlpha);
+                }
+            }
+        }
+
+        private static void AddFeatheredScrim(VertexHelper vh, Rect r, float masterAlpha)
+        {
+            int cols = ScrimU.Length, rows = ScrimV.Length;
+            int start = vh.currentVertCount;
+            for (int row = 0; row < rows; row++)
+            {
+                float y = r.yMin + r.height * ScrimV[row];
+                float ay = ScrimAlphaY[row];
+                for (int col = 0; col < cols; col++)
+                {
+                    float x = r.xMin + r.width * ScrimU[col];
+                    byte a = ToByte(PeakScrimAlpha * ScrimAlphaX[col] * ay * masterAlpha);
+                    vh.AddVert(new Vector3(x, y), new Color32(8, 52, 114, a), Vector2.zero);
+                }
+            }
+            for (int row = 0; row < rows - 1; row++)
+            {
+                for (int col = 0; col < cols - 1; col++)
+                {
+                    int bl = start + row * cols + col;
+                    int tl = bl + cols;
+                    vh.AddTriangle(bl, tl, tl + 1);
+                    vh.AddTriangle(bl, tl + 1, bl + 1);
+                }
+            }
+        }
+
+        private static void AddHairline(VertexHelper vh, Rect r, float y0, float y1, float masterAlpha)
+        {
+            int cols = LineU.Length;
+            int start = vh.currentVertCount;
+            for (int i = 0; i < cols; i++)
+            {
+                float x = r.xMin + r.width * LineU[i];
+                byte a = ToByte(PeakLineAlpha * LineAlpha[i] * masterAlpha);
+                var c = new Color32(219, 242, 255, a);
+                vh.AddVert(new Vector3(x, y0), c, Vector2.zero);
+                vh.AddVert(new Vector3(x, y1), c, Vector2.zero);
+            }
+            for (int i = 0; i < cols - 1; i++)
+            {
+                int a = start + i * 2;
+                vh.AddTriangle(a, a + 1, a + 3);
+                vh.AddTriangle(a, a + 3, a + 2);
+            }
+        }
+
+        private static void AddDiamondSpark(VertexHelper vh, float cx, float cy, float alpha)
+        {
+            // Soft outer cyan halo fading to transparent at the tips.
+            AddDiamondFan(vh, cx, cy, SparkHaloRadius,
+                new Color32(124, 235, 255, ToByte(.50f * alpha)),
+                new Color32(124, 235, 255, 0));
+            // Crisp bright ice-cyan jewel core.
+            AddDiamondFan(vh, cx, cy, SparkCoreRadius,
+                new Color32(236, 254, 255, ToByte(.98f * alpha)),
+                new Color32(158, 248, 255, ToByte(.86f * alpha)));
+        }
+
+        private static void AddDiamondFan(VertexHelper vh, float cx, float cy, float radius, Color32 center, Color32 edge)
+        {
+            int start = vh.currentVertCount;
+            vh.AddVert(new Vector3(cx, cy), center, Vector2.zero);
+            vh.AddVert(new Vector3(cx, cy + radius), edge, Vector2.zero);
+            vh.AddVert(new Vector3(cx + radius, cy), edge, Vector2.zero);
+            vh.AddVert(new Vector3(cx, cy - radius), edge, Vector2.zero);
+            vh.AddVert(new Vector3(cx - radius, cy), edge, Vector2.zero);
+            vh.AddTriangle(start, start + 1, start + 2);
+            vh.AddTriangle(start, start + 2, start + 3);
+            vh.AddTriangle(start, start + 3, start + 4);
+            vh.AddTriangle(start, start + 4, start + 1);
+        }
+
+        private static byte ToByte(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(v * 255f), 0, 255);
     }
 }

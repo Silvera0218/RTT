@@ -1,4 +1,5 @@
 using System;
+using Rotation.Levels;
 
 namespace Rotation.Battle
 {
@@ -18,10 +19,13 @@ namespace Rotation.Battle
         private RotationPauseEntry(RotationPauseBlock block, string name, string description)
         { Block = block; Id = "pause." + block; Name = name; Description = description; }
 
-        private static readonly RotationPauseEntry[] Cement = { new RotationPauseEntry(RotationPauseBlock.Cement,
-            "水泥方块", "第11至15关随机出现。\n不能染色或消除，收拢时不移动。") };
-        private static readonly RotationPauseEntry[] Water = { new RotationPauseEntry(RotationPauseBlock.Water,
-            "水玻璃方块", "第16关起随机出现，不能染色。\n落地后自动收拢，可绕过障碍填入空位。") };
+        private static readonly RotationPauseEntry CementEntry = new RotationPauseEntry(RotationPauseBlock.Cement,
+            "水泥方块", "第17关起部分关卡随机出现。\n不能染色或消除，收拢时不移动。");
+        private static readonly RotationPauseEntry WaterEntry = new RotationPauseEntry(RotationPauseBlock.Water,
+            "水玻璃方块", "第9关起部分关卡随机出现，不能染色。\n落地后自动收拢，可绕过障碍填入空位。");
+        private static readonly RotationPauseEntry[] Cement = { CementEntry };
+        private static readonly RotationPauseEntry[] Water = { WaterEntry };
+        private static readonly RotationPauseEntry[] WaterAndCement = { WaterEntry, CementEntry };
 
         public static RotationPauseEntry[] Tools(RotationItemCatalog catalog)
         {
@@ -35,7 +39,25 @@ namespace Rotation.Battle
         public static bool IsAvailable(RotationPauseBlock block, int stage)
         {
             var entries = Blocks(stage);
-            return entries.Length == 1 && entries[0].Block == block;
+            for (int i = 0; i < entries.Length; i++) if (entries[i].Block == block) return true;
+            return false;
+        }
+        public static RotationPauseEntry[] Blocks(RotationLevelDocument levels, int stage)
+        {
+            if (levels?.levels == null || stage < 0 || stage >= levels.levels.Length) return Blocks(stage);
+            var level = levels.levels[stage];
+            bool water = level.AllowsWater(RotationShapes.IsWaterLevel(stage));
+            bool cement = level.AllowsCement(RotationShapes.IsCementLevel(stage));
+            if (water && cement) return WaterAndCement;
+            if (water) return Water;
+            if (cement) return Cement;
+            return Array.Empty<RotationPauseEntry>();
+        }
+        public static bool IsAvailable(RotationPauseBlock block, RotationLevelDocument levels, int stage)
+        {
+            var entries = Blocks(levels, stage);
+            for (int i = 0; i < entries.Length; i++) if (entries[i].Block == block) return true;
+            return false;
         }
     }
 }

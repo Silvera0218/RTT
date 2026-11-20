@@ -53,7 +53,7 @@ namespace Rotation.Battle
             string id = entry.Id;
             var item = entry.Item;
             bool natural = entry.Block != RotationPauseBlock.None;
-            if (natural ? !RotationPauseEntry.IsAvailable(entry.Block, stage) : !RequiresBoardDemo(item))
+            if (natural ? !RotationPauseEntry.IsAvailable(entry.Block, source, stage) : !RequiresBoardDemo(item))
                 throw new ArgumentException("This entry is not available for a board demo: " + id);
             var document = source.Clone();
             // A teaching outline and a high goal prevent unrelated phase/level transitions; budgets use the current level.
@@ -62,6 +62,13 @@ namespace Rotation.Battle
                 new RotationCell(-1,2), new RotationCell(0,2), new RotationCell(1,2), new RotationCell(2,2) };
             document.levels[stage].axisShape = RotationAxisGeometry.Point;
             document.levels[stage].axisCells = Array.Empty<RotationCell>();
+            document.levels[stage].initialBoard = Array.Empty<RotationInitialBoardCell>();
+            document.levels[stage].lockTorqueDrops = 0;
+            document.levels[stage].torqueMode = null;
+            var sourceDeck = source.levels[stage].deck;
+            document.levels[stage].deck = sourceDeck != null && !sourceDeck.IsDefault
+                ? new RotationLevelDeckConfig { waterPercent = sourceDeck.waterPercent, cementPercent = sourceDeck.cementPercent }
+                : null;
             document.levels[stage].phases = new[] { new RotationPhaseConfig { id = "pause-demo", name = "效果演示",
                 goal = int.MaxValue / 4, drops = source.levels[stage].Drops, cells = target } };
             var model = new RotationBattleSimulation(document, rules, 1729u, catalog);

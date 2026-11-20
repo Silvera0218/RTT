@@ -133,11 +133,11 @@ namespace Rotation.Battle
             if (state.status != RotationRunStatus.Playing || state.current == null || item == null) return false;
             if (item.Effect == RotationItemEffect.Diamond) return false;
             if (!catalog.IsVisible(id) || (!itemDemonstration && !IsQuickItemUnlocked(item))) return false;
-            if (item.Special) return !state.current.IsCement && !state.current.IsWater && item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
+            if (item.Special) return !state.current.IsDot && !state.current.IsCement && !state.current.IsWater && item.Id != state.current.effectId && DropsRemaining >= 1 + item.Cost;
             switch (item.Effect)
             {
                 case RotationItemEffect.Trim: return CanTrim();
-                case RotationItemEffect.Column: return !state.current.IsCement && !state.current.IsWater && state.current.effectId != item.Id;
+                case RotationItemEffect.Column: return !state.current.IsDot && !state.current.IsCement && !state.current.IsWater && state.current.effectId != item.Id;
                 case RotationItemEffect.Bomb: return DominantColor() != null;
                 case RotationItemEffect.Dye: return !state.current.IsCement && !state.current.IsWater && DominantColor() is string color && color != state.current.color;
                 case RotationItemEffect.Supply: return (long)CurrentLevel.Drops + state.extraDrops + SupplyAmount <= int.MaxValue;
@@ -267,6 +267,7 @@ namespace Rotation.Battle
                 state.board.Add(cell); added.Add(cell);
             }
             Emit(RotationBattleEventKind.Spread, before, added, direction: direction, effect: RotationItemEffect.Spread);
+            if (TriggerMines(added)) settlement = Settlement.Clear;
         }
         private void EnsureActiveSpace()
         {
@@ -357,7 +358,7 @@ namespace Rotation.Battle
                 case RotationItemEffect.Trim: // Already-equipped 10006 from before the shovel update.
                 case RotationItemEffect.Column:
                     var columns = new HashSet<int>(cells.Select(c => c.x));
-                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && columns.Contains(c.x) && !c.mirror) c.color = color;
+                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && !c.IsCrate && columns.Contains(c.x) && !c.mirror) c.color = color;
                     break;
                 case RotationItemEffect.Pack:
                     RemoveBoardCells(c => ids.Contains(c.id)); RepackRadially(); compact = true; break;
@@ -367,7 +368,7 @@ namespace Rotation.Battle
                     if (left != right || Math.Abs(average) > .0001)
                     {
                         bool fromLeft = average < 0 || left > right;
-                        foreach (var c in state.board.Where(c => !c.IsCement && !c.IsWater && (fromLeft ? c.x < 0 : c.x > 0)).ToArray())
+                        foreach (var c in state.board.Where(c => !c.IsCement && !c.IsWater && !c.IsCrate && (fromLeft ? c.x < 0 : c.x > 0)).ToArray())
                         {
                             if (!rules.InBounds(-c.x, c.y) || PresentationAxis.Contains(new RotationCell(-c.x, c.y)) || state.board.Any(other => other.x == -c.x && other.y == c.y)) continue;
                             state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = -c.x, y = c.y, color = c.color, mirror = true });
@@ -391,6 +392,7 @@ namespace Rotation.Battle
         }
         private void LockHeavy(RotationPiece piece, RotationItemDefinition item)
         {
+            bool torqueLocked = IsBoardTorqueLocked;
             var before = state.board.Select(c => c.Clone()).ToArray();
             state.current = null; state.chain = 0; state.dropsUsed = checked(state.dropsUsed + 1 + item.Cost);
             var landed = new List<RotationBoardCell>();
@@ -414,10 +416,12 @@ namespace Rotation.Battle
 
             }
             Emit(RotationBattleEventKind.Clear, before, batch, points: points, effect: item.Effect, scoreBreakdown: breakdown);
+            TriggerMines(landed);
             Compact();
             ApplyTargetPhase();
             double mean = landed.Count > 0 ? landed.Average(c => (double)c.x) : 0;
-            int direction = item.RetainTorque ? mean >= rules.TorqueThreshold ? -1 : mean <= -rules.TorqueThreshold ? 1 : 0 : 0;
+            int direction = !torqueLocked && item.RetainTorque && Math.Abs(mean) >= rules.TorqueThreshold
+                ? CurrentLevel.IsCwOnly ? -1 : mean >= rules.TorqueThreshold ? -1 : 1 : 0;
             if (CheckClear() || Complete()) return;
             if (direction != 0)
             {
