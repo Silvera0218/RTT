@@ -583,30 +583,24 @@ namespace Rotation.Battle
                     break;
 
                 case 2:
-                    // Level 3: Debut of [Bomb] (10007). Seed a 17-cell compact cradle inside the 5x5 contour
-                    // (max 5 of any non-yellow color) plus 8 yellow "O" clutter blocks capping the top so
-                    // tapping Bomb immediately blasts 8 yellow blocks and leaves 2 easy guided drops!
+                    // Level 3: Bomb clears eight yellow blocks outside the outline without crediting targets.
+                    // Leave one reachable 2x2 gap so the next O placement visibly fills all 24 targets.
                     string[] l3Colors = { "L", "J", "T", "I" };
                     int l3Idx = 0;
-                    for (int y = -2; y <= 0; y++)
-                        for (int x = -2; x <= 2; x++)
-                        {
-                            if (x == 0 && y == 0) continue;
-                            if (target.Contains(new RotationCell(x, y)))
-                                AddBoardCell(x, y, l3Colors[l3Idx++ % l3Colors.Length]);
-                        }
-                    foreach (var p in new[] { new RotationCell(-1, 1), new RotationCell(0, 1), new RotationCell(1, 1) })
+                    foreach (var p in CurrentPhase.cells)
                     {
-                        if (target.Contains(p)) AddBoardCell(p.x, p.y, l3Colors[l3Idx++ % l3Colors.Length]);
+                        if (p.x >= 1 && p.x <= 2 && p.y >= 1 && p.y <= 2) continue;
+                        AddBoardCell(p.x, p.y, l3Colors[l3Idx++ % l3Colors.Length]);
                     }
                     foreach (var p in new[] {
-                        new RotationCell(-2, 1), new RotationCell(-2, 2), new RotationCell(-1, 2),
-                        new RotationCell(0, 2), new RotationCell(-3, 1),
-                        new RotationCell(-3, 2), new RotationCell(-2, 3), new RotationCell(-1, 3) })
+                        new RotationCell(-3, -1), new RotationCell(-3, 0),
+                        new RotationCell(-3, 1), new RotationCell(-3, 2),
+                        new RotationCell(3, -1), new RotationCell(3, 0),
+                        new RotationCell(3, 1), new RotationCell(3, 2) })
                     {
                         AddBoardCell(p.x, p.y, "O");
                     }
-                    SetActivePiece("L", "L");
+                    SetActivePiece("O", "O");
                     state.next = "L";
                     state.nextColor = null;
                     state.bag.Clear();
@@ -676,23 +670,6 @@ namespace Rotation.Battle
                     EnsureCurrentFitsAfterSeed();
                     break;
             }
-        }
-
-        private void SetupOnboardingFollowUp()
-        {
-            if (!IsOnboardingProtected || state.levelIndex < 2 || state.phaseIndex != 1) return;
-            // After the tool lesson, give the second outline one reachable square-piece placement.
-            // The player still has to place it and clear the remaining targets in the normal model.
-            state.board.Clear();
-            foreach (var cell in CurrentPhase.cells)
-            {
-                if (cell.x >= 1 && cell.x <= 2 && cell.y >= 1 && cell.y <= 2) continue;
-                state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = cell.x, y = cell.y,
-                    color = cell.x < 0 ? "J" : "L" });
-            }
-            SetActivePiece("O", "O");
-            state.pieceSerial++;
-            InvalidatePlacementHint();
         }
 
         private void SetActivePiece(string type, string color)

@@ -114,6 +114,8 @@ namespace Rotation.Battle
         private const string UpdatedLevelHash = "6685752ef43b4fcfdcaa9a762fe92a545b05f3dd8ba4b1bde0ff659aaf299c14";
         private const string OnboardingLevelHash = "6f8d473080bf47dd86d97bb27644b412cfe4604e5ca776e835ef3d58eeab1c3c";
         private const string SinglePhaseLevelHash = "79378fde61c0c0150326fd3e32ac932a1e6f81f10f2338ee8e66ead019b5bf1c";
+        private const string ShortOnboardingLevelHash = "5db255ac225a83ef28aa60f669d1cde53eb9360d6351db79c492eb33b51f5e43";
+        private readonly RotationBattleSaveService preShortOnboardingSource;
         private readonly RotationBattleSaveService preSinglePhaseSource;
         private readonly RotationBattleSaveService preOnboardingSource;
         private bool writeBlocked;
@@ -130,7 +132,7 @@ namespace Rotation.Battle
             RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false,
             RotationLevelDocument previousLevels = null, RotationLevelDocument ordinary4Levels = null,
             RotationLevelDocument ordinary5Levels = null, RotationLevelDocument preOnboardingLevels = null,
-            RotationLevelDocument preSinglePhaseLevels = null)
+            RotationLevelDocument preSinglePhaseLevels = null, RotationLevelDocument preShortOnboardingLevels = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             metadataRoot = fixedAccountKey + ".Rotation.1003.Battle.v1.";
@@ -143,7 +145,17 @@ namespace Rotation.Battle
             legacyHash = Hash(levelValues + "\n" + "v5-ordinary-6" + "\n" + ruleValues);
             previousLegacyHash = Hash(levelValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues);
             configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
-            if (preSinglePhaseLevels != null)
+            if (preShortOnboardingLevels != null)
+            {
+                if (Hash(levelValues) != ShortOnboardingLevelHash
+                    || Hash(RotationLevelJson.Serialize(preShortOnboardingLevels)) != SinglePhaseLevelHash)
+                    throw new FormatException("教学关卡精简迁移的源或目标配置未登记，原存档保留。");
+                currentLevels = levels.Clone();
+                preShortOnboardingSource = new RotationBattleSaveService(store, fixedAccountKey, preShortOnboardingLevels,
+                    rules, ruleValues, catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels,
+                    preOnboardingLevels, preSinglePhaseLevels);
+            }
+            else if (preSinglePhaseLevels != null)
             {
                 if (Hash(levelValues) != SinglePhaseLevelHash
                     || Hash(RotationLevelJson.Serialize(preSinglePhaseLevels)) != OnboardingLevelHash)
@@ -197,10 +209,12 @@ namespace Rotation.Battle
         }
         // Called on immutable decoded snapshots, including acknowledged baselines. No store writes here.
         internal CloudSlot[] UpgradeSlots(CloudSlot[] slots)
-            => preSinglePhaseSource != null ? UpgradeSinglePhaseSlots(slots)
+            => preShortOnboardingSource != null ? UpgradeChainedSlots(slots, preShortOnboardingSource, MigrateShortOnboardingState)
+                : preSinglePhaseSource != null ? UpgradeChainedSlots(slots, preSinglePhaseSource, MigrateSinglePhaseState)
                 : preOnboardingSource == null ? UpgradeSlotsCore(slots) : UpgradeOnboardingSlots(slots);
 
-        private CloudSlot[] UpgradeSinglePhaseSlots(CloudSlot[] slots)
+        private CloudSlot[] UpgradeChainedSlots(CloudSlot[] slots, RotationBattleSaveService sourceService,
+            Func<RotationRunState, RotationRunState> migrate)
         {
             if (slots == null || slots.Length > 2) throw new FormatException("Invalid battle slots.");
             if (slots.Length == 0) return slots;
@@ -216,7 +230,7 @@ namespace Rotation.Battle
             CloudSlot[] ValidatePrevious(CloudSlot[] group)
             {
                 if (group.Length == 0) return Array.Empty<CloudSlot>();
-                try { return preSinglePhaseSource.UpgradeSlots(group); }
+                try { return sourceService.UpgradeSlots(group); }
                 catch (FormatException) { return Array.Empty<CloudSlot>(); }
             }
             var current = ValidateCurrent(slots.Where(s => s.configHash == configHash).ToArray());
@@ -224,11 +238,30 @@ namespace Rotation.Battle
             if (current.Length > 0) return current;
             if (previous.Length == 0) throw new FormatException("没有有效战斗槽位，原数据保留，不能初始化新玩家。");
             var latest = previous.OrderByDescending(s => s.generation).ThenBy(s => s.slot).First();
-            var migrated = MigrateSinglePhaseState(latest.state);
+            var migrated = migrate(latest.state);
             return new[] {
                 new CloudSlot { slot = 0, version = 1, generation = checked(latest.generation + 1), configHash = configHash, state = migrated },
                 new CloudSlot { slot = 1, version = 1, generation = checked(latest.generation + 2), configHash = configHash, state = migrated.Clone() }
             };
+        }
+
+        private RotationRunState MigrateShortOnboardingState(RotationRunState source)
+        {
+            var result = source.Clone();
+            if (!tutorial && source.levelIndex >= 2 && source.levelIndex <= 4 && source.phaseIndex == 1)
+            {
+                // Reaching the removed phase proves the remaining first phase was completed.
+                // Keep inventory/random/counters; grant the next-level reward only on normal advance.
+                var phase = currentLevels.levels[source.levelIndex].phases[0];
+                result.phaseIndex = 0; result.phaseId = phase.id;
+                result.clearedTargetIndices = Enumerable.Range(0, phase.cells.Length).ToList();
+                result.targetProgress = phase.cells.Length;
+                result.status = RotationRunStatus.LevelComplete;
+                result.current = result.failedPiece = null;
+                result.board.Clear(); result.triggeredMines.Clear(); result.reason = null;
+            }
+            validator.ValidateState(result);
+            return result;
         }
 
         private RotationRunState MigrateSinglePhaseState(RotationRunState source)

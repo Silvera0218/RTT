@@ -66,6 +66,9 @@ namespace Rotation.Battle
             var preSinglePhaseAsset = Resources.Load<TextAsset>("Config/RotationLevelsBeforeSinglePhase20261120");
             if (preSinglePhaseAsset == null) throw new InvalidOperationException("单阶段关卡历史迁移资源缺失。");
             var preSinglePhaseLevels = RotationLevelJson.Parse(preSinglePhaseAsset.text);
+            var preShortOnboardingAsset = Resources.Load<TextAsset>("Config/RotationLevelsBeforeShortOnboarding20261120");
+            if (preShortOnboardingAsset == null) throw new InvalidOperationException("教学关卡精简历史迁移资源缺失。");
+            var preShortOnboardingLevels = RotationLevelJson.Parse(preShortOnboardingAsset.text);
             var constants = data.GetContainer<ConstCfgs>();
             items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
                 data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value);
@@ -91,10 +94,12 @@ namespace Rotation.Battle
             completedOnboardingGuides.Clear();
             saves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
-                preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels);
+                preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
+                preShortOnboardingLevels: preShortOnboardingLevels);
             tutorialSaves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
-                preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels);
+                preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
+                preShortOnboardingLevels: preShortOnboardingLevels);
             return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
         }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)

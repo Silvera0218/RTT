@@ -96,7 +96,6 @@ namespace Rotation.Battle
             state.clearedTargetIndices.Clear();
             state.triggeredMines?.Clear();
             InvalidateTargets(); UpdateIds();
-            SetupOnboardingFollowUp();
             Emit(RotationBattleEventKind.Phase, state.board);
         }
         private static bool TargetsFinished(RotationRunState saved, RotationLevelConfig level)
