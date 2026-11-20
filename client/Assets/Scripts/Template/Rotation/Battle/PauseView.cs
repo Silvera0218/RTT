@@ -67,7 +67,7 @@ namespace Rotation.Battle
             demoStatus.text = ""; demoStatus.gameObject.SetActive(false);
             itemSprites = sprites ?? throw new ArgumentNullException(nameof(sprites));
             this.presentation = presentation;
-            categories = new[] { RotationPauseEntry.Tools(items), RotationPauseEntry.Blocks(stage) };
+            categories = new[] { RotationPauseEntry.Tools(items), RotationPauseEntry.Blocks(levels, stage) };
             specialTab.gameObject.SetActive(categories[1].Length > 0);
             remembered[0] = remembered[1] = null;
             itemName.enableWordWrapping = false; itemName.overflowMode = TextOverflowModes.Overflow;

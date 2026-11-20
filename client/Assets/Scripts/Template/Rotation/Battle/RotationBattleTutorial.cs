@@ -193,7 +193,33 @@ namespace Rotation.Battle
         public bool IsOnboardingProtected => UsesOnboardingLevels && !IsTutorial && !itemDemonstration && !deadlockProbe
             && state.levelIndex >= 0 && state.levelIndex < OnboardingLevelCount;
 
-        public bool IsBoardTorqueLocked => UsesOnboardingLevels && !IsTutorial && !itemDemonstration && state.levelIndex == 0;
+        public bool IsBoardTorqueLocked => (UsesOnboardingLevels && !IsTutorial && !itemDemonstration && state.levelIndex == 0)
+            || (!IsTutorial && !itemDemonstration && CurrentLevel.lockTorqueDrops > 0 && state.dropsUsed < CurrentLevel.lockTorqueDrops);
+        public int LockedTorqueDropsRemaining => !IsTutorial && !itemDemonstration && CurrentLevel.lockTorqueDrops > 0
+            ? Math.Max(0, CurrentLevel.lockTorqueDrops - state.dropsUsed) : 0;
+        public bool IsBoardCwOnly => !IsTutorial && !itemDemonstration && CurrentLevel.IsCwOnly;
+        public int LevelSkyTheme => IsTutorial ? 0 : CurrentLevel.skyTheme;
+        public string LevelDisplayName => IsTutorial ? TutorialLevel.name : CurrentLevel.name;
+        public string DebutBannerMessage
+        {
+            get
+            {
+                if (IsTutorial || itemDemonstration || state.status != RotationRunStatus.Playing || state.dropsUsed > 0) return string.Empty;
+                switch (CurrentLevel.id)
+                {
+                    case "sp-06-bar": return "金色横杆会跟着一起旋转，放两侧试试转动它！";
+                    case "sp-07-l-hook": return "左侧已预置残局，借偏心旋转或3色连消快速清场！";
+                    case "sp-08-wings": return "宽桥配T型轴：注意两侧力矩，稳住平衡逐段填满！";
+                    case "sp-09-bowl-water": return "新方块【水玻璃】：落地会自动滑进缝隙填平空位！";
+                    case "sp-12-duck": return "本关去掉S/Z方块，每5步赠送一颗【1×1补洞小豆】！";
+                    case "sp-13-mines": return "方块贴近【引爆雷】，立刻3×3炸碎周围障碍并点亮进度！";
+                    case "sp-15-lock-torque": return "轴心已上锁：前5步稳稳打底，第6步自动破锁旋转！";
+                    case "sp-17-cement-water": return "【水泥块】不可消除但可占格，巧用【水玻璃】绕过它！";
+                    case "sp-18-windmill": return "【单向风车轴】：无论偏左或偏右，一律顺时针转90°！";
+                    default: return string.Empty;
+                }
+            }
+        }
 
         public double EffectiveFallSeconds => !IsOnboardingProtected ? rules.FallSeconds
             : state.levelIndex < 3 ? rules.FallSeconds * 1.65

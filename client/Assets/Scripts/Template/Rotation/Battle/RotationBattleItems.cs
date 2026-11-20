@@ -269,6 +269,7 @@ namespace Rotation.Battle
                 state.board.Add(cell); added.Add(cell);
             }
             Emit(RotationBattleEventKind.Spread, before, added, direction: direction, effect: RotationItemEffect.Spread);
+            if (TriggerMines(added)) settlement = Settlement.Clear;
         }
         private void EnsureActiveSpace()
         {
@@ -359,7 +360,7 @@ namespace Rotation.Battle
                 case RotationItemEffect.Trim: // Already-equipped 10006 from before the shovel update.
                 case RotationItemEffect.Column:
                     var columns = new HashSet<int>(cells.Select(c => c.x));
-                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && columns.Contains(c.x) && !c.mirror) c.color = color;
+                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && !c.IsCrate && columns.Contains(c.x) && !c.mirror) c.color = color;
                     break;
                 case RotationItemEffect.Pack:
                     RemoveBoardCells(c => ids.Contains(c.id)); RepackRadially(); compact = true; break;
@@ -369,7 +370,7 @@ namespace Rotation.Battle
                     if (left != right || Math.Abs(average) > .0001)
                     {
                         bool fromLeft = average < 0 || left > right;
-                        foreach (var c in state.board.Where(c => !c.IsCement && !c.IsWater && (fromLeft ? c.x < 0 : c.x > 0)).ToArray())
+                        foreach (var c in state.board.Where(c => !c.IsCement && !c.IsWater && !c.IsCrate && (fromLeft ? c.x < 0 : c.x > 0)).ToArray())
                         {
                             if (!rules.InBounds(-c.x, c.y) || PresentationAxis.Contains(new RotationCell(-c.x, c.y)) || state.board.Any(other => other.x == -c.x && other.y == c.y)) continue;
                             state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = -c.x, y = c.y, color = c.color, mirror = true });

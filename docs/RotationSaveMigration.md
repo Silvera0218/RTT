@@ -55,6 +55,21 @@ Rotation 保存完整续局：棋盘、当前块、预告、随机状态、关�
 
 ## 5. 已登记的迁移
 
+### 2026-11-20 第6～20关单阶段改版配置迁移
+
+第 1～5 关教学与配置保持不变，第 6～20 关统一改为单阶段轮廓（`phases.Length == 1`），并新增可选关卡字段（`skyTheme`、`lockTorqueDrops`、`torqueMode`、`deck`、`initialBoard`、`mines`）。不修改 `ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、`RotationOnboardingLevels.json`、state v2、schema 3 或存档 key。
+
+- 冻结源：`Assets/Resources/Config/RotationLevelsBeforeSinglePhase20261120.json`（改版前合并的 1～20 关完整文档），`RotationLevelJson.Serialize` 后的文档 SHA-256 为 `6f8d473080bf47dd86d97bb27644b412cfe4604e5ca776e835ef3d58eeab1c3c`（`OnboardingLevelHash`）。此资源不得覆盖。
+- 目标文档：由 `RotationOnboardingLevels.json`（第 1～5 关）与新版 `RotationLevelCfgs.json`（第 6～20 关）拼接，文档 SHA-256 为 `79378fde61c0c0150326fd3e32ac932a1e6f81f10f2338ee8e66ead019b5bf1c`（`SinglePhaseLevelHash`）。`RotationLevelJson.Serialize` 省略默认值的新可选字段，保证 5 份历史冻结文档摘要全部不变。
+- 迁移规则：
+  - 引导档与第 1～5 关（`levelIndex < 5`）配置未变，完整保留续局（含失败/通关状态）。
+  - 第 6～20 关（`levelIndex >= 5`）的 `Playing` / `Lost` 按 `BuildLevelStart` 重建为同关新版单阶段开局，满生命、新版预算、含预铺板面，保留合法剩余库存、随机状态及广告计数，不重复发入关奖励。
+  - 第 6～20 关 `LevelComplete` 承认已通关，推进到下一关并发放一次入关奖励；`Won` 保留全通关状态并标记 `legacyVictory = true`。
+- 单阶段 0 步保底与复活契约：
+  - 第 6～20 关单阶段关卡在 `DropsRemaining == 0 && !fallbackUsed` 时，仅自动消除并计入**当前已在虚线轮廓内的占位方块**（含 4 连/5 连同色扩展），不向空格补块；若仍未填满则判负并保留已计入的 `clearedTargetIndices`。
+  - 全关卡统一复活规则（`TryRevive`）：恢复生命并补充 `ReviveExtraDrops`（+10）次投放；若因封闭死局致死，则**仅填充致死的封闭空格**（不再填满整张轮廓直接通关）；若因步数耗尽/越界/堵口致死，则清掉框外多余块并保留已完成的 `clearedTargetIndices` 继续游玩。
+  - 第 1～5 关多阶段教学关卡维持原保底与复活逻辑不变。
+
 ### 2026-11-19 前五关统一配置迁移
 
 新老账号使用同一份当前关卡文档；关卡改变必须登记明确映射，不能把永久分流当作完成迁移。已有新版前五关存档也属于当前配置，按原状态续局。
@@ -143,7 +158,8 @@ revision 不是配置版本清单。相同 `v5-ordinary-5` 下出现过多套关
 
 | 关卡来源 | 接受的状态与 revision | 配置摘要（当前常量下，前 12 位仅供查阅；代码比较完整摘要） |
 | --- | --- | --- |
-| 当前 `6f8d4730…` 文档 | state v2 / targets-v2，直接续局 | `c050284c9502` |
+| 当前 `79378fde…` 单阶段文档 | state v2 / targets-v2，直接续局 | 由当前常量动态计算 |
+| `6f8d4730…` 冻结源文档（2026-11-20 前） | state v2 / targets-v2，1～5关原样保留，6～20关单阶段迁移 | `c050284c9502` |
 | `6685752e…` 冻结源文档 | state v2 / targets-v2；state v1 / v5-ordinary-6、v5-ordinary-5，再执行前五关映射 | `6383050b0a4e`、`43a8f652b400`、`728da2627383` |
 | `cdce0d6` 冻结的 `e4abb769…` 文档 | state v2 / targets-v2；state v1 / v5-ordinary-6、v5-ordinary-5 | `eacc1ba3b0ab`、`e13770bb89bf`、`89b7d07cdc75` |
 | `8b67208` 冻结的 `fae5521c…` 文档 | state v1 / v5-ordinary-4 | `ce3c31fbcfe9` |

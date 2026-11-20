@@ -77,7 +77,9 @@ namespace Rotation.Battle
                     var position = positions[i];
                     pool.Draw(position, Vector2.one * size * (1 - settings.CellGapRatio), sprite, Color.white);
                 }
-                var item = items?.IsVisible(piece.effectId) == true ? items.Get(piece.effectId) : null; var overlay = item != null ? itemSprites?.Get(item.SpriteName) : null;
+                var item = items?.IsVisible(piece.effectId) == true ? items.Get(piece.effectId) : null;
+                var overlay = item != null ? itemSprites?.Get(item.SpriteName)
+                    : (piece.IsDot ? itemSprites?.Get("square_zuanshi") : null);
                 if (overlay != null) foreach (var position in positions) pool.Draw(position, Vector2.one * size * .72f, overlay, Color.white);
             }
             pool.End();

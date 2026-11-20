@@ -102,7 +102,7 @@ namespace Rotation.Battle
             int shaft = (2 * RotationAxisGeometry.CustomRadius + 1) * (2 * RotationAxisGeometry.CustomRadius + 1) + 1;
             int outline = model.OutlineCapacity; // Four possible edges and at most one fill span per target cell.
             pool.Reserve(checked(2 * (model.BoardCapacity + 32) + outline + outline / 4
-                + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages + 1));
+                + shaft * 8 + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages + outline / 2 + 256));
         }
 
         public void Prewarm(RotationBoardFrame frame)
@@ -110,7 +110,7 @@ namespace Rotation.Battle
             PrepareParticles();
             PrepareContour(frame.Target);
             deadlockGlow.Prewarm(Math.Max(8, contourRuns.Length));
-            int count = fillRows.Count + contourRuns.Length + frame.Axis.Length + 1 + frame.Ghost.Length;
+            int count = fillRows.Count + contourRuns.Length + frame.Axis.Length * 8 + 1 + frame.Ghost.Length + 64;
             for (int i = 0; i < frame.Displayed.Count; i++)
             {
                 var cell = frame.Displayed[i];
@@ -285,6 +285,20 @@ namespace Rotation.Battle
             pool.Begin();
             foreach (var row in fillRows)
                 pool.Draw(Position(row.x + (row.width - 1) * .5f, row.y), new Vector2(row.width * size, size), null, settings.TargetFillColor);
+            if (!fixedDemo && frame.ClearedTargets != null && frame.ClearedTargets.Length > 0)
+                foreach (var clearedCell in frame.ClearedTargets)
+                    pool.Draw(Position(clearedCell.x, clearedCell.y), cellSize, null, new Color(.45f, .95f, 1f, .24f));
+            if (!fixedDemo && frame.Mines != null && frame.Mines.Length > 0)
+            {
+                var mineIcon = itemSprites?.Get("square_baozha");
+                foreach (var m in frame.Mines)
+                {
+                    var pos = Position(m.x, m.y);
+                    pool.DrawHalo(pos, cellSize * 1.56f, new Color(1f, .34f, .24f, .48f));
+                    if (mineIcon != null) pool.Draw(pos, cellSize * .78f, mineIcon, Color.white);
+                    else pool.Draw(pos, cellSize * .58f, null, new Color(1f, .34f, .24f, .94f));
+                }
+            }
             var outlineSprite = settings.OutlineSprite;
             if (outlineSprite != null)
             {
@@ -302,11 +316,11 @@ namespace Rotation.Battle
                         pitch, phase, run.StartTurn, run.EndTurn, revealStart, revealEnd);
                 }
             }
-            var axisSprite = settings.AxisSprite;
+            var shaftArmSprite = settings.ShaftArmSprite;
             var pivotSprite = settings.PivotSprite;
             var pivotInnerSprite = settings.PivotInnerSprite;
             axisPivotImage = axisInnerImage = axisGlowImage = null;
-            if (axisSprite != null || pivotSprite != null)
+            if (shaftArmSprite != null || pivotSprite != null)
             {
                 // Reserve capacity up front, but bind the halo only during success feedback.
                 // Keep it in the board prefix so active-piece suffix refreshes cannot reuse it.
@@ -315,20 +329,29 @@ namespace Rotation.Battle
                 // The whole shaft turns rigidly about the origin together with the settled structure; the inner core counter-rotates.
                 float angle = animation?.Kind == RotationBattleEventKind.Rotate ? (visual != null ? visual.TurnDegrees : 90 * animation.Direction * progress) : 0;
                 float radians = angle * Mathf.Deg2Rad, cos = Mathf.Cos(radians), sin = Mathf.Sin(radians);
+                bool shaftLocked = !fixedDemo && frame.LockedTorqueDrops > 0;
+                bool shaftCw = !fixedDemo && !shaftLocked && frame.IsCwOnly;
+                Color armTint = shaftLocked ? new Color(.78f, .94f, 1f, 1f)
+                    : shaftCw ? new Color(1f, .76f, .52f, 1f) : Color.white;
+                Color pivotTint = shaftLocked ? new Color(.76f, .94f, 1f, 1f)
+                    : shaftCw ? new Color(1f, .64f, .36f, 1f) : Color.white;
                 bool hollow = true;
                 foreach (var cell in frame.Axis)
                 {
                     bool center = cell.x == 0 && cell.y == 0;
                     hollow &= !center;
-                    var sprite = center ? pivotSprite : axisSprite;
                     var pos = Position(cell.x * cos - cell.y * sin, cell.x * sin + cell.y * cos);
-                    if (sprite != null)
+                    if (center)
                     {
-                        var image = pool.Draw(pos, cellSize, sprite, Color.white, angle);
-                        if (center) axisPivotImage = image;
+                        if (shaftLocked) pool.DrawHalo(pos, cellSize * 1.78f, new Color(.40f, .88f, 1f, .58f));
+                        else if (shaftCw) pool.DrawHalo(pos, cellSize * 1.78f, new Color(1f, .54f, .24f, .52f));
+                        if (pivotSprite != null) axisPivotImage = pool.Draw(pos, cellSize, pivotSprite, pivotTint, angle);
+                        if (pivotInnerSprite != null) axisInnerImage = pool.Draw(pos, cellSize, pivotInnerSprite, pivotTint, -angle);
                     }
-                    if (center && pivotInnerSprite != null)
-                        axisInnerImage = pool.Draw(pos, cellSize, pivotInnerSprite, Color.white, -angle);
+                    else if (shaftArmSprite != null)
+                    {
+                        pool.Draw(pos, cellSize, shaftArmSprite, armTint, angle);
+                    }
                 }
                 // Hollow shafts still mark the rotation centre; settled blocks drawn later cover it.
                 if (hollow && pivotSprite != null)
@@ -465,6 +488,11 @@ namespace Rotation.Battle
                 }
                 else DrawBlock(p, cellSize, c.color, Color.white);
                 DrawEffect(p, cellSize, c, alpha: Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.66f, .90f, t)));
+                if (frame.ActiveIsDot && itemSprites != null)
+                {
+                    var dotIcon = itemSprites.Get("square_zuanshi");
+                    if (dotIcon != null) pool.Draw(p, cellSize * .68f, dotIcon, new Color(1f, 1f, 1f, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.55f, .88f, t))));
+                }
                 unitIndex++;
             }
             // A soft core briefly veils the face so the piece appears inside the light.

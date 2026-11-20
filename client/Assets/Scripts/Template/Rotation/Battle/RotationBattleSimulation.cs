@@ -91,6 +91,24 @@ namespace Rotation.Battle
         private long MaxRotatedCoordinate => Math.Max(Math.Max(Math.Abs((long)rules.MinX), Math.Abs((long)rules.MaxX)),
             Math.Max(Math.Abs((long)rules.MinY), Math.Abs((long)rules.MaxY)));
 
+        internal bool LevelAllowsWater(int index)
+            => !IsTutorial && index >= 0 && index < levels.levels.Length
+                && levels.levels[index].AllowsWater(RotationShapes.IsWaterLevel(index));
+        internal bool LevelAllowsCement(int index)
+            => !IsTutorial && index >= 0 && index < levels.levels.Length
+                && levels.levels[index].AllowsCement(RotationShapes.IsCementLevel(index));
+        internal RotationMineCell[] ActiveMines
+        {
+            get
+            {
+                var all = CurrentPhase.mines;
+                if (IsTutorial || all == null || all.Length == 0) return Array.Empty<RotationMineCell>();
+                var list = new List<RotationMineCell>(all.Length);
+                for (int i = 0; i < all.Length; i++)
+                    if (state.triggeredMines == null || !state.triggeredMines.Contains(i)) list.Add(all[i]);
+                return list.ToArray();
+            }
+        }
         public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, uint seed, RotationItemCatalog catalog = null)
         {
             RotationLevelValidator.Validate(document).ThrowIfInvalid();
@@ -101,6 +119,7 @@ namespace Rotation.Battle
             state = new RotationRunState { version = 2, randomState = seed, lives = rules.InitialLives };
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
             SetupOnboardingLevel();
+            SetupLevelInitialBoard();
         }
         public RotationBattleSimulation(RotationLevelDocument document, RotationBattleRules rules, RotationRunState saved, RotationItemCatalog catalog = null)
             : this(document, rules, saved, catalog, false) { }
@@ -169,19 +188,31 @@ namespace Rotation.Battle
             events.Clear();
             if (IsTutorial || state.status != RotationRunStatus.LevelComplete) return false;
             enclosedDeadlockCells = Array.Empty<RotationCell>();
+            bool previousHasCustomDeck = CurrentLevel.HasCustomDeck;
             state.levelIndex++; state.phaseIndex = 0; state.axisTurns = 0;
             InitializeItems();
             rewardId = GrantStageItem();
             state.levelRevives = 0;
-            if (RotationShapes.IsCement(state.nextColor) && !RotationShapes.IsCementLevel(state.levelIndex)
-                || RotationShapes.IsWater(state.nextColor) && !RotationShapes.IsWaterLevel(state.levelIndex))
-            { state.nextColor = null; }
             state.board.Clear(); state.current = state.failedPiece = null; state.extraDrops = 0;
             state.dropsUsed = state.targetProgress = state.chain = state.clearStreak = 0;
             state.clearedTargetIndices.Clear(); InvalidateTargets();
+            state.triggeredMines.Clear();
+            state.dotSpawnCounter = 0;
             state.fallbackUsed = false; state.reason = null; state.status = RotationRunStatus.Playing;
-            UpdateIds(); Spawn();
+            UpdateIds();
+            if (previousHasCustomDeck || CurrentLevel.HasCustomDeck)
+            {
+                state.bag.Clear();
+                state.nextColor = null;
+                state.next = Take();
+            }
+            else if (RotationShapes.IsCement(state.nextColor) && !LevelAllowsCement(state.levelIndex)
+                || RotationShapes.IsWater(state.nextColor) && !LevelAllowsWater(state.levelIndex)
+                || RotationShapes.IsDot(state.next) && !CurrentLevel.AllowsDot)
+            { state.nextColor = null; if (RotationShapes.IsDot(state.next)) state.next = Take(); }
+            Spawn();
             SetupOnboardingLevel();
+            SetupLevelInitialBoard();
             Resolve(); CheckClosedDeadlock(); return true;
         }
         public RotationBoardCell[] ActiveCells() => Cells(state.current);
@@ -194,14 +225,30 @@ namespace Rotation.Battle
             checked { _ = CurrentLevel.Drops + extraDrops; }
             state.extraDrops = extraDrops;
             state.lives = rules.InitialLives;
-            // Preserve the original rewarded-revive benefit before the normal clear/settlement pipeline.
-            var occupied = OccupiedBoard();
-            foreach (var p in CurrentPhase.cells)
+            var before = state.board.Select(c => c.Clone()).ToArray();
+            var inside = new HashSet<RotationCell>(CurrentPhase.cells);
+            var enclosed = FindCurrentEnclosedTargets();
+            var filled = new List<RotationBoardCell>();
+            RotationBoardCell[] cleared = Array.Empty<RotationBoardCell>();
+            if (enclosed.Length > 0)
             {
-                if (occupied.Contains(p)) continue;
-                string color = state.board.FirstOrDefault(c => !c.IsCement && !c.IsWater && Math.Abs(c.x - p.x) + Math.Abs(c.y - p.y) == 1)?.color ?? "O";
-                state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = p.x, y = p.y, color = color });
-                occupied.Add(p);
+                // Fill ONLY the fatal enclosed cells that caused the deadlock instead of auto-filling the whole outline.
+                var occupied = OccupiedBoard();
+                foreach (var p in enclosed)
+                {
+                    if (occupied.Contains(p)) continue;
+                    string color = state.board.FirstOrDefault(c => !c.IsCement && !c.IsWater && !c.IsCrate && Math.Abs(c.x - p.x) + Math.Abs(c.y - p.y) == 1)?.color ?? "O";
+                    var added = new RotationBoardCell { id = state.nextCellId++, x = p.x, y = p.y, color = color };
+                    state.board.Add(added);
+                    filled.Add(added);
+                    occupied.Add(p);
+                }
+            }
+            else
+            {
+                // Non-deadlock losses (out of drops / out of bounds / blocked inlet): clear outside overhang so the player can continue.
+                cleared = state.board.Where(c => !c.IsCement && !inside.Contains(c.Position)).ToArray();
+                if (cleared.Length > 0) RemoveBoardCells(c => !c.IsCement && !inside.Contains(c.Position));
             }
             if (!Valid(state.board, true)) RepackRadially();
             var restored = state.failedPiece?.Clone();
@@ -210,15 +257,20 @@ namespace Rotation.Battle
             var entryCells = new HashSet<RotationCell>(Cells(entry).Select(c => c.Position));
             if (state.board.Any(c => entryCells.Contains(c.Position)))
             {
-                RemoveBoardCells(c => entryCells.Contains(c.Position)); RepackRadially();
+                RemoveBoardCells(c => !c.IsCement && entryCells.Contains(c.Position));
+                if (state.board.Any(c => entryCells.Contains(c.Position))) RepackRadially();
             }
-            RemoveBoardCells(c => entryCells.Contains(c.Position));
+            RemoveBoardCells(c => !c.IsCement && entryCells.Contains(c.Position));
             enclosedDeadlockCells = Array.Empty<RotationCell>();
             state.status = RotationRunStatus.Playing; state.reason = null; state.failedPiece = state.current = null;
             state.chain = state.clearStreak = 0; settlement = Settlement.None; pendingPhase = -1;
+            if (filled.Count > 0)
+                Emit(RotationBattleEventKind.Effect, before, filled, effect: RotationItemEffect.Spread);
+            else if (cleared.Length > 0)
+                Emit(RotationBattleEventKind.Effect, before, cleared, effect: RotationItemEffect.Trim);
             if (!CheckClear())
             {
-                if (restored != null) { state.current = restored; state.pieceSerial++; }
+                if (restored != null && Valid(Cells(restored))) { state.current = restored; state.pieceSerial++; }
                 else Spawn();
             }
             Resolve(); CheckClosedDeadlock();
@@ -231,9 +283,9 @@ namespace Rotation.Battle
             var positions = new List<RotationCell>();
             for (int y = rules.MinY; y <= rules.MaxY; y++)
                 for (int x = rules.MinX; x <= rules.MaxX; x++)
-                    if (!PresentationAxis.Contains(new RotationCell(x, y))) positions.Add(new RotationCell(x, y));
+                    if (!(x == 0 && y == 0) && !PresentationAxis.Contains(new RotationCell(x, y))) positions.Add(new RotationCell(x, y));
             var axis = new HashSet<RotationCell>(PresentationAxis);
-            bool FixedCell(RotationBoardCell c) => c.IsCement && rules.InBounds(c.x, c.y) && !axis.Contains(c.Position);
+            bool FixedCell(RotationBoardCell c) => (c.IsCement || c.IsCrate) && rules.InBounds(c.x, c.y) && !axis.Contains(c.Position);
             var remaining = state.board.Where(c => !FixedCell(c)).ToList();
             var packed = state.board.Where(FixedCell).ToList();
             var reserved = new HashSet<RotationCell>(packed.Select(c => c.Position));
@@ -305,8 +357,8 @@ namespace Rotation.Battle
         }
         private bool RotatePiece()
         {
-            // O is invariant under rotation. Rotating its offsets around (0,0) would shift the square.
-            if (state.current.type == "O") return false;
+            // O and 1x1 dot pieces are invariant under rotation.
+            if (state.current.type == "O" || state.current.IsDot) return false;
             var piece = state.current;
             PrepareCollision();
             foreach (int kick in RotationBattleGeometry.Kicks)
@@ -325,6 +377,16 @@ namespace Rotation.Battle
             }
             return false;
         }
+        private int UnoccupiedRemainingTargetCount()
+        {
+            var remaining = RemainingTargets;
+            if (remaining.Length == 0) return 0;
+            var occupied = OccupiedBoard();
+            int empty = 0;
+            for (int i = 0; i < remaining.Length; i++)
+                if (!occupied.Contains(remaining[i])) empty++;
+            return empty;
+        }
         private double PieceRandom()
         {
             state.randomState = unchecked(state.randomState * 1664525u + 1013904223u);
@@ -333,22 +395,55 @@ namespace Rotation.Battle
         private string Take()
         {
             state.nextColor = null;
+            var level = CurrentLevel;
+            var deck = IsTutorial ? null : level.deck;
+            if (!IsTutorial && deck != null && !deck.IsDefault)
+            {
+                state.dotSpawnCounter++;
+                bool spawnDot = deck.dotInterval > 0 && state.dotSpawnCounter % deck.dotInterval == 0;
+                if (!spawnDot && deck.endgameDotThreshold > 0 && state.board.Count > 0
+                    && state.current?.IsDot != true && !RotationShapes.IsDot(state.next))
+                {
+                    int emptyTargets = UnoccupiedRemainingTargetCount();
+                    if (emptyTargets > 0 && emptyTargets <= deck.endgameDotThreshold)
+                        spawnDot = PieceRandom() < 0.55;
+                }
+                if (spawnDot)
+                {
+                    var palette = deck.colors != null && deck.colors.Length > 0 ? deck.colors : RotationShapes.Types;
+                    state.nextColor = palette[(int)(PieceRandom() * palette.Length)];
+                    return RotationShapes.DotType;
+                }
+            }
             if (!IsTutorial)
             {
-                if (RotationShapes.IsWaterLevel(state.levelIndex))
+                double waterChance = level.WaterChance(RotationShapes.IsWaterLevel(state.levelIndex), RotationShapes.WaterChanceDenominator);
+                double cementChance = level.CementChance(RotationShapes.IsCementLevel(state.levelIndex), RotationShapes.CementChanceDenominator);
+                if (waterChance > 0 && cementChance > 0)
                 {
-                    if (PieceRandom() < 1.0 / RotationShapes.WaterChanceDenominator)
-                        state.nextColor = RotationShapes.WaterColor;
+                    double roll = PieceRandom();
+                    if (roll < waterChance) state.nextColor = RotationShapes.WaterColor;
+                    else if (roll < waterChance + cementChance) state.nextColor = RotationShapes.CementColor;
                 }
-                else if (RotationShapes.IsCementLevel(state.levelIndex))
+                else if (waterChance > 0)
                 {
-                    if (PieceRandom() < 1.0 / RotationShapes.CementChanceDenominator)
-                        state.nextColor = RotationShapes.CementColor;
+                    if (PieceRandom() < waterChance) state.nextColor = RotationShapes.WaterColor;
+                }
+                else if (cementChance > 0)
+                {
+                    if (PieceRandom() < cementChance) state.nextColor = RotationShapes.CementColor;
                 }
             }
             if (state.bag.Count == 0)
             {
-                state.bag.AddRange(RotationShapes.Types);
+                if (deck?.excludeShapes != null && deck.excludeShapes.Length > 0)
+                {
+                    var excluded = new HashSet<string>(deck.excludeShapes, StringComparer.Ordinal);
+                    foreach (var t in RotationShapes.Types)
+                        if (!excluded.Contains(t)) state.bag.Add(t);
+                    if (state.bag.Count == 0) state.bag.AddRange(RotationShapes.Types);
+                }
+                else state.bag.AddRange(RotationShapes.Types);
                 for (int i = state.bag.Count - 1; i > 0; i--)
                 {
                     state.randomState = unchecked(state.randomState * 1664525u + 1013904223u);
@@ -356,7 +451,88 @@ namespace Rotation.Battle
                     string value = state.bag[i]; state.bag[i] = state.bag[j]; state.bag[j] = value;
                 }
             }
-            string type = state.bag[0]; state.bag.RemoveAt(0); return type;
+            string type = state.bag[0]; state.bag.RemoveAt(0);
+            if (state.nextColor == null && deck?.colors != null && deck.colors.Length > 0)
+                state.nextColor = deck.colors[(int)(PieceRandom() * deck.colors.Length)];
+            return type;
+        }
+        private void SetupLevelInitialBoard()
+        {
+            if (IsTutorial || itemDemonstration || deadlockProbe) return;
+            var level = CurrentLevel;
+            if (level.initialBoard != null && level.initialBoard.Length > 0)
+            {
+                var axis = new HashSet<RotationCell>(PresentationAxis);
+                var occupied = new HashSet<RotationCell>(state.board.Select(c => c.Position));
+                foreach (var seed in level.initialBoard)
+                {
+                    var pos = seed.Position;
+                    if (!rules.InBounds(pos.x, pos.y) || axis.Contains(pos) || !occupied.Add(pos)) continue;
+                    state.board.Add(new RotationBoardCell
+                    {
+                        id = state.nextCellId++, x = pos.x, y = pos.y,
+                        color = seed.crate ? RotationShapes.CrateColor : seed.color
+                    });
+                }
+            }
+            var deck = level.deck;
+            if (deck != null && !string.IsNullOrEmpty(deck.firstPieceColor) && state.current != null && !state.current.IsDot)
+                state.current.color = deck.firstPieceColor;
+            EnsureCurrentFitsAfterSeed();
+        }
+        internal bool TriggerMines(IEnumerable<RotationBoardCell> touchedCells)
+        {
+            var mines = CurrentPhase.mines;
+            if (IsTutorial || mines == null || mines.Length == 0 || touchedCells == null) return false;
+            var touched = new HashSet<RotationCell>(touchedCells.Select(c => c.Position));
+            var detonated = new List<int>();
+            for (int i = 0; i < mines.Length; i++)
+            {
+                if (state.triggeredMines.Contains(i)) continue;
+                var m = mines[i];
+                bool hit = touched.Contains(m.Position);
+                if (!hit)
+                {
+                    foreach (var d in RotationBattleGeometry.Neighbours)
+                        if (touched.Contains(new RotationCell(m.x + d.x, m.y + d.y))) { hit = true; break; }
+                }
+                if (hit) detonated.Add(i);
+            }
+            if (detonated.Count == 0) return false;
+            var before = state.board.Select(c => c.Clone()).ToArray();
+            var blastArea = new HashSet<RotationCell>();
+            foreach (int idx in detonated)
+            {
+                state.triggeredMines.Add(idx);
+                var m = mines[idx];
+                for (int dy = -m.radius; dy <= m.radius; dy++)
+                    for (int dx = -m.radius; dx <= m.radius; dx++)
+                    {
+                        var p = new RotationCell(m.x + dx, m.y + dy);
+                        if (rules.InBounds(p.x, p.y)) blastArea.Add(p);
+                    }
+            }
+            state.triggeredMines.Sort();
+            var removed = state.board.Where(c => !c.IsCement && blastArea.Contains(c.Position)).ToArray();
+            RemoveBoardCells(c => !c.IsCement && blastArea.Contains(c.Position));
+            var visualCells = new List<RotationBoardCell>(removed);
+            var existingVisual = new HashSet<RotationCell>(removed.Select(c => c.Position));
+            var inside = new HashSet<RotationCell>(CurrentPhase.cells);
+            var creditedPositions = new List<RotationCell>();
+            foreach (var p in blastArea)
+            {
+                if (inside.Contains(p))
+                {
+                    creditedPositions.Add(p);
+                    if (existingVisual.Add(p))
+                        visualCells.Add(new RotationBoardCell { id = -1, x = p.x, y = p.y, color = "O" });
+                }
+            }
+            int points = ScorePositions(creditedPositions, out var breakdown);
+            Emit(RotationBattleEventKind.Clear, before, visualCells, points: points, effect: RotationItemEffect.Blast,
+                scoreBreakdown: breakdown, clearSource: RotationClearSource.Blast);
+            ScheduleTargetPhase();
+            return true;
         }
         private int EntryHeight(RotationCell[] shape) => Math.Min(SpawnHeight, rules.MaxY - shape.Max(c => c.y));
         private RotationPiece CreateNextPiece()
@@ -389,13 +565,23 @@ namespace Rotation.Battle
             var before = state.board.Select(c => c.Clone()).ToArray();
             if (attached)
             {
+                bool torqueLocked = IsBoardTorqueLocked;
                 state.dropsUsed = checked(state.dropsUsed + 1 + (definition?.Cost ?? 0));
                 foreach (var c in cells) { c.id = state.nextCellId++; state.board.Add(c); }
                 Emit(RotationBattleEventKind.Lock, before, cells);
                 bool compact = ApplyLandingEffect(cells, definition);
-                if (piece.IsWater) Compact();
+                if (TriggerMines(cells)) compact = true;
+                if (piece.IsWater)
+                {
+                    Compact();
+                    if (TriggerMines(state.board.Where(c => c.IsWater))) compact = true;
+                }
                 double meanX = cells.Average(c => (double)c.x);
-                int direction = IsBoardTorqueLocked || definition != null && definition.Effect != RotationItemEffect.Trim && !definition.RetainTorque ? 0 : meanX >= rules.TorqueThreshold ? -1 : meanX <= -rules.TorqueThreshold ? 1 : 0;
+                int direction = torqueLocked || definition != null && definition.Effect != RotationItemEffect.Trim && !definition.RetainTorque
+                    ? 0
+                    : Math.Abs(meanX) >= rules.TorqueThreshold
+                        ? (CurrentLevel.IsCwOnly ? -1 : (meanX >= rules.TorqueThreshold ? -1 : 1))
+                        : 0;
                 if (compact && direction == 0)
                 {
                     settlement = Settlement.Clear;
@@ -445,8 +631,10 @@ namespace Rotation.Battle
             settlement = Settlement.Clear; return true;
         }
         private int Score(RotationBoardCell[] cells, out RotationScoreBreakdown breakdown, bool completePattern = false)
+            => ScorePositions(completePattern ? (IEnumerable<RotationCell>)CurrentPhase.cells : cells.Select(c => c.Position), out breakdown);
+        private int ScorePositions(IEnumerable<RotationCell> positions, out RotationScoreBreakdown breakdown)
         {
-            int count = CreditTargets(completePattern ? (IEnumerable<RotationCell>)CurrentPhase.cells : cells.Select(c => c.Position));
+            int count = CreditTargets(positions);
             if (state.chain == 0) state.clearStreak++;
             state.chain++;
             scoreColorIds.Clear();
@@ -467,10 +655,12 @@ namespace Rotation.Battle
                     {
                         if (!Valid(state.board, true)) { Fail("偏心旋转后的结构超出场地"); return; }
                         if (TutorialStep == RotationTutorialStep.Rotate) state.tutorialStep = RotationTutorialStep.Fill;
-                        if (!CheckClear()) { state.clearStreak = 0; Spawn(); }
+                        if (TriggerMines(state.board.Where(c => !c.IsCrate))) { settlement = Settlement.Clear; continue; }
+                        if (!CheckClear() && !Complete()) { state.clearStreak = 0; Spawn(); }
                         continue;
                     }
                     Compact();
+                    if (TriggerMines(state.board.Where(c => c.IsWater))) { settlement = Settlement.Clear; continue; }
                     // Finish the old outline's clear/compact presentation before revealing the next outline.
                     ApplyTargetPhase();
                     if (!CheckClear() && !Complete() && !CheckDropLimit())
@@ -504,7 +694,7 @@ namespace Rotation.Battle
                 compactOrder.Clear(); compactOrder.AddRange(state.board); compactOrder.Sort(CompactComparison);
                 foreach (var c in compactOrder)
                 {
-                    if (c.IsCement) continue;
+                    if (c.IsCement || c.IsCrate) continue;
                     var horizontal = new RotationCell(-Math.Sign(c.x), 0); var vertical = new RotationCell(0, -Math.Sign(c.y));
                     bool horizontalFirst = Math.Abs(c.x) >= Math.Abs(c.y);
                     bool stepMoved = false;
@@ -585,22 +775,57 @@ namespace Rotation.Battle
             if (state.status == RotationRunStatus.Lost) return true;
             if (!IsTutorial && !state.fallbackUsed)
             {
-                // One refill per level, retained across phase changes, saves and revives.
-                // Keep the v5 insertion/colour order; CheckClear credits only unfinished targets.
+                // One fallback clear per level, retained across phase changes, saves and revives.
                 state.fallbackUsed = true;
                 var inside = new HashSet<RotationCell>(CurrentPhase.cells);
-                string dominant = state.board.Where(c => !c.IsCement && !c.IsWater && inside.Contains(c.Position)).GroupBy(c => c.color)
-                    .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault()
-                    ?? (state.current != null && !state.current.IsCement && !state.current.IsWater ? state.current.color : null) ?? state.next ?? "L";
-                var original = state.board.ToArray(); var occupied = OccupiedBoard();
-                foreach (var p in CurrentPhase.cells)
+                if (CurrentLevel.phases.Length == 1 && !IsOnboardingProtected)
                 {
-                    if (occupied.Contains(p)) continue;
-                    string color = original.FirstOrDefault(c => !c.IsCement && !c.IsWater && Math.Abs(c.x - p.x) + Math.Abs(c.y - p.y) == 1)?.color ?? dominant;
-                    state.board.Add(new RotationBoardCell { x = p.x, y = p.y, id = state.nextCellId++, color = color });
+                    // Single-phase 0-drop fallback: clear only blocks already inside the dashed outline
+                    // (plus connected same-color extensions), without synthesizing blocks into empty cells.
+                    var removed = new HashSet<RotationCell>();
+                    foreach (var c in state.board)
+                        if (!c.IsCement && inside.Contains(c.Position)) removed.Add(c.Position);
+                    if (removed.Count > 0)
+                    {
+                        foreach (var line in RotationBattleGeometry.Lines(state.board, rules.LineMinimum))
+                            if (line.Any(c => inside.Contains(c.Position))) foreach (var c in line) removed.Add(c.Position);
+                        foreach (var group in RotationBattleGeometry.ColorGroups(state.board))
+                            if (RotationBattleGeometry.LogicalBlockCount(group) >= rules.ConnectedMinimum
+                                && group.Any(c => inside.Contains(c.Position)) && group.Any(c => !inside.Contains(c.Position)))
+                                foreach (var c in group) removed.Add(c.Position);
+                    }
+                    var cells = state.board.Where(c => !c.IsCement && removed.Contains(c.Position)).ToArray();
+                    var creditSet = new HashSet<RotationCell>();
+                    foreach (var c in cells) if (inside.Contains(c.Position)) creditSet.Add(c.Position);
+                    foreach (var c in state.board) if (c.IsCement && inside.Contains(c.Position)) creditSet.Add(c.Position);
+                    foreach (var ax in PresentationAxis) if (inside.Contains(ax)) creditSet.Add(ax);
+                    if (cells.Length > 0 || creditSet.Count > 0)
+                    {
+                        var before = state.board.Select(c => c.Clone()).ToArray();
+                        RemoveBoardCells(c => !c.IsCement && removed.Contains(c.Position));
+                        int points = ScorePositions(creditSet, out var breakdown);
+                        state.current = null;
+                        Emit(RotationBattleEventKind.Clear, before, cells, points: points, scoreBreakdown: breakdown, clearSource: RotationClearSource.Fallback);
+                        ScheduleTargetPhase();
+                        settlement = Settlement.Clear;
+                        return true;
+                    }
                 }
-                state.current = null;
-                if (CheckClear(RotationClearSource.Fallback)) return true;
+                else
+                {
+                    string dominant = state.board.Where(c => !c.IsCement && !c.IsWater && !c.IsCrate && inside.Contains(c.Position)).GroupBy(c => c.color)
+                        .OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault()
+                        ?? (state.current != null && !state.current.IsCement && !state.current.IsWater ? state.current.color : null) ?? state.next ?? "L";
+                    var original = state.board.ToArray(); var occupied = OccupiedBoard();
+                    foreach (var p in CurrentPhase.cells)
+                    {
+                        if (occupied.Contains(p)) continue;
+                        string color = original.FirstOrDefault(c => !c.IsCement && !c.IsWater && !c.IsCrate && Math.Abs(c.x - p.x) + Math.Abs(c.y - p.y) == 1)?.color ?? dominant;
+                        state.board.Add(new RotationBoardCell { x = p.x, y = p.y, id = state.nextCellId++, color = color });
+                    }
+                    state.current = null;
+                    if (CheckClear(RotationClearSource.Fallback)) return true;
+                }
             }
             if (!Complete()) Fail("投放次数已用尽"); return true;
         }
@@ -626,9 +851,11 @@ namespace Rotation.Battle
             CancelDeadlockCheck();
             if (IsTutorial || state.status != RotationRunStatus.Playing
                 || state.current == null && !withoutActivePiece) return;
-            bool water = RotationShapes.IsWaterLevel(state.levelIndex);
-            for (int turn = 0; turn < (IsBoardTorqueLocked ? 1 : 4); turn++)
+            bool water = LevelAllowsWater(state.levelIndex);
+            bool permanentlyLocked = IsBoardTorqueLocked && (CurrentLevel.lockTorqueDrops <= 0 || DropsRemaining <= LockedTorqueDropsRemaining);
+            for (int turn = 0; turn < (permanentlyLocked ? 1 : 4); turn++)
                 if (!EnclosedAtOrientation(turn, water, out bool valid) && valid) return;
+            if (HasReachableMineRescue()) return;
             if (HasLandingRescue()) return;
             // Use the search's tool roster so a shovel-only rescue reaches the worker too.
             bool tools = DropsRemaining > 0 && state.current != null && HasOwnedRescueTool();
@@ -731,10 +958,20 @@ namespace Rotation.Battle
             return inBounds && RotationBattleGeometry.HasEnclosedTarget(collision, RemainingTargets,
                 rules, water, enclosureActive, ref enclosureMarks, ref enclosureQueue);
         }
+        private bool HasReachableMineRescue()
+        {
+            if (DropsRemaining <= 0) return false;
+            var mines = CurrentPhase.mines;
+            if (mines == null || mines.Length == 0) return false;
+            for (int i = 0; i < mines.Length; i++)
+                if (state.triggeredMines == null || !state.triggeredMines.Contains(i)) return true;
+            return false;
+        }
         private IEnumerable<DeadlockResult> ClosedInEveryOrientation()
         {
-            bool water = RotationShapes.IsWaterLevel(state.levelIndex);
-            for (int turn = 0; turn < (IsBoardTorqueLocked ? 1 : 4); turn++)
+            bool water = LevelAllowsWater(state.levelIndex);
+            bool permanentlyLocked = IsBoardTorqueLocked && (CurrentLevel.lockTorqueDrops <= 0 || DropsRemaining <= LockedTorqueDropsRemaining);
+            for (int turn = 0; turn < (permanentlyLocked ? 1 : 4); turn++)
             {
                 if (!EnclosedAtOrientation(turn, water, out bool valid) && valid)
                 { yield return DeadlockResult.Open; yield break; }
@@ -884,7 +1121,7 @@ namespace Rotation.Battle
                 foreach (var cell in piece.shape)
                     enclosureActive.Add(new RotationCell(cell.x + piece.x, cell.y + piece.y));
             return RotationBattleGeometry.FindEnclosedTargets(collision, RemainingTargets,
-                rules, RotationShapes.IsWaterLevel(state.levelIndex), enclosureActive, ref enclosureMarks, ref enclosureQueue);
+                rules, LevelAllowsWater(state.levelIndex), enclosureActive, ref enclosureMarks, ref enclosureQueue);
         }
         private void Fail(string reason, RotationCell[] enclosedCells = null)
         { CancelDeadlockCheck(); enclosedDeadlockCells = enclosedCells ?? Array.Empty<RotationCell>(); state.failedPiece = state.current?.Clone(); state.status = RotationRunStatus.Lost; state.current = null; state.reason = reason; Emit(RotationBattleEventKind.Lose, state.board, enclosedCells: enclosedDeadlockCells); }
@@ -932,41 +1169,50 @@ namespace Rotation.Battle
             if (saved == null || saved.version != 2 || saved.levelIndex < 0 || saved.levelIndex >= levels.levels.Length)
                 throw new FormatException("存档关卡或版本无效");
             if (!Enum.IsDefined(typeof(RotationTutorialStep), saved.tutorialStep)) throw new FormatException("新手引导步骤无效");
-            if (saved.levelRevives < 0 || saved.challengeAdCounts < 0) throw new FormatException("存档埋点计数无效");
+            if (saved.levelRevives < 0 || saved.challengeAdCounts < 0 || saved.dotSpawnCounter < 0) throw new FormatException("存档埋点计数无效");
+            if (saved.triggeredMines == null) saved.triggeredMines = new List<int>();
             ValidateItems(saved);
             bool tutorial = saved.tutorialStep != RotationTutorialStep.None;
             var level = tutorial ? TutorialLevel : levels.levels[saved.levelIndex];
             if (saved.axisTurns < 0 || saved.axisTurns > 3 || !level.AxisNeedsOrientation && saved.axisTurns != 0) throw new FormatException("存档转轴方向无效");
             var savedAxis = new HashSet<RotationCell>(level.AxisCells(saved.axisTurns));
-            bool cementUnlocked = !tutorial && RotationShapes.IsCementLevel(saved.levelIndex);
-            bool waterUnlocked = !tutorial && RotationShapes.IsWaterLevel(saved.levelIndex);
+            bool cementUnlocked = !tutorial && level.AllowsCement(RotationShapes.IsCementLevel(saved.levelIndex));
+            bool waterUnlocked = !tutorial && level.AllowsWater(RotationShapes.IsWaterLevel(saved.levelIndex));
+            bool allowDot = !tutorial && level.AllowsDot;
+            bool allowCrate = !tutorial && level.HasCrates;
+            bool customNextColor = !tutorial && (level.deck?.colors?.Length > 0 || !string.IsNullOrEmpty(level.deck?.firstPieceColor) || allowDot);
             if (!string.IsNullOrEmpty(saved.nextColor)
-                    && !(cementUnlocked && RotationShapes.IsCement(saved.nextColor) || waterUnlocked && RotationShapes.IsWater(saved.nextColor))
+                    && !(cementUnlocked && RotationShapes.IsCement(saved.nextColor) || waterUnlocked && RotationShapes.IsWater(saved.nextColor) || customNextColor && RotationShapes.IsType(saved.nextColor))
                 || !cementUnlocked && (saved.current?.IsCement == true || saved.failedPiece?.IsCement == true
                     || saved.board != null && saved.board.Any(c => c?.IsCement == true))
                 || !waterUnlocked && (saved.current?.IsWater == true || saved.failedPiece?.IsWater == true
-                    || saved.board != null && saved.board.Any(c => c?.IsWater == true)))
+                    || saved.board != null && saved.board.Any(c => c?.IsWater == true))
+                || !allowCrate && (saved.board != null && saved.board.Any(c => c?.IsCrate == true)))
                 throw new FormatException("存档特殊方块无效");
             if (saved.phaseIndex < 0 || saved.phaseIndex >= level.phases.Length || saved.levelId != level.id || saved.phaseId != level.phases[saved.phaseIndex].id
                 || saved.board == null || saved.bag == null || saved.bag.Count > 7 || saved.bag.Any(t => !RotationShapes.IsType(t))
-                || !RotationShapes.IsType(saved.next) || saved.lives < 0 || saved.lives > rules.InitialLives
+                || !(RotationShapes.IsType(saved.next) || allowDot && RotationShapes.IsDot(saved.next)) || saved.lives < 0 || saved.lives > rules.InitialLives
                 || saved.totalScore < 0 || saved.levelScore < 0 || saved.targetProgress < 0 || saved.extraDrops < 0
                 || (long)level.Drops + saved.extraDrops > int.MaxValue || saved.dropsUsed < 0 || saved.dropsUsed > (long)level.Drops + saved.extraDrops
                 || saved.chain < 0 || saved.clearStreak < 0 || saved.pieceSerial < 1 || saved.nextCellId < 1
                 || !Enum.IsDefined(typeof(RotationRunStatus), saved.status)) throw new FormatException("存档状态无效");
+            var currentPhase = level.phases[saved.phaseIndex];
+            int mineCount = currentPhase.mines?.Length ?? 0;
+            int prevM = -1;
+            foreach (int mi in saved.triggeredMines) { if (mi <= prevM || mi >= mineCount) throw new FormatException("存档引爆雷索引无效"); prevM = mi; }
             var positions = new HashSet<RotationCell>(); var ids = new HashSet<int>();
             foreach (var cell in saved.board)
                 if (cell == null || (!rules.InBounds(cell.x, cell.y) && (saved.status != RotationRunStatus.Lost
                     || Math.Abs((long)cell.x) > MaxRotatedCoordinate || Math.Abs((long)cell.y) > MaxRotatedCoordinate)) || savedAxis.Contains(cell.Position)
-                    || (!RotationShapes.IsType(cell.color) && !cell.IsCement && !cell.IsWater)
-                    || (cell.IsCement || cell.IsWater) && (cell.mirror || cell.diamondMultiplier != 0 || !string.IsNullOrEmpty(cell.effectId))
+                    || (!RotationShapes.IsType(cell.color) && !cell.IsCement && !cell.IsWater && !cell.IsCrate)
+                    || (cell.IsCement || cell.IsWater || cell.IsCrate) && (cell.mirror || cell.diamondMultiplier != 0 || !string.IsNullOrEmpty(cell.effectId))
                     || cell.id <= 0 || cell.id >= saved.nextCellId || !ids.Add(cell.id) || !positions.Add(cell.Position)) throw new FormatException("存档棋盘无效");
-            if (saved.failedPiece != null && (saved.status != RotationRunStatus.Lost || !ValidPieceShape(saved.failedPiece)))
+            if (saved.failedPiece != null && (saved.status != RotationRunStatus.Lost || !ValidPieceShape(saved.failedPiece, allowDot)))
                 throw new FormatException("存档失败方块无效");
             if (saved.status == RotationRunStatus.Playing)
             {
                 var piece = saved.current;
-                if (piece == null || !ValidPieceShape(piece)
+                if (piece == null || !ValidPieceShape(piece, allowDot)
                     || saved.lives == 0 || saved.dropsUsed >= (long)level.Drops + saved.extraDrops || (!tutorial && TargetsFinished(saved, level)))
                     throw new FormatException("存档当前方块无效");
                 if (Cells(piece).Any(c => !rules.InBounds(c.x, c.y)
@@ -979,8 +1225,11 @@ namespace Rotation.Battle
             ValidateTargets(saved, level);
             ValidateTutorialState(saved);
         }
-        private static bool ValidPieceShape(RotationPiece piece)
+        private static bool ValidPieceShape(RotationPiece piece, bool allowDot = false)
         {
+            if (piece.IsDot)
+                return allowDot && string.IsNullOrEmpty(piece.effectId) && RotationShapes.IsType(piece.color)
+                    && piece.shape != null && piece.shape.Length == 1 && piece.shape[0].Equals(new RotationCell(0, 0));
             bool validColor = (piece.IsCement || piece.IsWater) ? string.IsNullOrEmpty(piece.effectId) : RotationShapes.IsType(piece.color);
             if (!RotationShapes.IsType(piece.type) || !validColor || piece.shape == null || piece.shape.Length != RotationShapes.MaxPieceCells) return false;
             for (int a = 0; a < piece.shape.Length; a++)

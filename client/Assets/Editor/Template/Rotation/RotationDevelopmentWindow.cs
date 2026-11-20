@@ -46,7 +46,7 @@ namespace MiniGameKit.Template.Editor
             if (controller != null)
             {
                 EditorGUILayout.Space();
-                foreach (var entry in RotationPauseEntry.Blocks(controller.DevelopmentLevelIndex))
+                foreach (var entry in controller.DevelopmentSpecialBlocks)
                     using (new EditorGUI.DisabledScope(working || !flow.DevelopmentReady || !controller.DevelopmentReady || controller.Paused))
                         if (GUILayout.Button("下一块设为：" + entry.Name))
                         {

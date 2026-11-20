@@ -44,6 +44,19 @@ namespace Rotation.Battle
                 return cells;
             }
         }
+        internal RotationCell[] ClearedTargets
+        {
+            get
+            {
+                if (IsTutorial || state.clearedTargetIndices == null || state.clearedTargetIndices.Count == 0)
+                    return Array.Empty<RotationCell>();
+                EnsureTargets();
+                var cells = new RotationCell[state.clearedTargetIndices.Count];
+                for (int i = 0; i < state.clearedTargetIndices.Count; i++)
+                    cells[i] = targetPhase.cells[state.clearedTargetIndices[i]];
+                return cells;
+            }
+        }
         private int CreditTargets(IEnumerable<RotationCell> positions)
         {
             if (IsTutorial) return 0;
@@ -72,7 +85,9 @@ namespace Rotation.Battle
         {
             if (pendingPhase < 0 || IsTutorial || state.status != RotationRunStatus.Playing) return;
             state.phaseIndex = pendingPhase; pendingPhase = -1;
-            state.clearedTargetIndices.Clear(); InvalidateTargets(); UpdateIds();
+            state.clearedTargetIndices.Clear();
+            state.triggeredMines?.Clear();
+            InvalidateTargets(); UpdateIds();
             SetupOnboardingFollowUp();
             Emit(RotationBattleEventKind.Phase, state.board);
         }
@@ -118,6 +133,7 @@ namespace Rotation.Battle
             if (grantEntryReward) worker.GrantStageItem();
             worker.UpdateIds(); worker.state.next = worker.Take(); worker.Spawn();
             worker.SetupOnboardingLevel();
+            worker.SetupLevelInitialBoard();
             worker.ValidateState(worker.state);
             return worker.state;
         }

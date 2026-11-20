@@ -21,6 +21,7 @@ namespace Rotation.Battle
         [NonSerialized] internal bool scoreColorBonus;
         public bool IsCement => RotationShapes.IsCement(color);
         public bool IsWater => RotationShapes.IsWater(color);
+        public bool IsCrate => RotationShapes.IsCrate(color);
         public RotationCell Position => new RotationCell(x, y);
         public RotationBoardCell Clone() => (RotationBoardCell)MemberwiseClone();
     }
@@ -35,6 +36,7 @@ namespace Rotation.Battle
         public RotationCell[] shape;
         public bool IsCement => RotationShapes.IsCement(color);
         public bool IsWater => RotationShapes.IsWater(color);
+        public bool IsDot => RotationShapes.IsDot(type);
         public RotationPiece Clone() => new RotationPiece
         { type = type, color = color, x = x, y = y, shape = (RotationCell[])shape.Clone(), effectId = effectId };
     }
@@ -61,6 +63,8 @@ namespace Rotation.Battle
         public int lives, dropsUsed;
         public int targetProgress;
         public List<int> clearedTargetIndices = new List<int>();
+        public List<int> triggeredMines = new List<int>();
+        public int dotSpawnCounter;
         // An old final victory is retained without fabricating a history of target clears.
         public bool legacyVictory;
         public int extraDrops;
@@ -82,6 +86,7 @@ namespace Rotation.Battle
             var result = (RotationRunState)MemberwiseClone();
             result.bag = new List<string>(bag);
             result.clearedTargetIndices = clearedTargetIndices == null ? null : new List<int>(clearedTargetIndices);
+            result.triggeredMines = triggeredMines == null ? new List<int>() : new List<int>(triggeredMines);
             result.board = board.Select(c => c.Clone()).ToList();
             result.inventory = inventory?.Select(i => i?.Clone()).ToList() ?? new List<RotationInventoryEntry>();
             result.current = current?.Clone();
@@ -198,12 +203,17 @@ namespace Rotation.Battle
         public const int WaterChanceDenominator = 14;
         public const string CementColor = "cement";
         public const string WaterColor = "water";
+        public const string CrateColor = "crate";
+        public const string DotType = "D";
         public static bool IsCementLevel(int levelIndex) => levelIndex >= CementUnlockLevelIndex && levelIndex < WaterUnlockLevelIndex;
         public static bool IsWaterLevel(int levelIndex) => levelIndex >= WaterUnlockLevelIndex;
         public static bool IsCement(string color) => color == CementColor;
         public static bool IsWater(string color) => color == WaterColor;
+        public static bool IsCrate(string color) => color == CrateColor;
+        public static bool IsDot(string type) => type == DotType;
         // This order is part of the v5 seeded seven-bag protocol.
         public static readonly string[] Types = { "I", "O", "T", "L", "J", "S", "Z" };
+        private static readonly RotationCell[] DotCells = { new RotationCell(0, 0) };
         private static readonly RotationCell[][] Cells =
         {
             Make(-1,0, 0,0, 1,0, 2,0), Make(0,0, 1,0, 0,1, 1,1),
@@ -212,11 +222,13 @@ namespace Rotation.Battle
             Make(-1,1, 0,1, 0,0, 1,0)
         };
         public static bool IsType(string type) => Array.IndexOf(Types, type) >= 0;
+        public static bool IsPieceType(string type) => IsType(type) || IsDot(type);
         public static RotationCell[] Get(string type)
             => (RotationCell[])SharedShape(type).Clone();
         // Presentation-only lookup. Gameplay pieces always own their mutable shape via Get/Clone.
         internal static RotationCell[] SharedShape(string type)
         {
+            if (IsDot(type)) return DotCells;
             int index = Array.IndexOf(Types, type);
             if (index < 0) throw new ArgumentException("Unknown Rotation shape: " + type);
             return Cells[index];

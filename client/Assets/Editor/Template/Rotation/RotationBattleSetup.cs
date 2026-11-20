@@ -58,6 +58,9 @@ namespace MiniGameKit.Template.Editor
                 if (presentation == null) throw new InvalidOperationException("Battle presentation asset is missing.");
                 var visualFields = new SerializedObject(presentation);
                 Set(visualFields, "axisSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_center.png"));
+                Set(visualFields, "shaftArmSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_axis.png"));
+                Set(visualFields, "cementSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_cement.png"));
+                Set(visualFields, "crateSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_crate.png"));
                 Set(visualFields, "pivotSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_gear.png"));
                 Set(visualFields, "pivotInnerSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_gear_inner.png"));
                 Set(visualFields, "waterSprite", AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_water.png"));

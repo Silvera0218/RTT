@@ -8,6 +8,7 @@ namespace Rotation.Battle
 {
     public sealed partial class RotationBattleSimulation
     {
+        internal Rotation.Levels.RotationLevelDocument DevelopmentLevels => levels;
         public void DevelopmentSetAllItems(bool includeLegacy = false)
         {
             if (IsTutorial) throw new InvalidOperationException("请先从工具中进入正式关卡。");
@@ -26,13 +27,15 @@ namespace Rotation.Battle
             enclosedDeadlockCells = Array.Empty<Levels.RotationCell>();
             catalog.DeveloperItemsEnabled = includeLegacy;
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
+            SetupOnboardingLevel();
+            SetupLevelInitialBoard();
             if (allItems) DevelopmentSetAllItems(includeLegacy);
             ValidateState(state);
         }
 
         public void DevelopmentSetNextBlock(RotationPauseBlock block)
         {
-            if (IsTutorial || !RotationPauseEntry.IsAvailable(block, state.levelIndex))
+            if (IsTutorial || !RotationPauseEntry.IsAvailable(block, levels, state.levelIndex))
                 throw new InvalidOperationException("当前关卡不会投放该特殊方块。");
             state.next = "O";
             state.nextColor = block == RotationPauseBlock.Cement ? RotationShapes.CementColor
@@ -46,6 +49,7 @@ namespace Rotation.Battle
         public bool DevelopmentCanRestart => !disposed && !Busy && !itemAdPending;
         public bool DevelopmentReady => DevelopmentCanRestart && !IsTutorial;
         public int DevelopmentLevelIndex => model.PresentationState.levelIndex;
+        public RotationPauseEntry[] DevelopmentSpecialBlocks => RotationPauseEntry.Blocks(model.DevelopmentLevels, model.PresentationState.levelIndex);
         public bool DevelopmentCanUse(string id) => DevelopmentReady && !Paused && model.CanUseItem(id);
         public bool DevelopmentUse(string id) => DevelopmentCanUse(id) && ApplyItem(id, true);
         public int DevelopmentCount(string id) => model.ItemCount(id);

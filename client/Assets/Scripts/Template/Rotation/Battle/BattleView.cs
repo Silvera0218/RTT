@@ -50,6 +50,8 @@ namespace Rotation.Battle
         private Material hudTextMaterial;
         private int renderedStage = -1, renderedPhase = -1, renderedPhaseCount = -1;
         private int renderedAimDigits = -1, renderedCurState = -1;
+        private RotationSoundReactiveGraphic skyGraphic;
+        private int renderedSkyTheme = -1;
         private float barRightEdgeX = 354f;
 
         private struct RectState
@@ -163,7 +165,9 @@ namespace Rotation.Battle
             ApplyBattleHudUxLayout(owner.IsTutorial);
             board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 5);
             if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
-            if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation);
+            if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation, owner.Items, ItemSprites);
+            if (skyGraphic == null) skyGraphic = GetComponentInChildren<RotationSoundReactiveGraphic>(true);
+            renderedSkyTheme = -1;
             if (pauseButton != null) pauseButton.onClick.AddListener(Pause);
             if (commandButtons != null) foreach (var button in commandButtons) if (button != null)
             {
@@ -511,14 +515,20 @@ namespace Rotation.Battle
                         : curState == 2 ? new Color(1f, .97f, .80f, 1f) : Color.white;
                 }
             }
+            if (skyGraphic != null && (!hudReady || renderedSkyTheme != model.LevelSkyTheme))
+            {
+                renderedSkyTheme = model.LevelSkyTheme;
+                skyGraphic.SetSkyTheme(renderedSkyTheme);
+            }
             if (stageBadge != null && !model.IsTutorial)
             {
                 int phaseCount = model.PhaseCount;
                 if (!hudReady || renderedStage != state.levelIndex || renderedPhase != state.phaseIndex || renderedPhaseCount != phaseCount)
                 {
-                    stageBadge.text = phaseCount > 1
-                        ? "第 " + (state.levelIndex + 1) + " 关 · " + (state.phaseIndex + 1) + "/" + phaseCount
-                        : "第 " + (state.levelIndex + 1) + " 关";
+                    if (phaseCount > 1) { stageBadge.enableAutoSizing = false; stageBadge.fontSize = 46f; stageBadge.text = "第 " + (state.levelIndex + 1) + " 关 · " + (state.phaseIndex + 1) + "/" + phaseCount; }
+                    else { stageBadge.enableAutoSizing = true; stageBadge.fontSizeMin = 28f; stageBadge.fontSizeMax = 44f; stageBadge.text = model.LevelDisplayName; }
+
+
                     renderedStage = state.levelIndex;
                     renderedPhase = state.phaseIndex;
                     renderedPhaseCount = phaseCount;
@@ -646,6 +656,7 @@ namespace Rotation.Battle
         {
             if (hudReady && dropCount != null) dropCount.color = dropNormalColor;
             ResetDropCountShake(); hudReady = false;
+            renderedSkyTheme = -1; skyGraphic?.SetSkyTheme(0);
             rewardSlot = -1;
             pauseButton?.onClick.RemoveListener(Pause);
             if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.Clear();
