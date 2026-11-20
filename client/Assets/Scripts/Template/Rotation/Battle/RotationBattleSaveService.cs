@@ -478,7 +478,8 @@ namespace Rotation.Battle
             bool committed = false;
             try
             {
-                if (!model.TryRevive()) return false;
+                if (!model.TryRevive() || model.Status == RotationRunStatus.Lost)
+                { LastError = "复活后仍无法继续，已保留原对局和本次广告资格。"; return false; }
                 committed = Save(model.Snapshot);
                 return committed;
             }

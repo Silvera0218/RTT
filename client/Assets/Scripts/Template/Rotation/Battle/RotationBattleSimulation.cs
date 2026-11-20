@@ -26,7 +26,7 @@ namespace Rotation.Battle
         private int[] enclosureQueue = Array.Empty<int>();
         private readonly List<RotationCell> enclosureActive = new List<RotationCell>(RotationShapes.MaxPieceCells);
         private RotationBattleSimulation deadlockWorker;
-        private enum DeadlockResult { Pending, Open, Closed, TrimRescue, BombRescue, RefillRescue }
+        private enum DeadlockResult { Pending, Open, Closed, Unknown, TrimRescue, BombRescue, RefillRescue }
         private IEnumerator<DeadlockResult> deadlockSearch;
         private HashSet<RotationRunState> closedWaterCache;
         // Complete negative proofs only, shared by immediate advice and the fallback search.
@@ -247,10 +247,8 @@ namespace Rotation.Battle
             state.lives = rules.InitialLives;
             var before = state.board.Select(c => c.Clone()).ToArray();
             var inside = new HashSet<RotationCell>(CurrentPhase.cells);
-            // The single-phase release must not change the first five lessons' revive reward.
-            bool legacyRevive = state.levelIndex < OnboardingLevelCount;
-            var enclosed = legacyRevive ? CurrentPhase.cells
-                : state.reason == ClosedDeadlockReason ? FindCurrentEnclosedTargets() : Array.Empty<RotationCell>();
+            // All formal levels use the same rescue; onboarding is not an automatic full-fill reward.
+            var enclosed = state.reason == ClosedDeadlockReason ? FindCurrentEnclosedTargets() : Array.Empty<RotationCell>();
             var filled = new List<RotationBoardCell>();
             RotationBoardCell[] cleared = Array.Empty<RotationBoardCell>();
             if (enclosed.Length > 0)
@@ -278,12 +276,8 @@ namespace Rotation.Battle
             if (restored != null) { restored.x = 0; restored.y = EntryHeight(restored.shape); }
             var entry = restored ?? CreateNextPiece();
             var entryCells = new HashSet<RotationCell>(Cells(entry).Select(c => c.Position));
-            if (state.board.Any(c => entryCells.Contains(c.Position)))
-            {
-                RemoveBoardCells(c => (legacyRevive || !c.IsCement) && entryCells.Contains(c.Position));
-                if (legacyRevive || state.board.Any(c => entryCells.Contains(c.Position))) RepackRadially();
-            }
-            RemoveBoardCells(c => (legacyRevive || !c.IsCement) && entryCells.Contains(c.Position));
+            // Repacking cannot move valid cement; handle fixed obstructions by relocating the inlet piece below.
+            RemoveBoardCells(c => !c.IsCement && entryCells.Contains(c.Position));
             enclosedDeadlockCells = Array.Empty<RotationCell>();
             state.status = RotationRunStatus.Playing; state.reason = null; state.failedPiece = state.current = null;
             state.chain = state.clearStreak = 0; settlement = Settlement.None; pendingPhase = -1;
@@ -293,12 +287,30 @@ namespace Rotation.Battle
                 Emit(RotationBattleEventKind.Effect, before, cleared, effect: RotationItemEffect.Trim);
             if (!CheckClear())
             {
-                if (restored != null && Valid(Cells(restored))) { state.current = restored; state.pieceSerial++; }
-                else Spawn();
+                // A fixed inlet obstruction must not discard the failed piece or immediately fail another spawn.
+                if (TryPositionReviveEntry(entry))
+                {
+                    state.current = entry;
+                    if (restored == null) state.next = Take();
+                    state.pieceSerial++;
+                }
+                else Fail("复活后进料口仍被固定方块堵住");
             }
             Resolve(); CheckClosedDeadlock();
             if (state.levelRevives < int.MaxValue) state.levelRevives++;
             return true;
+        }
+        private bool TryPositionReviveEntry(RotationPiece piece)
+        {
+            PrepareCollision();
+            if (Fits(piece.shape, piece.x, piece.y)) return true;
+            // Search only the inlet row, nearest first. Preserve the board and fixed obstacles.
+            for (int offset = 1; offset <= Math.Max(-rules.MinX, rules.MaxX); offset++)
+            {
+                if (Fits(piece.shape, -offset, piece.y)) { piece.x = -offset; return true; }
+                if (Fits(piece.shape, offset, piece.y)) { piece.x = offset; return true; }
+            }
+            return false;
         }
         // v5 On: assign nearest old cells to the innermost positions with stable tie breaking.
         private void RepackRadially()
@@ -875,14 +887,14 @@ namespace Rotation.Battle
             if (IsTutorial || state.status != RotationRunStatus.Playing
                 || state.current == null && !withoutActivePiece) return;
             bool water = LevelAllowsWater(state.levelIndex);
+            bool mines = DropsRemaining > 0 && HasUntriggeredMines();
             bool permanentlyLocked = IsBoardTorqueLocked && (CurrentLevel.lockTorqueDrops <= 0 || DropsRemaining <= LockedTorqueDropsRemaining);
-            for (int turn = 0; turn < (permanentlyLocked ? 1 : 4); turn++)
+            for (int turn = 0; turn < (mines || permanentlyLocked ? 1 : 4); turn++)
                 if (!EnclosedAtOrientation(turn, water, out bool valid) && valid) return;
-            if (HasReachableMineRescue()) return;
             if (HasLandingRescue()) return;
             // Use the search's tool roster so a shovel-only rescue reaches the worker too.
             bool tools = DropsRemaining > 0 && state.current != null && HasOwnedRescueTool();
-            if ((!water || state.board.Count == 0 || DropsRemaining == 0) && !tools)
+            if ((!water || state.board.Count == 0 || DropsRemaining == 0) && !tools && !mines)
             { Fail(ClosedDeadlockReason, FindCurrentEnclosedTargets()); return; }
             // Only the worker's immutable source snapshot is captured, never the live board.
             closedWaterCache = new HashSet<RotationRunState>(DeadlockStateComparer.Water);
@@ -925,7 +937,7 @@ namespace Rotation.Battle
                         RescueHintSlot = result == DeadlockResult.TrimRescue ? 0 : result == DeadlockResult.BombRescue ? 1 : 2;
                         return false;
                     }
-                    if (result == DeadlockResult.Open) return false;
+                    if (result == DeadlockResult.Open || result == DeadlockResult.Unknown) return false;
                     events.Clear(); Fail(ClosedDeadlockReason, FindCurrentEnclosedTargets()); return true;
                 }
                 if ((System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0
@@ -935,6 +947,12 @@ namespace Rotation.Battle
         }
         private IEnumerable<DeadlockResult> SearchClosedDeadlock(bool recommend = false)
         {
+            // Mine rescue needs real reachable moves, not hypothetical board orientations.
+            if (DropsRemaining > 0 && HasUntriggeredMines())
+            {
+                foreach (var result in SearchMineRescue()) yield return result;
+                yield break;
+            }
             if (closedRescueCache != null && closedRescueCache.Contains(state))
             { yield return DeadlockResult.Closed; yield break; }
             foreach (var result in ClosedInEveryOrientation())
@@ -981,9 +999,8 @@ namespace Rotation.Battle
             return inBounds && RotationBattleGeometry.HasEnclosedTarget(collision, RemainingTargets,
                 rules, water, enclosureActive, ref enclosureMarks, ref enclosureQueue);
         }
-        private bool HasReachableMineRescue()
+        private bool HasUntriggeredMines()
         {
-            if (DropsRemaining <= 0) return false;
             var mines = CurrentPhase.mines;
             if (mines == null || mines.Length == 0) return false;
             for (int i = 0; i < mines.Length; i++)
