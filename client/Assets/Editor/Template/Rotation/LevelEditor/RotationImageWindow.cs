@@ -79,9 +79,11 @@ namespace Rotation.LevelEditor
                     }
                     using (new EditorGUILayout.VerticalScope(GUILayout.Width(280)))
                     {
-                        GUILayout.Label("13×13 轮廓预览 · 橙色为转轴及其旋转范围", EditorStyles.miniLabel);
+                        GUILayout.Label("13×13 轮廓预览 · 已自动避开初始转轴与轴心", EditorStyles.miniLabel);
                         Rect rect = GUILayoutUtility.GetRect(260, 260);
-                        RotationGridPreview.Draw(rect, RotationLevelEditorStorage.StripAxis(result?.Cells, AxisLevel), null, null, AxisLevel);
+                        var axisArm = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_axis.png");
+                        var pivotSp = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/YooAssets/DefaultPackage/UI/Block/sq_gear.png");
+                        RotationGridPreview.Draw(rect, RotationLevelEditorStorage.StripAxis(result?.Cells, AxisLevel), null, axisArm, AxisLevel, 0, false, pivotSp);
                     }
                 }
                 var metrics = RotationContourGenerator.ComputeMetrics(result?.Cells);

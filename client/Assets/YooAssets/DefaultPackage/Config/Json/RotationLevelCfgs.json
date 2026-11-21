@@ -3039,12 +3039,6 @@
             },
             "initialBoard": [
                 {
-                    "x": -2,
-                    "y": 2,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
                     "x": -1,
                     "y": 2,
                     "color": "crate",
@@ -3057,14 +3051,26 @@
                     "crate": true
                 },
                 {
-                    "x": 2,
-                    "y": 2,
+                    "x": -1,
+                    "y": 1,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": -2,
-                    "y": -2,
+                    "x": 1,
+                    "y": 1,
+                    "color": "crate",
+                    "crate": true
+                },
+                {
+                    "x": -1,
+                    "y": -1,
+                    "color": "crate",
+                    "crate": true
+                },
+                {
+                    "x": 1,
+                    "y": -1,
                     "color": "crate",
                     "crate": true
                 },
@@ -3076,12 +3082,6 @@
                 },
                 {
                     "x": 1,
-                    "y": -2,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
-                    "x": 2,
                     "y": -2,
                     "color": "crate",
                     "crate": true
@@ -3267,20 +3267,14 @@
             },
             "initialBoard": [
                 {
-                    "x": -2,
-                    "y": 2,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
                     "x": -3,
                     "y": 1,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": 3,
-                    "y": 1,
+                    "x": -3,
+                    "y": 0,
                     "color": "crate",
                     "crate": true
                 },
@@ -3292,13 +3286,19 @@
                 },
                 {
                     "x": 3,
-                    "y": -1,
+                    "y": 1,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": 2,
-                    "y": -2,
+                    "x": 3,
+                    "y": 0,
+                    "color": "crate",
+                    "crate": true
+                },
+                {
+                    "x": 3,
+                    "y": -1,
                     "color": "crate",
                     "crate": true
                 }
@@ -3508,25 +3508,25 @@
             },
             "initialBoard": [
                 {
-                    "x": -2,
+                    "x": -1,
                     "y": 2,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": 2,
+                    "x": 1,
                     "y": 2,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": -2,
+                    "x": -1,
                     "y": -2,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": 2,
+                    "x": 1,
                     "y": -2,
                     "color": "crate",
                     "crate": true
@@ -3766,26 +3766,26 @@
             },
             "initialBoard": [
                 {
-                    "x": -2,
-                    "y": 2,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
-                    "x": 2,
-                    "y": 2,
+                    "x": -3,
+                    "y": 0,
                     "color": "crate",
                     "crate": true
                 },
                 {
                     "x": -2,
-                    "y": -2,
+                    "y": -1,
+                    "color": "crate",
+                    "crate": true
+                },
+                {
+                    "x": 3,
+                    "y": 0,
                     "color": "crate",
                     "crate": true
                 },
                 {
                     "x": 2,
-                    "y": -2,
+                    "y": -1,
                     "color": "crate",
                     "crate": true
                 }
@@ -4398,25 +4398,25 @@
             },
             "initialBoard": [
                 {
-                    "x": -2,
+                    "x": -1,
                     "y": 2,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": 2,
+                    "x": 1,
                     "y": 2,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": -2,
+                    "x": -1,
                     "y": -2,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": 2,
+                    "x": 1,
                     "y": -2,
                     "color": "crate",
                     "crate": true
@@ -4998,6 +4998,16 @@
                         {
                             "x": 0,
                             "y": -2,
+                            "radius": 1
+                        },
+                        {
+                            "x": -2,
+                            "y": 0,
+                            "radius": 1
+                        },
+                        {
+                            "x": 2,
+                            "y": 0,
                             "radius": 1
                         }
                     ]

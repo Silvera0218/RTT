@@ -111,6 +111,13 @@ namespace Rotation.Levels
         public static string Serialize(RotationLevelDocument doc)
         {
             RotationLevelValidator.Validate(doc).ThrowIfInvalid();
+            return SerializeDraft(doc);
+        }
+
+        /// <summary>Deterministic serializer omitting default optional fields without full validation (used for editor drafts/dirty checks).</summary>
+        public static string SerializeDraft(RotationLevelDocument doc)
+        {
+            if (doc == null) return "{\n}\n";
             // Deterministic serializer matching Unity JsonUtility.ToJson(doc, true) + "\n" byte-for-byte
             // for legacy documents, while omitting default-valued optional fields so historical hashes remain invariant.
             var sb = new StringBuilder(16384);
@@ -121,7 +128,7 @@ namespace Rotation.Levels
             sb.Append("[\n");
             for (int i = 0; i < doc.levels.Length; i++)
             {
-                var lv = doc.levels[i];
+                var lv = doc.levels[i] ?? new RotationLevelConfig();
                 sb.Append("        {\n");
                 AppendStringField(sb, 12, "id", lv.id ?? string.Empty, true);
                 AppendStringField(sb, 12, "name", lv.name ?? string.Empty, true);
@@ -139,7 +146,7 @@ namespace Rotation.Levels
                     sb.Append("[\n");
                     for (int j = 0; j < lv.phases.Length; j++)
                     {
-                        var p = lv.phases[j];
+                        var p = lv.phases[j] ?? new RotationPhaseConfig();
                         bool hasMines = p.mines != null && p.mines.Length > 0;
                         Indent(sb, 16); sb.Append("{\n");
                         AppendStringField(sb, 20, "id", p.id ?? string.Empty, true);

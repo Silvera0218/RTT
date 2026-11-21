@@ -55,6 +55,15 @@ Rotation 保存完整续局：棋盘、当前块、预告、随机状态、关�
 
 ## 5. 已登记的迁移
 
+### 2026-11-21 第13～16、19～20关木箱与引爆雷布局修复迁移
+
+- 调整第 13、14、15、16、19 关预置木箱坐标并补齐第 20 关四向对称核心引爆雷，使所有带木箱关卡在初始角度均 100% 处于至少一颗引爆雷的爆炸范围内且保持引爆入口畅通；同步在 `RotationLevelValidator` 中补充木箱未落入雷区与预置块压雷警告。不改第 1～12、17、18 关配置，不改 `ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、`RotationOnboardingLevels.json`、state v2、schema 3 或存档 key。
+- 冻结源：`Assets/Resources/Config/RotationLevelsBeforeCrateMineFix20261121.json`，为修复前实际拼接的完整 20 关，序列化文档摘要 `5db255ac225a83ef28aa60f669d1cde53eb9360d6351db79c492eb33b51f5e43`（`ShortOnboardingLevelHash`）。新文档摘要 `b13a0518b5ac96d9cb90f32701c75049b5f035078b4185bbd837fb62eea06806`（`CrateMineFixLevelHash`），当前常量下完整 configHash `75b288154bb9108f1aaa9f32f9fbf01395e27c16430f429f2e0134c5958ef186`。
+- 迁移规则：
+  - 独立引导档及未改动关卡（第 1～12、17、18 关）完整保留续局（含失败/通关状态）。
+  - 布局改动的 6 关（第 13～16、19、20 关）中，`Playing` / `Lost` 按 `BuildLevelStart` 重建为同关新版开局（保留库存、随机流及广告计数，不重复发入关奖励）；`LevelComplete` 承认已通关，推进到下一关并发放一次入关奖励；`Won` 保留全通关状态并标记 `legacyVictory = true`。
+- 全部已登记历史来源继续经原链到达 `ShortOnboardingLevelHash` 后再转换到当前配置；正式/引导、本地/云端共用 `UpgradeSlots`，不新增备份类型。
+
 ### 2026-11-20 第3关炸弹教学开局布局调整
 
 - 新建/重开第3关时，轮廓内预填20格，右上角留2×2缺口，当前块为O形；8个黄色教学方块全部位于轮廓外。按引导使用炸弹不预先完成轮廓目标，随后一次O形落定实际填满24格，再走原整图消除及通关流程。道具计数、消除判定、进度条、其他关卡规则不变。
@@ -183,7 +192,8 @@ revision 不是配置版本清单。相同 `v5-ordinary-5` 下出现过多套关
 
 | 关卡来源 | 接受的状态与 revision | 配置摘要（当前常量下，前 12 位仅供查阅；代码比较完整摘要） |
 | --- | --- | --- |
-| 当前 `5db255ac…` 教学精简文档 | state v2 / targets-v2，直接续局 | `cc647f0ab8f4` |
+| 当前 `b13a0518…` 木箱/引爆雷修复文档 | state v2 / targets-v2，直接续局 | `75b288154bb9` |
+| `5db255ac…` 教学精简冻结文档（2026-11-21 前） | state v2 / targets-v2，第13～16、19～20关按新版布局迁移，其余保留 | `cc647f0ab8f4` |
 | `79378fde…` 单阶段改版冻结文档 | state v2 / targets-v2，第3～5关已进入第二阶段的局转换为同关通关，其余保留 | `ff9cdf2f78d0` |
 | `6f8d4730…` 冻结源文档（2026-11-20 前） | state v2 / targets-v2，1～5关原样保留，6～20关单阶段迁移 | `c050284c9502` |
 | `6685752e…` 冻结源文档 | state v2 / targets-v2；state v1 / v5-ordinary-6、v5-ordinary-5，再执行前五关映射 | `6383050b0a4e`、`43a8f652b400`、`728da2627383` |

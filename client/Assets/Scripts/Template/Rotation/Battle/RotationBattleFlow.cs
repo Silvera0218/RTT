@@ -69,6 +69,9 @@ namespace Rotation.Battle
             var preShortOnboardingAsset = Resources.Load<TextAsset>("Config/RotationLevelsBeforeShortOnboarding20261120");
             if (preShortOnboardingAsset == null) throw new InvalidOperationException("教学关卡精简历史迁移资源缺失。");
             var preShortOnboardingLevels = RotationLevelJson.Parse(preShortOnboardingAsset.text);
+            var preCrateMineFixAsset = Resources.Load<TextAsset>("Config/RotationLevelsBeforeCrateMineFix20261121");
+            if (preCrateMineFixAsset == null) throw new InvalidOperationException("木箱与引爆雷布局修复迁移资源缺失。");
+            var preCrateMineFixLevels = RotationLevelJson.Parse(preCrateMineFixAsset.text);
             var constants = data.GetContainer<ConstCfgs>();
             items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
                 data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value);
@@ -95,11 +98,11 @@ namespace Rotation.Battle
             saves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
-                preShortOnboardingLevels: preShortOnboardingLevels);
+                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels);
             tutorialSaves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
-                preShortOnboardingLevels: preShortOnboardingLevels);
+                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels);
             return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
         }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)

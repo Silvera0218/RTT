@@ -115,6 +115,8 @@ namespace Rotation.Battle
         private const string OnboardingLevelHash = "6f8d473080bf47dd86d97bb27644b412cfe4604e5ca776e835ef3d58eeab1c3c";
         private const string SinglePhaseLevelHash = "79378fde61c0c0150326fd3e32ac932a1e6f81f10f2338ee8e66ead019b5bf1c";
         private const string ShortOnboardingLevelHash = "5db255ac225a83ef28aa60f669d1cde53eb9360d6351db79c492eb33b51f5e43";
+        private const string CrateMineFixLevelHash = "b13a0518b5ac96d9cb90f32701c75049b5f035078b4185bbd837fb62eea06806";
+        private readonly RotationBattleSaveService preCrateMineFixSource;
         private readonly RotationBattleSaveService preShortOnboardingSource;
         private readonly RotationBattleSaveService preSinglePhaseSource;
         private readonly RotationBattleSaveService preOnboardingSource;
@@ -132,7 +134,8 @@ namespace Rotation.Battle
             RotationLevelDocument levels, RotationBattleRules rules, string ruleValues, RotationItemCatalog catalog = null, bool tutorial = false,
             RotationLevelDocument previousLevels = null, RotationLevelDocument ordinary4Levels = null,
             RotationLevelDocument ordinary5Levels = null, RotationLevelDocument preOnboardingLevels = null,
-            RotationLevelDocument preSinglePhaseLevels = null, RotationLevelDocument preShortOnboardingLevels = null)
+            RotationLevelDocument preSinglePhaseLevels = null, RotationLevelDocument preShortOnboardingLevels = null,
+            RotationLevelDocument preCrateMineFixLevels = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             metadataRoot = fixedAccountKey + ".Rotation.1003.Battle.v1.";
@@ -145,7 +148,17 @@ namespace Rotation.Battle
             legacyHash = Hash(levelValues + "\n" + "v5-ordinary-6" + "\n" + ruleValues);
             previousLegacyHash = Hash(levelValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues);
             configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
-            if (preShortOnboardingLevels != null)
+            if (preCrateMineFixLevels != null)
+            {
+                if (Hash(levelValues) != CrateMineFixLevelHash
+                    || Hash(RotationLevelJson.Serialize(preCrateMineFixLevels)) != ShortOnboardingLevelHash)
+                    throw new FormatException("木箱与引爆雷布局修复迁移的源或目标配置未登记，原存档保留。");
+                currentLevels = levels.Clone();
+                preCrateMineFixSource = new RotationBattleSaveService(store, fixedAccountKey, preCrateMineFixLevels,
+                    rules, ruleValues, catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels,
+                    preOnboardingLevels, preSinglePhaseLevels, preShortOnboardingLevels);
+            }
+            else if (preShortOnboardingLevels != null)
             {
                 if (Hash(levelValues) != ShortOnboardingLevelHash
                     || Hash(RotationLevelJson.Serialize(preShortOnboardingLevels)) != SinglePhaseLevelHash)
@@ -209,7 +222,8 @@ namespace Rotation.Battle
         }
         // Called on immutable decoded snapshots, including acknowledged baselines. No store writes here.
         internal CloudSlot[] UpgradeSlots(CloudSlot[] slots)
-            => preShortOnboardingSource != null ? UpgradeChainedSlots(slots, preShortOnboardingSource, MigrateShortOnboardingState)
+            => preCrateMineFixSource != null ? UpgradeChainedSlots(slots, preCrateMineFixSource, MigrateCrateMineFixState)
+                : preShortOnboardingSource != null ? UpgradeChainedSlots(slots, preShortOnboardingSource, MigrateShortOnboardingState)
                 : preSinglePhaseSource != null ? UpgradeChainedSlots(slots, preSinglePhaseSource, MigrateSinglePhaseState)
                 : preOnboardingSource == null ? UpgradeSlotsCore(slots) : UpgradeOnboardingSlots(slots);
 
@@ -243,6 +257,31 @@ namespace Rotation.Battle
                 new CloudSlot { slot = 0, version = 1, generation = checked(latest.generation + 1), configHash = configHash, state = migrated },
                 new CloudSlot { slot = 1, version = 1, generation = checked(latest.generation + 2), configHash = configHash, state = migrated.Clone() }
             };
+        }
+
+        private RotationRunState MigrateCrateMineFixState(RotationRunState source)
+        {
+            var result = source.Clone();
+            bool modifiedLevel = !tutorial && (source.levelIndex == 12 || source.levelIndex == 13
+                || source.levelIndex == 14 || source.levelIndex == 15
+                || source.levelIndex == 18 || source.levelIndex == 19);
+            if (modifiedLevel)
+            {
+                if (source.status == RotationRunStatus.Won)
+                {
+                    result = validator.BuildLevelStart(source, source.levelIndex, false);
+                    result.current = null;
+                    result.status = RotationRunStatus.Won;
+                    result.legacyVictory = true;
+                }
+                else
+                {
+                    bool advance = source.status == RotationRunStatus.LevelComplete;
+                    result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+                }
+            }
+            validator.ValidateState(result);
+            return result;
         }
 
         private RotationRunState MigrateShortOnboardingState(RotationRunState source)
