@@ -1,6 +1,6 @@
 {
   "name": "MiniGameKit.Template.Rotation.LevelEditor",
   "rootNamespace": "Rotation.LevelEditor",
-  "references": ["MiniGameKit.Template", "UnityEngine.UI"],
+  "references": ["MiniGameKit.Template"],
   "includePlatforms": ["Editor"]
 }

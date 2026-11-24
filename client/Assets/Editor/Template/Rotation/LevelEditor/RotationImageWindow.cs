@@ -10,7 +10,6 @@ namespace Rotation.LevelEditor
     public sealed class RotationImageWindow : EditorWindow
     {
         private RotationLevelEditorWindow owner;
-        private RotationEditorScheme targetScheme;
         private string levelId, phaseId, targetLabel, error, status, sourceName;
         private Texture2D preview;
         private byte[] rgba;
@@ -24,7 +23,6 @@ namespace Rotation.LevelEditor
         {
             var window = GetWindow<RotationImageWindow>("识图工具");
             window.owner = owner; window.levelId = owner.SelectedLevelId; window.phaseId = owner.SelectedPhaseId;
-            window.targetScheme = owner.SelectedScheme;
             window.targetLabel = owner.ImageTargetLabel;
             window.error = window.status = null;
             window.minSize = new Vector2(720, 610);
@@ -129,10 +127,10 @@ namespace Rotation.LevelEditor
                 if (EditorGUI.EndChangeCheck()) Recompute();
             }
             EditorGUILayout.EndScrollView();
-            bool matchesTarget = owner != null && owner.SelectedScheme == targetScheme && owner.MatchesImageTarget(levelId, phaseId);
+            bool matchesTarget = owner != null && owner.MatchesImageTarget(levelId, phaseId);
             EditorGUILayout.LabelField("应用目标", targetLabel ?? "未选择阶段");
             if (owner == null) EditorGUILayout.HelpBox("请先从关卡编辑器打开识图工具", MessageType.Info);
-            else if (!matchesTarget) EditorGUILayout.HelpBox("请从目标方案和阶段重新打开识图工具。图片和参数会保留。", MessageType.Warning);
+            else if (!matchesTarget) EditorGUILayout.HelpBox("选中关卡或阶段已变化，请从目标阶段重新打开识图工具。图片和参数会保留。", MessageType.Warning);
             using (new EditorGUI.DisabledScope(result == null || result.Cells.Length == 0 || !matchesTarget))
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -158,7 +156,7 @@ namespace Rotation.LevelEditor
         {
             if (!owner.ApplyImage(result.Cells, mode, levelId, phaseId, out error)) return;
             if (mode == 1) { Close(); return; }
-            status = mode == 2 ? "已生成整关阶段预览，请在关卡编辑器中查看并采用。" : "当前方案的阶段草稿已更新，可撤销。";
+            status = mode == 2 ? "已生成整关阶段预览，请在关卡编辑器中查看并采用。" : "已更新当前阶段草稿，可撤销；应用此关 / 全部应用后写入正式配置。";
             if (mode == 2) owner.Focus();
         }
         private void Paste()

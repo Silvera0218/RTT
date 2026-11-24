@@ -42,6 +42,10 @@ namespace Rotation.Battle
             CancelClear();
             Service?.ReturnOwner(this);
             score = default;
+            if (Service == null || !showScore) return;
+            // Keep the authored 32-pixel size rather than stretching to the bar height.
+            Service.TryPlay(RotationEffects.ScoreBar,
+                new UIEffectRequest(overlay, ScorePosition(), Vector2.one * 32f, this), out score);
         }
         public void RefreshScore()
         {
@@ -81,7 +85,7 @@ namespace Rotation.Battle
         public void Clear(RotationBattleEvent entry, BoardPresenter board)
         {
             CancelClear();
-            if ((!spineClearBurst && entry.ClearSource != RotationClearSource.Blast) || Service == null || entry.Kind != RotationBattleEventKind.Clear) return;
+            if (!spineClearBurst || Service == null || entry.Kind != RotationBattleEventKind.Clear) return;
             // Spread a bounded budget over the whole clear rather than losing the end of a large cluster.
             int count = Mathf.Min(ClearBurstLimit, entry.Cells.Length);
             var timing = new UIEffectTiming(RotationClearFeedback.BurstSpeed, RotationClearFeedback.HoldAt, RotationClearFeedback.HoldSeconds);

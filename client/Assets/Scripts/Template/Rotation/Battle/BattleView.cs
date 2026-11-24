@@ -48,10 +48,9 @@ namespace Rotation.Battle
         private RotationScoreTrackGraphic trackGraphic;
         private Material hudTextMaterial;
         private int renderedStage = -1, renderedPhase = -1, renderedPhaseCount = -1;
-        private int renderedAimValue = -1, renderedCurState = -1;
+        private int renderedAimDigits = -1, renderedCurState = -1;
         private RotationSoundReactiveGraphic skyGraphic;
         private int renderedSkyTheme = -1;
-        private string renderedSkyTopColor, renderedSkyBottomColor;
         private float barRightEdgeX = 354f;
 
         private struct RectState
@@ -161,7 +160,7 @@ namespace Rotation.Battle
             cellTemplate.gameObject.SetActive(false);
             hudReady = false;
             renderedStage = renderedPhase = renderedPhaseCount = -1;
-            renderedAimValue = renderedCurState = -1;
+            renderedAimDigits = renderedCurState = -1;
             ApplyBattleHudUxLayout(owner.IsTutorial);
             board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 5);
             if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
@@ -265,34 +264,28 @@ namespace Rotation.Battle
             float panelWidth = pauseRect.parent != null && pauseRect.parent.parent is RectTransform panelRect && panelRect.rect.width > 100f
                 ? panelRect.rect.width
                 : 1080f;
+            float pauseX = Mathf.Max(433f, panelWidth * .5f - 107f);
+            pauseRect.anchoredPosition = new Vector2(pauseX, 1011f);
 
-            // Keep PauseBtn cleanly on the right rail next to the bar row (or upper-right rail with clear separation)
-            float pauseX = Mathf.Max(442f, panelWidth * .5f - 82f);
-            pauseRect.anchoredPosition = new Vector2(pauseX, 972f);
-
-            // Centered enlarged progress bar (e.g. 720x68 inner / 740x86 outer on 9:16), leaving a clean gap before PauseBtn on the right
-            // while keeping the bar itself dead-center on x = 0!
-            float maxOuterHalfW = Mathf.Clamp(pauseX - 62f - 24f, 300f, 366f);
+            // Extend the centered bar cleanly across the central corridor (~720 inner / 736 outer on 9:16),
+            // while keeping at least a 26u gap before PauseBtn on narrow 20.6:9 phones.
+            float maxOuterHalfW = Mathf.Clamp(pauseX - 84f - 26f, 323f, 368f);
             float outerW = Mathf.Round(maxOuterHalfW * 2f);
-            float innerW = outerW - 20f;
+            float innerW = outerW - 16f;
             if (progress != null && progress.transform is RectTransform sliderRect)
             {
-                sliderRect.anchoredPosition = new Vector2(0f, 972f);
-                sliderRect.sizeDelta = new Vector2(innerW, 68f);
+                sliderRect.sizeDelta = new Vector2(innerW, 54f);
                 if (sliderRect.Find("Background") is RectTransform bg)
-                    bg.sizeDelta = new Vector2(outerW, 86f);
+                    bg.sizeDelta = new Vector2(outerW, 70f);
             }
+            float newEdgeX = innerW * .5f - 4f;
             if (stageBadge != null)
-                stageBadge.rectTransform.anchoredPosition = new Vector2(0f, 1046f);
-            if (levelScore != null && levelScore.transform.parent is RectTransform scoreGroup)
-                scoreGroup.anchoredPosition = new Vector2(0f, 1046f);
-
-            float newRightEdge = innerW * .5f - 6f;
-            if (!Mathf.Approximately(newRightEdge, barRightEdgeX))
+                stageBadge.rectTransform.anchoredPosition = new Vector2(-newEdgeX, 1024f);
+            if (!Mathf.Approximately(newEdgeX, barRightEdgeX))
             {
-                barRightEdgeX = newRightEdge;
-                renderedAimValue = -1;
-                if (renderedGoal > 0) UpdateScoreTopRightAlignment(renderedGoal);
+                barRightEdgeX = newEdgeX;
+                renderedAimDigits = -1;
+                if (renderedGoal > 0) UpdateScoreRightAlignment(renderedGoal);
             }
         }
         private void ApplyBattleHudUxLayout(bool isTutorial)
@@ -304,15 +297,16 @@ namespace Rotation.Battle
                 return;
             }
 
-            // Clean Visual-Center Top HUD:
-            //   - Header Row (y = 1046): "第 X 关" centered dead-on x = 0; "Cur / Aim" right-aligned above the bar's right end
-            //   - Bar Row    (y =  972): Pure, clean, undivided capsule centered on x = 0; compact PauseBtn on right rail
-            var headerMat = EnsureHudIosTextMaterial();
+            // Mobile-Native Coaxial Top HUD (calibrated for UIRoot 1080x2480 & 9:16..9:20.6 aspect ratios):
+            //   - PauseBtn: 168x168 dynamically locked to rightEdge - 107f (exact same vertical rail as RotateBtn / FastDropBtn / Items)
+            //   - Progress Capsule: Plump 576x54 inner (592x70 outer, 8.4:1 mobile capsule) centered dead-on x = 0 over falling block & board
+            //   - Mobile Typography: 46pt Bold Stage Title (@ -290f) & 58pt/42pt Bold Cur / Aim (@ +290f, matching 56.2pt BlockCount scale)
+            var cleanMat = EnsureHudIosTextMaterial();
 
             if (pauseButton != null && pauseButton.transform is RectTransform pauseRect)
             {
                 pauseRect.anchorMin = pauseRect.anchorMax = pauseRect.pivot = new Vector2(.5f, .5f);
-                pauseRect.sizeDelta = new Vector2(124f, 124f);
+                pauseRect.sizeDelta = new Vector2(168f, 168f);
                 if (pauseButton.targetGraphic != null)
                     pauseButton.targetGraphic.color = Color.white;
                 UpdatePauseRightRailPosition();
@@ -320,8 +314,8 @@ namespace Rotation.Battle
             if (progress != null && progress.transform is RectTransform sliderRect)
             {
                 sliderRect.anchorMin = sliderRect.anchorMax = sliderRect.pivot = new Vector2(.5f, .5f);
-                sliderRect.anchoredPosition = new Vector2(0f, 972f);
-                sliderRect.sizeDelta = new Vector2(712f, 68f);
+                sliderRect.anchoredPosition = new Vector2(0f, 975f);
+                sliderRect.sizeDelta = new Vector2(576f, 54f);
 
                 if (sliderRect.Find("Fill Area") is RectTransform fillArea)
                 {
@@ -335,7 +329,7 @@ namespace Rotation.Battle
                 {
                     bg.anchorMin = bg.anchorMax = bg.pivot = new Vector2(.5f, .5f);
                     bg.anchoredPosition = Vector2.zero;
-                    bg.sizeDelta = new Vector2(732f, 86f);
+                    bg.sizeDelta = new Vector2(592f, 70f);
                     var bgImg = bg.GetComponent<Image>();
                     if (bgImg != null)
                     {
@@ -373,36 +367,35 @@ namespace Rotation.Battle
                 if (stageBadge != null)
                 {
                     var badgeRect = stageBadge.rectTransform;
-                    badgeRect.anchorMin = badgeRect.anchorMax = badgeRect.pivot = new Vector2(.5f, .5f);
-                    badgeRect.anchoredPosition = new Vector2(0f, 1046f);
-                    badgeRect.sizeDelta = new Vector2(420f, 60f);
-                    stageBadge.alignment = TextAlignmentOptions.Center;
-                    stageBadge.fontSize = 42f;
+                    badgeRect.anchorMin = badgeRect.anchorMax = new Vector2(.5f, .5f);
+                    badgeRect.pivot = new Vector2(0f, 0f);
+                    badgeRect.anchoredPosition = new Vector2(-288f, 1024f);
+                    badgeRect.sizeDelta = new Vector2(360f, 62f);
+                    stageBadge.alignment = TextAlignmentOptions.BottomLeft;
+                    stageBadge.fontSize = 46f;
                     stageBadge.fontStyle = FontStyles.Bold;
                     stageBadge.enableAutoSizing = false;
                     stageBadge.enableWordWrapping = false;
                     stageBadge.color = Color.white;
-                    if (headerMat != null) { stageBadge.fontSharedMaterial = headerMat; stageBadge.UpdateMeshPadding(); }
+                    if (cleanMat != null) { stageBadge.fontSharedMaterial = cleanMat; stageBadge.UpdateMeshPadding(); }
                     stageBadge.gameObject.SetActive(true);
                 }
 
-                scoreGroup.SetAsLastSibling();
                 scoreGroup.anchorMin = scoreGroup.anchorMax = scoreGroup.pivot = new Vector2(.5f, .5f);
-                scoreGroup.anchoredPosition = new Vector2(0f, 1046f);
-                scoreGroup.sizeDelta = new Vector2(360f, 60f);
+                scoreGroup.anchoredPosition = new Vector2(0f, 1042f);
+                scoreGroup.sizeDelta = new Vector2(320f, 68f);
 
                 var curRect = levelScore.rectTransform;
                 curRect.anchorMin = curRect.anchorMax = new Vector2(.5f, .5f);
-                curRect.pivot = new Vector2(1f, .5f);
-                curRect.sizeDelta = new Vector2(160f, 60f);
-                levelScore.fontSize = 46f;
+                curRect.pivot = new Vector2(1f, 0f);
+                curRect.sizeDelta = new Vector2(180f, 68f);
+                levelScore.fontSize = 58f;
                 levelScore.fontStyle = FontStyles.Bold;
-                levelScore.alignment = TextAlignmentOptions.Right;
+                levelScore.alignment = TextAlignmentOptions.BottomRight;
                 levelScore.enableAutoSizing = false;
                 levelScore.enableWordWrapping = false;
-                levelScore.raycastTarget = false;
-                levelScore.color = Color.white;
-                if (headerMat != null) { levelScore.fontSharedMaterial = headerMat; levelScore.UpdateMeshPadding(); }
+                levelScore.color = new Color(1f, 1f, 1f, .94f);
+                if (cleanMat != null) { levelScore.fontSharedMaterial = cleanMat; levelScore.UpdateMeshPadding(); }
 
                 if (cachedSlashText == null)
                 {
@@ -412,48 +405,44 @@ namespace Rotation.Battle
                 if (cachedSlashText != null)
                 {
                     var slashRect = cachedSlashText.rectTransform;
-                    slashRect.anchorMin = slashRect.anchorMax = slashRect.pivot = new Vector2(.5f, .5f);
-                    slashRect.sizeDelta = new Vector2(24f, 52f);
-                    cachedSlashText.fontSize = 32f;
+                    slashRect.anchorMin = slashRect.anchorMax = new Vector2(.5f, .5f);
+                    slashRect.pivot = new Vector2(.5f, 0f);
+                    slashRect.sizeDelta = new Vector2(28f, 56f);
+                    cachedSlashText.fontSize = 36f;
                     cachedSlashText.fontStyle = FontStyles.Bold;
-                    cachedSlashText.alignment = TextAlignmentOptions.Center;
+                    cachedSlashText.alignment = TextAlignmentOptions.Bottom;
                     cachedSlashText.enableAutoSizing = false;
                     cachedSlashText.enableWordWrapping = false;
-                    cachedSlashText.raycastTarget = false;
-                    cachedSlashText.color = new Color(.90f, .96f, 1f, .84f);
-                    if (headerMat != null) { cachedSlashText.fontSharedMaterial = headerMat; cachedSlashText.UpdateMeshPadding(); }
+                    cachedSlashText.color = new Color(.88f, .96f, 1f, .78f);
+                    if (cleanMat != null) { cachedSlashText.fontSharedMaterial = cleanMat; cachedSlashText.UpdateMeshPadding(); }
                 }
 
                 var aimRect = goalScore.rectTransform;
                 aimRect.anchorMin = aimRect.anchorMax = new Vector2(.5f, .5f);
-                aimRect.pivot = new Vector2(1f, .5f);
-                aimRect.sizeDelta = new Vector2(130f, 56f);
-                goalScore.fontSize = 36f;
+                aimRect.pivot = new Vector2(1f, 0f);
+                aimRect.sizeDelta = new Vector2(140f, 58f);
+                goalScore.fontSize = 42f;
                 goalScore.fontStyle = FontStyles.Bold;
-                goalScore.alignment = TextAlignmentOptions.Right;
+                goalScore.alignment = TextAlignmentOptions.BottomRight;
                 goalScore.enableAutoSizing = false;
                 goalScore.enableWordWrapping = false;
-                goalScore.raycastTarget = false;
-                goalScore.color = new Color(.94f, .98f, 1f, .92f);
-                if (headerMat != null) { goalScore.fontSharedMaterial = headerMat; goalScore.UpdateMeshPadding(); }
+                goalScore.color = new Color(.94f, .98f, 1f, .94f);
+                if (cleanMat != null) { goalScore.fontSharedMaterial = cleanMat; goalScore.UpdateMeshPadding(); }
 
-                if (pauseButton != null) pauseButton.transform.SetAsLastSibling();
                 UpdatePauseRightRailPosition();
-                renderedAimValue = -1;
+                UpdateScoreRightAlignment(renderedGoal > 0 ? renderedGoal : 24);
             }
         }
-        private void UpdateScoreTopRightAlignment(int aim)
+        private void UpdateScoreRightAlignment(int aim)
         {
-            if (aim == renderedAimValue) return;
-            renderedAimValue = aim;
-            float rightX = barRightEdgeX;
-            float wAim = goalScore != null && goalScore.preferredWidth > 8f
-                ? goalScore.preferredWidth
-                : (aim < 10 ? 22f : aim < 100 ? 44f : 66f);
-            const float gap = 20f;
-            if (goalScore != null) goalScore.rectTransform.anchoredPosition = new Vector2(rightX, -3f);
-            if (cachedSlashText != null) cachedSlashText.rectTransform.anchoredPosition = new Vector2(rightX - wAim - gap * .5f, -2f);
-            if (levelScore != null) levelScore.rectTransform.anchoredPosition = new Vector2(rightX - wAim - gap, 0f);
+            int dAim = aim < 10 ? 1 : aim < 100 ? 2 : 3;
+            if (dAim == renderedAimDigits) return;
+            renderedAimDigits = dAim;
+            float rightEdgeX = barRightEdgeX;
+            float wAim = dAim * 24.5f;
+            if (goalScore != null) goalScore.rectTransform.anchoredPosition = new Vector2(rightEdgeX, -18f);
+            if (cachedSlashText != null) cachedSlashText.rectTransform.anchoredPosition = new Vector2(rightEdgeX - wAim - 14f, -17f);
+            if (levelScore != null) levelScore.rectTransform.anchoredPosition = new Vector2(rightEdgeX - wAim - 28f, -20f);
         }
         internal void Prewarm(RotationBattleSimulation model)
         {
@@ -511,32 +500,29 @@ namespace Rotation.Battle
             if (dropCount != null && (!hudReady || renderedDrops != model.DropsRemaining)) ShowDropCount(model.DropsRemaining);
             if (!model.IsTutorial)
             {
-                UpdateScoreTopRightAlignment(model.Goal);
-                int curState = displayedLevel >= model.Goal ? 2 : 1;
+                UpdateScoreRightAlignment(model.Goal);
+                int curState = displayedLevel <= 0 ? 0 : displayedLevel >= model.Goal ? 2 : 1;
                 if (levelScore != null && curState != renderedCurState)
                 {
                     renderedCurState = curState;
-                    levelScore.color = curState == 2 ? new Color(1f, .97f, .82f, 1f) : Color.white;
+                    levelScore.color = curState == 0 ? new Color(1f, 1f, 1f, .94f)
+                        : curState == 2 ? new Color(1f, .97f, .80f, 1f) : Color.white;
                 }
             }
-            if (skyGraphic != null && (!hudReady || renderedSkyTheme != model.LevelSkyTheme
-                || renderedSkyTopColor != model.LevelSkyTopColor || renderedSkyBottomColor != model.LevelSkyBottomColor))
+            if (skyGraphic != null && (!hudReady || renderedSkyTheme != model.LevelSkyTheme))
             {
                 renderedSkyTheme = model.LevelSkyTheme;
-                renderedSkyTopColor = model.LevelSkyTopColor;
-                renderedSkyBottomColor = model.LevelSkyBottomColor;
-                skyGraphic.SetSkyTheme(renderedSkyTheme, renderedSkyTopColor, renderedSkyBottomColor);
+                skyGraphic.SetSkyTheme(renderedSkyTheme);
             }
             if (stageBadge != null && !model.IsTutorial)
             {
                 int phaseCount = model.PhaseCount;
                 if (!hudReady || renderedStage != state.levelIndex || renderedPhase != state.phaseIndex || renderedPhaseCount != phaseCount)
                 {
-                    stageBadge.enableAutoSizing = false;
-                    stageBadge.fontSize = 46f;
-                    stageBadge.text = phaseCount > 1
-                        ? "第 " + (state.levelIndex + 1) + " 关 · " + (state.phaseIndex + 1) + "/" + phaseCount
-                        : "第 " + (state.levelIndex + 1) + " 关";
+                    if (phaseCount > 1) { stageBadge.enableAutoSizing = false; stageBadge.fontSize = 46f; stageBadge.text = "第 " + (state.levelIndex + 1) + " 关 · " + (state.phaseIndex + 1) + "/" + phaseCount; }
+                    else { stageBadge.enableAutoSizing = true; stageBadge.fontSizeMin = 28f; stageBadge.fontSizeMax = 44f; stageBadge.text = model.LevelDisplayName; }
+
+
                     renderedStage = state.levelIndex;
                     renderedPhase = state.phaseIndex;
                     renderedPhaseCount = phaseCount;
@@ -634,10 +620,6 @@ namespace Rotation.Battle
             board?.PlayClearDots(entry); effects.Clear(entry, board);
             if (controller?.IsTutorial != true) scoreFeedback.BeginClear(entry, board, presentation);
         }
-        public void PlayPhaseEffects(RotationBattleEvent entry)
-        {
-            board?.PlayPhaseDots(entry);
-        }
         internal void FollowClearEffects() => effects.FollowClear(board);
         public void ShowTutorialCompletionRetry() => tutorial.ShowCompletionRetry();
         public void ShowTutorialInputRetry() => tutorial.ShowInputRetry();
@@ -666,7 +648,6 @@ namespace Rotation.Battle
             if (hudReady && dropCount != null) dropCount.color = dropNormalColor;
             ResetDropCountShake(); hudReady = false;
             renderedSkyTheme = -1; skyGraphic?.SetSkyTheme(0);
-            renderedSkyTopColor = renderedSkyBottomColor = null;
             rewardSlot = -1;
             pauseButton?.onClick.RemoveListener(Pause);
             if (itemSlots != null) foreach (var slot in itemSlots) if (slot != null) slot.Clear();

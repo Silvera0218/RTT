@@ -2,16 +2,13 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using MiniGameKit;
-using MiniGameKit.Core;
-using Rotation.Levels;
 using UnityEngine;
 
 namespace Rotation.Battle
 {
     public sealed partial class RotationBattleSimulation
     {
-        internal RotationLevelDocument DevelopmentLevels => levels;
+        internal Rotation.Levels.RotationLevelDocument DevelopmentLevels => levels;
         public void DevelopmentSetAllItems(bool includeLegacy = false)
         {
             if (IsTutorial) throw new InvalidOperationException("请先从工具中进入正式关卡。");
@@ -27,7 +24,7 @@ namespace Rotation.Battle
             state = new RotationRunState { version = 2, randomState = seed, lives = rules.InitialLives,
                 levelIndex = index };
             events.Clear(); settlement = Settlement.None; pendingPhase = -1; resolving = false;
-            enclosedDeadlockCells = Array.Empty<RotationCell>();
+            enclosedDeadlockCells = Array.Empty<Levels.RotationCell>();
             catalog.DeveloperItemsEnabled = includeLegacy;
             InitializeItems(); UpdateIds(); state.next = Take(); Spawn();
             SetupOnboardingLevel();
@@ -86,62 +83,13 @@ namespace Rotation.Battle
 
     public sealed partial class RotationBattleFlow
     {
-        private RotationLevelDocument devMainlineLevels;
-        private RotationBattleSaveService devMainlineSaves, devMainlineTutorialSaves;
-        private string devRulesSignature;
-        private string devSchemeId = "Main";
-
         public static RotationBattleFlow DevelopmentActive { get; private set; }
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetDevelopmentSession() => DevelopmentActive = null;
         public bool DevelopmentReady => !disposed && !entering && !dialog && !settingOpen && main != null
             && (controller == null || controller.DevelopmentCanRestart);
         public RotationBattleController DevelopmentController => controller;
-        public string DevelopmentSchemeId => devSchemeId ?? "Main";
-        public string[] DevelopmentLevelNames => levels?.levels.Select((l, i) => (i + 1) + " · " + l.name + " (" + l.phases.Length + "阶)").ToArray() ?? Array.Empty<string>();
-
-        private void CacheDevelopmentMainline(string rulesValuesSignature)
-        {
-            devMainlineLevels = levels;
-            devMainlineSaves = saves;
-            devMainlineTutorialSaves = tutorialSaves;
-            devRulesSignature = rulesValuesSignature;
-            devSchemeId = "Main";
-        }
-
-        public void DevelopmentSelectScheme(string schemeId, RotationLevelDocument schemeDocument)
-        {
-            if (!DevelopmentReady) throw new InvalidOperationException("请先关闭暂停、结算或设置窗口，并等待动作结束。");
-            if (string.IsNullOrEmpty(schemeId) || schemeId == "Main")
-            {
-                if (devMainlineLevels != null)
-                {
-                    levels = devMainlineLevels;
-                    saves = devMainlineSaves;
-                    tutorialSaves = devMainlineTutorialSaves;
-                }
-                devSchemeId = "Main";
-            }
-            else
-            {
-                if (schemeDocument == null || schemeDocument.levels == null || schemeDocument.levels.Length <= RotationBattleSimulation.OnboardingLevelCount)
-                    throw new ArgumentException("所选方案关卡配置不完整。", nameof(schemeDocument));
-                var onboardingAsset = Resources.Load<TextAsset>("Config/RotationOnboardingLevels");
-                if (onboardingAsset == null) throw new InvalidOperationException("前五关配置资源缺失。");
-                var firstLevels = RotationLevelJson.Parse(onboardingAsset.text);
-                var spliced = schemeDocument.Clone();
-                spliced.levels = firstLevels.levels.Concat(spliced.levels.Skip(firstLevels.levels.Length)).ToArray();
-                RotationLevelValidator.Validate(spliced).ThrowIfInvalid();
-                var store = new PlayerPrefsStringStore();
-                string devKey = LocalAccountPrefs.AccountKey("Save") + ".DevScheme." + schemeId;
-                saves = new RotationBattleSaveService(store, devKey, spliced, rules, devRulesSignature ?? string.Empty, items);
-                tutorialSaves = new RotationBattleSaveService(store, devKey, spliced, rules, devRulesSignature ?? string.Empty, items, tutorial: true);
-                levels = spliced;
-                devSchemeId = schemeId;
-            }
-            if (controller != null) Leave();
-            else if (main != null && !disposed) RefreshMain();
-        }
+        public string[] DevelopmentLevelNames => levels?.levels.Select((l, i) => (i + 1) + " · " + l.name).ToArray() ?? Array.Empty<string>();
 
         public async Task DevelopmentStartAsync(int index, bool allItems, bool includeLegacy = false)
         {

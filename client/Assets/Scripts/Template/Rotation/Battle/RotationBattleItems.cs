@@ -59,7 +59,7 @@ namespace Rotation.Battle
             foreach (var color in RotationShapes.Types)
             {
                 int count = 0;
-                for (int i = 0; i < board.Count; i++) if (!board[i].IsFrozen && board[i].color == color) count++;
+                for (int i = 0; i < board.Count; i++) if (board[i].color == color) count++;
                 if (count > maximum || count > 0 && count == maximum && string.CompareOrdinal(color, best) < 0)
                 { best = color; maximum = count; }
             }
@@ -191,18 +191,8 @@ namespace Rotation.Battle
         {
             var inside = TrimContour(state);
             var before = state.board.Select(c => c.Clone()).ToArray();
-            var removed = state.board.Where(c => !c.IsCement && !c.IsFrozen && !inside.Contains(c.Position)).ToArray();
-            RemoveBoardCells(c => !c.IsCement && !c.IsFrozen && !inside.Contains(c.Position));
-            for (int i = 0; i < state.board.Count; i++)
-                if (state.board[i].IsFrozen && !inside.Contains(state.board[i].Position)) state.board[i].ice--;
-            if (state.activeLasers != null)
-            {
-                bool thawedLaser = false;
-                for (int i = 0; i < state.activeLasers.Count; i++)
-                    if (state.activeLasers[i].ice > 0 && !inside.Contains(state.activeLasers[i].Position))
-                    { state.activeLasers[i].ice--; thawedLaser = true; }
-                if (thawedLaser) InvalidateLasers();
-            }
+            var removed = state.board.Where(c => !c.IsCement && !inside.Contains(c.Position)).ToArray();
+            RemoveBoardCells(c => !c.IsCement && !inside.Contains(c.Position));
             int points = Score(removed, out var breakdown);
             Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: RotationItemEffect.Trim,
                 scoreBreakdown: breakdown, clearSource: RotationClearSource.Tool);
@@ -211,26 +201,8 @@ namespace Rotation.Battle
         {
             string color = DominantColor();
             var before = state.board.Select(c => c.Clone()).ToArray();
-            var removed = state.board.Where(c => !c.IsFrozen && c.color == color).ToArray();
-            var removedPos = new HashSet<RotationCell>(removed.Select(c => c.Position));
-            RemoveBoardCells(c => !c.IsFrozen && c.color == color);
-            for (int i = 0; i < state.board.Count; i++)
-            {
-                var c = state.board[i];
-                if (c.IsFrozen && (c.color == color || RotationBattleGeometry.Neighbours.Any(d => removedPos.Contains(new RotationCell(c.x + d.x, c.y + d.y)))))
-                    c.ice--;
-            }
-            if (state.activeLasers != null && removedPos.Count > 0)
-            {
-                bool thawedLaser = false;
-                for (int i = 0; i < state.activeLasers.Count; i++)
-                {
-                    var ls = state.activeLasers[i];
-                    if (ls.ice > 0 && RotationBattleGeometry.Neighbours.Any(d => removedPos.Contains(new RotationCell(ls.x + d.x, ls.y + d.y))))
-                    { ls.ice--; thawedLaser = true; }
-                }
-                if (thawedLaser) InvalidateLasers();
-            }
+            var removed = state.board.Where(c => c.color == color).ToArray();
+            RemoveBoardCells(c => c.color == color);
             int points = Score(removed, out var breakdown);
             Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: RotationItemEffect.Bomb,
                 scoreBreakdown: breakdown, clearSource: RotationClearSource.Tool);
@@ -386,7 +358,7 @@ namespace Rotation.Battle
                 case RotationItemEffect.Trim: // Already-equipped 10006 from before the shovel update.
                 case RotationItemEffect.Column:
                     var columns = new HashSet<int>(cells.Select(c => c.x));
-                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && !c.IsCrate && !c.IsFrozen && columns.Contains(c.x) && !c.mirror) c.color = color;
+                    foreach (var c in state.board) if (!c.IsCement && !c.IsWater && !c.IsCrate && columns.Contains(c.x) && !c.mirror) c.color = color;
                     break;
                 case RotationItemEffect.Pack:
                     RemoveBoardCells(c => ids.Contains(c.id)); RepackRadially(); compact = true; break;
@@ -396,21 +368,19 @@ namespace Rotation.Battle
                     if (left != right || Math.Abs(average) > .0001)
                     {
                         bool fromLeft = average < 0 || left > right;
-                        foreach (var c in state.board.Where(c => !c.IsCement && !c.IsWater && !c.IsCrate && !c.IsFrozen && (fromLeft ? c.x < 0 : c.x > 0)).ToArray())
+                        foreach (var c in state.board.Where(c => !c.IsCement && !c.IsWater && !c.IsCrate && (fromLeft ? c.x < 0 : c.x > 0)).ToArray())
                         {
-                            if (!rules.InBounds(-c.x, c.y) || PresentationAxis.Contains(new RotationCell(-c.x, c.y)) || HasActiveLaserAt(-c.x, c.y) || state.board.Any(other => other.x == -c.x && other.y == c.y)) continue;
+                            if (!rules.InBounds(-c.x, c.y) || PresentationAxis.Contains(new RotationCell(-c.x, c.y)) || state.board.Any(other => other.x == -c.x && other.y == c.y)) continue;
                             state.board.Add(new RotationBoardCell { id = state.nextCellId++, x = -c.x, y = c.y, color = c.color, mirror = true });
                         }
                     }
                     break;
                 case RotationItemEffect.Diamond:
-                    foreach (var c in state.board) if (!c.IsCement && !c.IsFrozen && c.color == color && !c.mirror) c.diamondMultiplier = Math.Max(c.diamondMultiplier, item.Amount);
+                    foreach (var c in state.board) if (!c.IsCement && c.color == color && !c.mirror) c.diamondMultiplier = Math.Max(c.diamondMultiplier, item.Amount);
                     break;
                 case RotationItemEffect.Blast:
-                    var removed = state.board.Where(c => !c.IsCement && !c.IsFrozen && c.color == color && !c.mirror).ToArray();
-                    RemoveBoardCells(c => !c.IsCement && !c.IsFrozen && c.color == color && !c.mirror);
-                    for (int i = 0; i < state.board.Count; i++)
-                        if (state.board[i].IsFrozen && state.board[i].color == color) state.board[i].ice--;
+                    var removed = state.board.Where(c => !c.IsCement && c.color == color && !c.mirror).ToArray();
+                    RemoveBoardCells(c => !c.IsCement && c.color == color && !c.mirror);
                     int points = Score(removed, out var breakdown);
                     Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: item.Effect, scoreBreakdown: breakdown, clearSource: RotationClearSource.Blast); compact = true; break;
             }
@@ -430,22 +400,13 @@ namespace Rotation.Battle
             {
                 int? obstacle = null;
                 foreach (var c in state.board.Concat(landed)) if (c.x == raw.x && c.y < raw.y && (!obstacle.HasValue || c.y > obstacle.Value)) obstacle = c.y;
-                if (state.activeLasers != null)
-                    for (int li = 0; li < state.activeLasers.Count; li++)
-                    {
-                        var ls = state.activeLasers[li];
-                        if (ls.x == raw.x && ls.y < raw.y && (!obstacle.HasValue || ls.y > obstacle.Value)) obstacle = ls.y;
-                    }
                 foreach (var axis in PresentationAxis) if (raw.x == axis.x && raw.y > axis.y && (!obstacle.HasValue || obstacle.Value < axis.y)) obstacle = axis.y;
                 if (!obstacle.HasValue) continue; // v5 heavy misses vanish without losing a life.
                 raw.y = obstacle.Value + 1; raw.id = state.nextCellId++; landed.Add(raw);
             }
-            var belowColumn = new HashSet<Rotation.Levels.RotationCell>(state.board.Where(c => !c.IsCement && landed.Any(l => l.x == c.x && c.y < landed.Where(l => l.x == c.x).Min(l => l.y))).Select(c => c.Position));
-            var hit = new HashSet<Rotation.Levels.RotationCell>(state.board.Where(c => !c.IsFrozen && belowColumn.Contains(c.Position)).Select(c => c.Position));
+            var hit = new HashSet<Rotation.Levels.RotationCell>(state.board.Where(c => !c.IsCement && landed.Any(l => l.x == c.x && c.y < landed.Where(l => l.x == c.x).Min(l => l.y))).Select(c => c.Position));
             var removed = state.board.Where(c => hit.Contains(c.Position)).ToArray();
             RemoveBoardCells(c => hit.Contains(c.Position));
-            for (int i = 0; i < state.board.Count; i++)
-                if (state.board[i].IsFrozen && belowColumn.Contains(state.board[i].Position)) state.board[i].ice--;
             var batch = removed.Concat(landed).ToArray();
             int points = 0;
             var breakdown = default(RotationScoreBreakdown);
@@ -455,24 +416,12 @@ namespace Rotation.Battle
 
             }
             Emit(RotationBattleEventKind.Clear, before, batch, points: points, effect: item.Effect, scoreBreakdown: breakdown);
-            var heavyTriggers = new List<RotationBoardCell>(landed);
-            if (state.activeLasers != null && landed.Count > 0)
-            {
-                bool thawedLaser = false;
-                for (int li = 0; li < state.activeLasers.Count; li++)
-                {
-                    var ls = state.activeLasers[li];
-                    if (!landed.Any(l => l.x == ls.x && ls.y < landed.Where(k => k.x == ls.x).Min(k => k.y))) continue;
-                    if (ls.ice > 0) { ls.ice--; thawedLaser = true; }
-                    else heavyTriggers.Add(new RotationBoardCell { x = ls.x, y = ls.y, color = "O" });
-                }
-                if (thawedLaser) InvalidateLasers();
-            }
-            TriggerMines(heavyTriggers);
+            TriggerMines(landed);
             Compact();
-            if (ApplyTargetPhase()) Compact();
+            ApplyTargetPhase();
             double mean = landed.Count > 0 ? landed.Average(c => (double)c.x) : 0;
-            int direction = !torqueLocked && item.RetainTorque ? ResolveTorqueDirection(mean) : 0;
+            int direction = !torqueLocked && item.RetainTorque && Math.Abs(mean) >= rules.TorqueThreshold
+                ? CurrentLevel.IsCwOnly ? -1 : mean >= rules.TorqueThreshold ? -1 : 1 : 0;
             if (CheckClear() || Complete()) return;
             if (direction != 0)
             {

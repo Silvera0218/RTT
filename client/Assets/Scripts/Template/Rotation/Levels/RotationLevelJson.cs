@@ -39,22 +39,52 @@ namespace Rotation.Levels
                     }
                 }
                 if (l.ContainsKey("skyTheme")) level.skyTheme = Integer(l, "skyTheme");
-                if (l.ContainsKey("skyTopColor")) level.skyTopColor = String(l, "skyTopColor");
-                if (l.ContainsKey("skyBottomColor")) level.skyBottomColor = String(l, "skyBottomColor");
                 if (l.ContainsKey("torqueMode")) level.torqueMode = String(l, "torqueMode");
                 if (l.ContainsKey("lockTorqueDrops")) level.lockTorqueDrops = Integer(l, "lockTorqueDrops");
-                if (l.ContainsKey("deck") && l["deck"] != null) level.deck = ParseDeck(Object(l["deck"], "deck"));
-                if (l.ContainsKey("initialBoard")) level.initialBoard = ParseBoardCells(Array(l, "initialBoard"));
+                if (l.ContainsKey("deck") && l["deck"] != null)
+                {
+                    var dk = Object(l["deck"], "deck");
+                    var deck = new RotationLevelDeckConfig();
+                    if (dk.ContainsKey("colors"))
+                    {
+                        var cols = Array(dk, "colors");
+                        deck.colors = new string[cols.Count];
+                        for (int k = 0; k < cols.Count; k++)
+                            deck.colors[k] = cols[k] as string ?? throw new FormatException("colors元素必须为字符串");
+                    }
+                    if (dk.ContainsKey("excludeShapes"))
+                    {
+                        var ex = Array(dk, "excludeShapes");
+                        deck.excludeShapes = new string[ex.Count];
+                        for (int k = 0; k < ex.Count; k++)
+                            deck.excludeShapes[k] = ex[k] as string ?? throw new FormatException("excludeShapes元素必须为字符串");
+                    }
+                    if (dk.ContainsKey("waterPercent")) deck.waterPercent = Integer(dk, "waterPercent");
+                    if (dk.ContainsKey("cementPercent")) deck.cementPercent = Integer(dk, "cementPercent");
+                    if (dk.ContainsKey("firstPieceColor") && dk["firstPieceColor"] != null) deck.firstPieceColor = String(dk, "firstPieceColor");
+                    if (dk.ContainsKey("dotInterval")) deck.dotInterval = Integer(dk, "dotInterval");
+                    if (dk.ContainsKey("endgameDotThreshold")) deck.endgameDotThreshold = Integer(dk, "endgameDotThreshold");
+                    level.deck = deck;
+                }
+                if (l.ContainsKey("initialBoard"))
+                {
+                    var seeded = Array(l, "initialBoard");
+                    level.initialBoard = new RotationInitialBoardCell[seeded.Count];
+                    for (int k = 0; k < seeded.Count; k++)
+                    {
+                        var c = Object(seeded[k], "initialBoardCell");
+                        bool crate = c.ContainsKey("crate") && Bool(c, "crate");
+                        string color = c.ContainsKey("color") && c["color"] != null ? String(c, "color") : (crate ? "crate" : string.Empty);
+                        if (color == "crate") crate = true;
+                        level.initialBoard[k] = new RotationInitialBoardCell(Integer(c, "x"), Integer(c, "y"), crate ? "crate" : color, crate);
+                    }
+                }
                 result.levels[i] = level;
                 for (int j = 0; j < phases.Count; j++)
                 {
                     var p = Object(phases[j], "phase"); var cells = Array(p, "cells");
                     var phase = new RotationPhaseConfig { id = String(p, "id"), name = String(p, "name"), style = String(p, "style"),
                         goal = Integer(p, "goal"), drops = Integer(p, "drops"), cells = new RotationCell[cells.Count] };
-                    if (p.ContainsKey("torqueMode")) phase.torqueMode = String(p, "torqueMode");
-                    if (p.ContainsKey("lockTorqueDrops")) phase.lockTorqueDrops = Integer(p, "lockTorqueDrops");
-                    if (p.ContainsKey("deck") && p["deck"] != null) phase.deck = ParseDeck(Object(p["deck"], "deck"));
-                    if (p.ContainsKey("spawnBoard")) phase.spawnBoard = ParseBoardCells(Array(p, "spawnBoard"));
                     level.phases[j] = phase;
                     for (int k = 0; k < cells.Count; k++)
                     {
@@ -73,61 +103,9 @@ namespace Rotation.Levels
                             phase.mines[k] = new RotationMineCell(Integer(m, "x"), Integer(m, "y"), Integer(m, "radius"));
                         }
                     }
-                    if (p.ContainsKey("lasers"))
-                    {
-                        var lasers = Array(p, "lasers");
-                        phase.lasers = new RotationLaserCell[lasers.Count];
-                        for (int k = 0; k < lasers.Count; k++)
-                        {
-                            var ls = Object(lasers[k], "laser");
-                            string kind = ls.ContainsKey("kind") && ls["kind"] != null ? String(ls, "kind") : "cross";
-                            int ice = ls.ContainsKey("ice") ? Integer(ls, "ice") : 0;
-                            phase.lasers[k] = new RotationLaserCell(Integer(ls, "x"), Integer(ls, "y"), kind, ice);
-                        }
-                    }
                 }
             }
             return result;
-        }
-
-        private static RotationLevelDeckConfig ParseDeck(Dictionary<string, object> dk)
-        {
-            var deck = new RotationLevelDeckConfig();
-            if (dk.ContainsKey("colors"))
-            {
-                var cols = Array(dk, "colors");
-                deck.colors = new string[cols.Count];
-                for (int k = 0; k < cols.Count; k++)
-                    deck.colors[k] = cols[k] as string ?? throw new FormatException("colors元素必须为字符串");
-            }
-            if (dk.ContainsKey("excludeShapes"))
-            {
-                var ex = Array(dk, "excludeShapes");
-                deck.excludeShapes = new string[ex.Count];
-                for (int k = 0; k < ex.Count; k++)
-                    deck.excludeShapes[k] = ex[k] as string ?? throw new FormatException("excludeShapes元素必须为字符串");
-            }
-            if (dk.ContainsKey("waterPercent")) deck.waterPercent = Integer(dk, "waterPercent");
-            if (dk.ContainsKey("cementPercent")) deck.cementPercent = Integer(dk, "cementPercent");
-            if (dk.ContainsKey("firstPieceColor") && dk["firstPieceColor"] != null) deck.firstPieceColor = String(dk, "firstPieceColor");
-            if (dk.ContainsKey("dotInterval")) deck.dotInterval = Integer(dk, "dotInterval");
-            if (dk.ContainsKey("endgameDotThreshold")) deck.endgameDotThreshold = Integer(dk, "endgameDotThreshold");
-            return deck;
-        }
-
-        private static RotationInitialBoardCell[] ParseBoardCells(List<object> seeded)
-        {
-            var array = new RotationInitialBoardCell[seeded.Count];
-            for (int k = 0; k < seeded.Count; k++)
-            {
-                var c = Object(seeded[k], "initialBoardCell");
-                bool crate = c.ContainsKey("crate") && Bool(c, "crate");
-                string color = c.ContainsKey("color") && c["color"] != null ? String(c, "color") : (crate ? "crate" : string.Empty);
-                if (color == "crate") crate = true;
-                int ice = c.ContainsKey("ice") ? Integer(c, "ice") : 0;
-                array[k] = new RotationInitialBoardCell(Integer(c, "x"), Integer(c, "y"), crate ? "crate" : color, crate, ice);
-            }
-            return array;
         }
 
         public static string Serialize(RotationLevelDocument doc)
@@ -136,18 +114,8 @@ namespace Rotation.Levels
             return SerializeDraft(doc);
         }
 
-        /// <summary>Save compatibility depends on gameplay configuration; custom background colors are visual only.</summary>
-        public static string SerializeForGameplay(RotationLevelDocument doc)
-        {
-            RotationLevelValidator.Validate(doc).ThrowIfInvalid();
-            return SerializeDraft(doc, false);
-        }
-
         /// <summary>Deterministic serializer omitting default optional fields without full validation (used for editor drafts/dirty checks).</summary>
         public static string SerializeDraft(RotationLevelDocument doc)
-            => SerializeDraft(doc, true);
-
-        private static string SerializeDraft(RotationLevelDocument doc, bool includeSkyColors)
         {
             if (doc == null) return "{\n}\n";
             // Deterministic serializer matching Unity JsonUtility.ToJson(doc, true) + "\n" byte-for-byte
@@ -167,15 +135,10 @@ namespace Rotation.Levels
                 AppendStringField(sb, 12, "axisShape", lv.axisShape ?? RotationAxisGeometry.Point, true);
                 AppendCellsField(sb, 12, "axisCells", lv.axisCells, true);
                 if (lv.skyTheme != 0) AppendIntField(sb, 12, "skyTheme", lv.skyTheme, true);
-                if (includeSkyColors && lv.HasCustomSkyColors)
-                {
-                    AppendStringField(sb, 12, "skyTopColor", lv.skyTopColor ?? string.Empty, true);
-                    AppendStringField(sb, 12, "skyBottomColor", lv.skyBottomColor ?? string.Empty, true);
-                }
                 if (!string.IsNullOrEmpty(lv.torqueMode) && lv.torqueMode != "normal") AppendStringField(sb, 12, "torqueMode", lv.torqueMode, true);
                 if (lv.lockTorqueDrops > 0) AppendIntField(sb, 12, "lockTorqueDrops", lv.lockTorqueDrops, true);
                 if (lv.HasCustomDeck) AppendDeckField(sb, 12, lv.deck, true);
-                if (lv.initialBoard != null && lv.initialBoard.Length > 0) AppendBoardField(sb, 12, "initialBoard", lv.initialBoard, true);
+                if (lv.initialBoard != null && lv.initialBoard.Length > 0) AppendInitialBoardField(sb, 12, lv.initialBoard, true);
                 Indent(sb, 12); sb.Append("\"phases\": ");
                 if (lv.phases == null || lv.phases.Length == 0) sb.Append("[]\n");
                 else
@@ -184,29 +147,15 @@ namespace Rotation.Levels
                     for (int j = 0; j < lv.phases.Length; j++)
                     {
                         var p = lv.phases[j] ?? new RotationPhaseConfig();
+                        bool hasMines = p.mines != null && p.mines.Length > 0;
                         Indent(sb, 16); sb.Append("{\n");
-                        var pf = new List<Action<bool>>
-                        {
-                            c => AppendStringField(sb, 20, "id", p.id ?? string.Empty, c),
-                            c => AppendStringField(sb, 20, "name", p.name ?? string.Empty, c),
-                            c => AppendStringField(sb, 20, "style", p.style ?? "geometry", c),
-                            c => AppendIntField(sb, 20, "goal", p.goal, c),
-                            c => AppendIntField(sb, 20, "drops", p.drops, c),
-                        };
-                        if (!string.IsNullOrEmpty(p.torqueMode) && p.torqueMode != "normal")
-                            pf.Add(c => AppendStringField(sb, 20, "torqueMode", p.torqueMode, c));
-                        if (p.lockTorqueDrops > 0)
-                            pf.Add(c => AppendIntField(sb, 20, "lockTorqueDrops", p.lockTorqueDrops, c));
-                        if (p.HasCustomDeck)
-                            pf.Add(c => AppendDeckField(sb, 20, p.deck, c));
-                        if (p.spawnBoard != null && p.spawnBoard.Length > 0)
-                            pf.Add(c => AppendBoardField(sb, 20, "spawnBoard", p.spawnBoard, c));
-                        pf.Add(c => AppendCellsField(sb, 20, "cells", p.cells, c));
-                        if (p.mines != null && p.mines.Length > 0)
-                            pf.Add(c => AppendMinesField(sb, 20, p.mines, c));
-                        if (p.lasers != null && p.lasers.Length > 0)
-                            pf.Add(c => AppendLasersField(sb, 20, p.lasers, c));
-                        for (int k = 0; k < pf.Count; k++) pf[k](k + 1 < pf.Count);
+                        AppendStringField(sb, 20, "id", p.id ?? string.Empty, true);
+                        AppendStringField(sb, 20, "name", p.name ?? string.Empty, true);
+                        AppendStringField(sb, 20, "style", p.style ?? "geometry", true);
+                        AppendIntField(sb, 20, "goal", p.goal, true);
+                        AppendIntField(sb, 20, "drops", p.drops, true);
+                        AppendCellsField(sb, 20, "cells", p.cells, hasMines);
+                        if (hasMines) AppendMinesField(sb, 20, p.mines, false);
                         Indent(sb, 16); sb.Append(j + 1 < lv.phases.Length ? "},\n" : "}\n");
                     }
                     Indent(sb, 12); sb.Append("]\n");
@@ -287,19 +236,16 @@ namespace Rotation.Levels
             for (int i = 0; i < fields.Count; i++) fields[i](i + 1 < fields.Count);
             Indent(sb, spaces); sb.Append(comma ? "},\n" : "}\n");
         }
-        private static void AppendBoardField(StringBuilder sb, int spaces, string fieldName, RotationInitialBoardCell[] cells, bool comma)
+        private static void AppendInitialBoardField(StringBuilder sb, int spaces, RotationInitialBoardCell[] cells, bool comma)
         {
-            Indent(sb, spaces); AppendJsonString(sb, fieldName); sb.Append(": [\n");
+            Indent(sb, spaces); sb.Append("\"initialBoard\": [\n");
             for (int i = 0; i < cells.Length; i++)
             {
-                var cell = cells[i];
-                bool hasIce = cell.ice > 0;
                 Indent(sb, spaces + 4); sb.Append("{\n");
-                AppendIntField(sb, spaces + 8, "x", cell.x, true);
-                AppendIntField(sb, spaces + 8, "y", cell.y, true);
-                AppendStringField(sb, spaces + 8, "color", cell.crate ? "crate" : (cell.color ?? string.Empty), cell.crate || hasIce);
-                if (cell.crate) AppendBoolField(sb, spaces + 8, "crate", true, hasIce);
-                if (hasIce) AppendIntField(sb, spaces + 8, "ice", cell.ice, false);
+                AppendIntField(sb, spaces + 8, "x", cells[i].x, true);
+                AppendIntField(sb, spaces + 8, "y", cells[i].y, true);
+                AppendStringField(sb, spaces + 8, "color", cells[i].crate ? "crate" : (cells[i].color ?? string.Empty), cells[i].crate);
+                if (cells[i].crate) AppendBoolField(sb, spaces + 8, "crate", true, false);
                 Indent(sb, spaces + 4); sb.Append(i + 1 < cells.Length ? "},\n" : "}\n");
             }
             Indent(sb, spaces); sb.Append(comma ? "],\n" : "]\n");
@@ -314,22 +260,6 @@ namespace Rotation.Levels
                 AppendIntField(sb, spaces + 8, "y", mines[i].y, true);
                 AppendIntField(sb, spaces + 8, "radius", mines[i].radius, false);
                 Indent(sb, spaces + 4); sb.Append(i + 1 < mines.Length ? "},\n" : "}\n");
-            }
-            Indent(sb, spaces); sb.Append(comma ? "],\n" : "]\n");
-        }
-        private static void AppendLasersField(StringBuilder sb, int spaces, RotationLaserCell[] lasers, bool comma)
-        {
-            Indent(sb, spaces); sb.Append("\"lasers\": [\n");
-            for (int i = 0; i < lasers.Length; i++)
-            {
-                var ls = lasers[i];
-                bool hasIce = ls.ice > 0;
-                Indent(sb, spaces + 4); sb.Append("{\n");
-                AppendIntField(sb, spaces + 8, "x", ls.x, true);
-                AppendIntField(sb, spaces + 8, "y", ls.y, true);
-                AppendStringField(sb, spaces + 8, "kind", ls.kind ?? "cross", hasIce);
-                if (hasIce) AppendIntField(sb, spaces + 8, "ice", ls.ice, false);
-                Indent(sb, spaces + 4); sb.Append(i + 1 < lasers.Length ? "},\n" : "}\n");
             }
             Indent(sb, spaces); sb.Append(comma ? "],\n" : "]\n");
         }

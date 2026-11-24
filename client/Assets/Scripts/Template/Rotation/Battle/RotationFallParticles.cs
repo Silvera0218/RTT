@@ -142,9 +142,7 @@ namespace Rotation.Battle
         /// </summary>
         public void ClearBurst(RotationBattleEvent entry)
         {
-            if (entry == null || entry.Kind != RotationBattleEventKind.Clear) return;
-            FrostBurst(entry);
-            if (entry.Cells.Length == 0) return;
+            if (entry == null || entry.Kind != RotationBattleEventKind.Clear || entry.Cells.Length == 0) return;
             int rays = entry.Cells.Length > 24 ? 2 : 3;
             float life = settings.fallParticleLife;
             foreach (var cell in entry.Cells)
@@ -162,51 +160,6 @@ namespace Rotation.Battle
                         Drag = 4.5f, InitialSize = .24f, Life = life * (.55f + Random01() * .15f),
                         Opacity = .35f, Whiten = .08f, Color = cell.color
                     });
-                }
-            }
-        }
-        public void FrostBurst(RotationBattleEvent entry)
-        {
-            if (entry == null || entry.Before == null || entry.After == null) return;
-            var beforeIce = new Dictionary<int, int>(entry.Before.Length);
-            var beforeIds = new HashSet<int>();
-            foreach (var b in entry.Before)
-            {
-                beforeIds.Add(b.id);
-                if (b.ice > 0) beforeIce[b.id] = b.ice;
-            }
-            foreach (var a in entry.After)
-            {
-                if (beforeIce.TryGetValue(a.id, out int prevIce) && a.ice < prevIce)
-                {
-                    for (int r = 0; r < 6; r++)
-                    {
-                        float angle = (r + Random01() * .6f) * Mathf2Pi / 6f;
-                        float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
-                        float speed = 3.2f + Random01() * 2.8f;
-                        Add(new Particle
-                        {
-                            X = a.x + cos * .22f, Y = a.y + sin * .22f,
-                            VelocityX = cos * speed, VelocityY = sin * speed + 1.2f,
-                            Gravity = 8.5f, Drag = 2.2f, InitialSize = .16f + Random01() * .11f,
-                            Life = .48f + Random01() * .18f, Opacity = .92f, Whiten = .65f, Color = "I"
-                        });
-                    }
-                }
-                else if (entry.Kind == RotationBattleEventKind.Phase && !beforeIds.Contains(a.id))
-                {
-                    for (int r = 0; r < 4; r++)
-                    {
-                        float angle = (r + Random01() * .5f) * Mathf2Pi / 4f;
-                        float cos = (float)Math.Cos(angle), sin = (float)Math.Sin(angle);
-                        Add(new Particle
-                        {
-                            X = a.x + cos * .15f, Y = a.y + sin * .15f,
-                            VelocityX = cos * 2.4f, VelocityY = sin * 2.4f,
-                            Drag = 3.5f, InitialSize = .15f, Life = .38f,
-                            Opacity = .82f, Whiten = .45f, Color = a.IsCrate ? "O" : a.color
-                        });
-                    }
                 }
             }
         }

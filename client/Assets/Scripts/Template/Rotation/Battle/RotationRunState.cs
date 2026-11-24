@@ -17,27 +17,13 @@ namespace Rotation.Battle
         public string effectId;
         public bool mirror;
         public int diamondMultiplier;
-        public int ice;
         // Set only on an event's existing cell clones, never on the live board or in a save.
         [NonSerialized] internal bool scoreColorBonus;
         public bool IsCement => RotationShapes.IsCement(color);
         public bool IsWater => RotationShapes.IsWater(color);
         public bool IsCrate => RotationShapes.IsCrate(color);
-        public bool IsFrozen => ice > 0;
         public RotationCell Position => new RotationCell(x, y);
         public RotationBoardCell Clone() => (RotationBoardCell)MemberwiseClone();
-    }
-
-    [Serializable]
-    public sealed class RotationLaserState
-    {
-        public int index;
-        public int x, y;
-        public string kind;
-        public int ice;
-        public RotationCell Position => new RotationCell(x, y);
-        public RotationLaserCell ToCell() => new RotationLaserCell(x, y, kind, ice);
-        public RotationLaserState Clone() => (RotationLaserState)MemberwiseClone();
     }
 
     [Serializable]
@@ -77,11 +63,9 @@ namespace Rotation.Battle
         // Frozen compatibility value: misses no longer decrement lives. Preserve historical saves.
         public int lives;
         public int dropsUsed;
-        public int phaseStartDrops;
         public int targetProgress;
         public List<int> clearedTargetIndices = new List<int>();
         public List<int> triggeredMines = new List<int>();
-        public List<RotationLaserState> activeLasers = new List<RotationLaserState>();
         public int dotSpawnCounter;
         // An old final victory is retained without fabricating a history of target clears.
         public bool legacyVictory;
@@ -105,7 +89,6 @@ namespace Rotation.Battle
             result.bag = new List<string>(bag);
             result.clearedTargetIndices = clearedTargetIndices == null ? null : new List<int>(clearedTargetIndices);
             result.triggeredMines = triggeredMines == null ? new List<int>() : new List<int>(triggeredMines);
-            result.activeLasers = activeLasers == null ? new List<RotationLaserState>() : activeLasers.Select(l => l?.Clone()).ToList();
             result.board = board.Select(c => c.Clone()).ToList();
             result.inventory = inventory?.Select(i => i?.Clone()).ToList() ?? new List<RotationInventoryEntry>();
             result.current = current?.Clone();
@@ -146,16 +129,10 @@ namespace Rotation.Battle
 
     public sealed class RotationBattleEvent
     {
-        internal string PhaseId;
         internal RotationCell[] ClearedTargets = Array.Empty<RotationCell>();
         internal RotationMineCell[] Mines = Array.Empty<RotationMineCell>();
-        internal RotationLaserCell[] Lasers = Array.Empty<RotationLaserCell>();
-        internal RotationLaserCell[] FiredLasers = Array.Empty<RotationLaserCell>();
-        internal int ChainWave;
         internal int LockedTorqueDrops;
-        internal bool IsTorqueLocked;
         internal bool IsCwOnly;
-        internal bool IsCcwOnly;
         public RotationBattleEventKind Kind { get; }
         public RotationBoardCell[] Before { get; }
         public RotationBoardCell[] After { get; }

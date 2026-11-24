@@ -73,15 +73,6 @@ Rotation 保存完整续局：棋盘、当前块、预告、随机状态、关�
 
 ## 5. 已登记的迁移
 
-### 2026-11-24 第21～40关续篇扩容与第16～40关多阶段四机关并入主线迁移
-
-- 第 1～15 关保持不变；在 20 关木箱/引爆雷修复版（`CrateMineFixLevelHash`）之后依次登记 21～40 关续篇扩容（`FortyLevelHash` `9e2dbd77aa050c6f4bc756f5e7be1250266efca639248fe0e953a8477c1dbb3a`）、续篇调难（`TunedFortyLevelHash` `8666224e4a3014d6771b6d1656ab7226ccb388e267c54ba401d3ae4c719f2acd`，冻结前版于 `Assets/Resources/Config/RotationAfterHoursBeforeTuning.json`），最终将正式主线第 16～20 关升级为二阶段（连环雷接力）、第 21～40 关升级为三阶段（冰封壳 `ice`、实体碰撞十字激光砖 `lasers`、正反变向风车 `ccwOnly` 与阶段级 `deck/spawnBoard/torqueMode` 覆写）。不修改 `ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、`RotationOnboardingLevels.json`、state v2、schema 4 或存档 key。
-- 冻结源：`Assets/Resources/Config/RotationBeforeMultiStage16To40.json`（保留升级前第 16～40 关的 25 关单阶段配置，与前 15 关拼接后 `SerializeForGameplay` 摘要仍为 `8666224e4a3014d6771b6d1656ab7226ccb388e267c54ba401d3ae4c719f2acd` `TunedFortyLevelHash`）。新主线拼接文档摘要为 `db8cdb7c19e00421d738c99ffb8a16a271b037edaf86f3981cd6f16521ef0b6a`（`MultiStageFortyLevelHash`），当前常量下完整 `configHash` 为 `5d4416bfa6bdc7b9fd9340896126076c57e5a1954fd3f0bacd5f86899675c10b`。
-- 迁移规则：
-  - 独立引导档及第 1～15 关（`levelIndex < 15`）配置未变，100% 原样保留续局（含失败/通关状态）。
-  - 第 16～40 关（`levelIndex >= 15`）中，`Playing` / `Lost` 按 `BuildLevelStart` 重建为同关新版第一阶段开局（保留库存、随机流、旧 `totalScore` 及广告计数，不重复发入关奖励）；`LevelComplete` 承认已通关，推进到下一关并发放一次入关奖励；`Won` 保留全通关状态并标记 `legacyVictory = true`。
-- 新增运行状态字段 `RotationBoardCell.ice`、`RotationRunState.activeLasers` 与 `phaseStartDrops` 在旧槽缺失时按零与空列表解码，在云端 `schema 4` 上行时均直接序列化为原生 JSON 数值与对象数组（不含字符串嵌套 JSON）；全部已登记历史来源继续经原链依次通过 `FortyLevelHash` → `TunedFortyLevelHash` 后转换至当前配置。
-
 ### 2026-11-21 第13～16、19～20关木箱与引爆雷布局修复迁移
 
 - 调整第 13、14、15、16、19 关预置木箱坐标并补齐第 20 关四向对称核心引爆雷，使所有带木箱关卡在初始角度均 100% 处于至少一颗引爆雷的爆炸范围内且保持引爆入口畅通；同步在 `RotationLevelValidator` 中补充木箱未落入雷区与预置块压雷警告。不改第 1～12、17、18 关配置，不改 `ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、`RotationOnboardingLevels.json`、state v2、schema 3 或存档 key。
@@ -219,10 +210,7 @@ revision 不是配置版本清单。相同 `v5-ordinary-5` 下出现过多套关
 
 | 关卡来源 | 接受的状态与 revision | 配置摘要（当前常量下，前 12 位仅供查阅；代码比较完整摘要） |
 | --- | --- | --- |
-| 当前 `db8cdb7c…` 第16～40关多阶段主线文档 | state v2 / targets-v2，直接续局 | `5d4416bfa6bd` |
-| `8666224e…` 续篇调难单阶段冻结文档 | state v2 / targets-v2，1～15关保留，16～40关按多阶段迁移 | `6ab3b51ca1ce` |
-| `9e2dbd77…` 40关初版续篇冻结文档 | state v2 / targets-v2，1～20关保留，21～40关经调难与多阶段迁移 | `c014358f745f` |
-| `b13a0518…` 木箱/引爆雷修复20关文档 | state v2 / targets-v2，20关通关衔接第21关，其余保留 | `75b288154bb9` |
+| 当前 `b13a0518…` 木箱/引爆雷修复文档 | state v2 / targets-v2，直接续局 | `75b288154bb9` |
 | `5db255ac…` 教学精简冻结文档（2026-11-21 前） | state v2 / targets-v2，第13～16、19～20关按新版布局迁移，其余保留 | `cc647f0ab8f4` |
 | `79378fde…` 单阶段改版冻结文档 | state v2 / targets-v2，第3～5关已进入第二阶段的局转换为同关通关，其余保留 | `ff9cdf2f78d0` |
 | `6f8d4730…` 冻结源文档（2026-11-20 前） | state v2 / targets-v2，1～5关原样保留，6～20关单阶段迁移 | `c050284c9502` |

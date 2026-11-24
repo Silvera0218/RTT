@@ -400,6 +400,7 @@ namespace Rotation.Battle
                 if (done && (animation.Kind != RotationBattleEventKind.Clear || pendingClearEffect == null && !view.ScoreFeedback.IsBusy))
                 {
                     if (animation.Kind == RotationBattleEventKind.Rotate) view.CompleteAxisTurn();
+                    if (animation.Kind == RotationBattleEventKind.Compact) RotationAudioService.Play(RotationSound.Gather);
                     animation = null; BeginNextAnimation();
                 }
             }
@@ -455,13 +456,7 @@ namespace Rotation.Battle
             {
                 int distance = model.DropDistance();
                 ClearInput(); fallTime = 0;
-                if (fall.BeginRapid(distance))
-                {
-                    float tDist = Mathf.Clamp01(distance / 11f);
-                    RotationAudioService.Play(RotationSound.Drop, Mathf.Lerp(.82f, 1f, tDist), Mathf.Lerp(1.06f, .92f, tDist));
-                    Render();
-                    return;
-                }
+                if (fall.BeginRapid(distance)) { Render(); return; }
                 ExecuteCommand(command, false, distance); return;
             }
             ExecuteCommand(command, playDownSound, 0);
@@ -524,20 +519,13 @@ namespace Rotation.Battle
             {
                 var entry = animationQueue.Dequeue();
                 if (entry.Kind != RotationBattleEventKind.Clear) PlayEventSound(entry);
-                float duration = entry.Kind == RotationBattleEventKind.Phase ? .74f
+                float duration = entry.Kind == RotationBattleEventKind.Phase ? .10f
                     : entry.Kind == RotationBattleEventKind.Lose && entry.EnclosedCells.Length > 0 ? DeadlockRevealSeconds
-                    : entry.Kind == RotationBattleEventKind.Clear && entry.ChainWave > 0 ? Mathf.Max(.25f, view.Presentation.Duration(entry.Kind) * .80f)
                     : view.Presentation.Duration(entry.Kind);
                 if (duration <= 0) continue;
                 animation = entry; animationTime = 0; animationDuration = duration; break;
             }
             if (animation == null) { visual.Resolving = false; return; }
-            if (animation.Kind == RotationBattleEventKind.Phase)
-            {
-                view.PlayPhaseEffects(animation);
-                if (applicationFocused && !applicationPaused && !Paused && !disposed)
-                    RotationHapticsService.PlayClear(false);
-            }
             if (animation.Kind == RotationBattleEventKind.Rotate)
             {
                 turn.Begin(animation.Direction, animationDuration);
@@ -569,22 +557,7 @@ namespace Rotation.Battle
             }
             switch (entry.Kind)
             {
-                case RotationBattleEventKind.Lock:
-                    bool inBasin = false;
-                    if (entry.Target != null && entry.Cells != null)
-                    {
-                        for (int i = 0; i < entry.Cells.Length && !inBasin; i++)
-                        {
-                            var c = entry.Cells[i];
-                            for (int j = 0; j < entry.Target.Length; j++)
-                                if (entry.Target[j].x == c.x && entry.Target[j].y == c.y) { inBasin = true; break; }
-                        }
-                    }
-                    RotationAudioService.Play(RotationSound.Land, inBasin ? 1f : .74f, inBasin ? 1f : 1.12f);
-                    break;
-                case RotationBattleEventKind.Compact:
-                    RotationAudioService.Play(RotationSound.Gather, .92f, 1f);
-                    break;
+                case RotationBattleEventKind.Lock: RotationAudioService.Play(RotationSound.Land); break;
                 case RotationBattleEventKind.Miss:
                     if (applicationFocused && !applicationPaused && !Paused) RotationHapticsService.PlayMiss();
                     RotationAudioService.Play(RotationSound.Miss); break;
