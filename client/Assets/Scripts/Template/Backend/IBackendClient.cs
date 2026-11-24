@@ -70,7 +70,8 @@ namespace MiniGameKit.Backend
 
         /// <summary>
         /// 写入云存档。<paramref name="gameDataJson"/> 为任意对象的原始 JSON（形如 {...}），
-        /// 直接作为 game_data 上行。<paramref name="dataVersion"/> 需与服务端当前版本一致，
+        /// 实现必须先解析校验，再以对象嵌入 game_data；迁移归档等内部结构也不能为 JSON 字符串。
+        /// 空白或不合法输入必须拒绝，不能替换为空档。<paramref name="dataVersion"/> 需与服务端当前版本一致，
         /// 否则返回 <see cref="DataSetResult.VersionConflict"/> = true 并带回服务端最新版本。
         /// </summary>
         Task<DataSetResult> SetDataAsync(string gameDataJson, int dataVersion, string name = null, CancellationToken ct = default);

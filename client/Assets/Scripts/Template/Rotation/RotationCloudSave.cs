@@ -7,6 +7,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using MiniGameKit.Backend;
 using MiniGameKit.Core;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Rotation.Battle;
 using UnityEngine;
 
@@ -15,15 +17,13 @@ namespace Rotation
     /// <summary>Account-scoped three-way sync. Discarded branches are backed up before replacement.</summary>
     public sealed class RotationCloudSave
     {
-        private const int SchemaVersion = 3;
+        private const int SchemaVersion = 4;
         [Serializable] private sealed class SchemaHeader { public int schema_version; }
         // Named business sections on the wire; local PlayerPrefs strings never enter this DTO.
         [Serializable] private sealed class Payload
         {
             public int schema_version;
             public string account_id;
-            public string legacy_payload;
-            public string level_config_archive;
             public RotationBattleSaveService.CloudSlot[] battle;
             public RotationBattleSaveService.CloudSlot[] tutorial;
             public Progress progress;
@@ -82,6 +82,7 @@ namespace Rotation
         private int version, deferredRuns;
         private bool ready, refresh, forceWrite, flushRequested, archiveAvailable, retentionCompacted;
         private string repairedCloudSource;
+        private string diagnosticStage;
         private Task flushing = Task.CompletedTask;
         private string[] legacyKeys;
         private Func<RotationBattleSaveService.CloudSlot[], bool, RotationBattleSaveService.CloudSlot[]> migrate;
@@ -92,6 +93,42 @@ namespace Rotation
         { this.backend = backend; this.store = store; this.log = log; }
 
         public async Task InitializeAsync(string accountId, string savePrefix, string profileKey, CancellationToken ct)
+        {
+            diagnosticStage = "wait-previous-upload";
+            try { await InitializeCoreAsync(accountId, savePrefix, profileKey, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception error)
+            {
+                LogInitializationFailure(savePrefix, error);
+                throw;
+            }
+        }
+
+        private void LogInitializationFailure(string savePrefix, Exception error)
+        {
+            try
+            {
+                string cloudPrefix = savePrefix + ".Rotation.Cloud.v2.";
+                string battlePrefix = RotationChallengeCounters.Root(savePrefix);
+                int Length(string key) => store.GetString(key)?.Length ?? 0;
+                string confirmed = store.GetString(cloudPrefix + "ConfirmedDataVersion");
+                string confirmedLabel = string.IsNullOrEmpty(confirmed) ? "missing"
+                    : int.TryParse(confirmed, NumberStyles.None, CultureInfo.InvariantCulture, out int known) && known >= 0
+                        ? known.ToString(CultureInfo.InvariantCulture) : "invalid";
+                log("cloud initialization failed stage=" + diagnosticStage + " error_type=" + error.GetType().Name
+                    + " acknowledged_chars=" + Length(cloudPrefix + "Acknowledged")
+                    + " pending_chars=" + Length(cloudPrefix + "PendingUpload")
+                    + " restoring_chars=" + Length(cloudPrefix + "Restoring")
+                    + " archive_chars=" + Length(cloudPrefix + "LevelConfig20261118.Source")
+                    + " battle_slot_chars=" + Length(battlePrefix + "TargetsV2.0") + "," + Length(battlePrefix + "TargetsV2.1")
+                    + " tutorial_slot_chars=" + Length(battlePrefix + "TutorialV1.0") + "," + Length(battlePrefix + "TutorialV1.1")
+                    + " local_confirmed_version=" + confirmedLabel
+                    + " (local snapshots are not the server's raw game_data)");
+            }
+            catch (Exception) { /* Storage/log failures must not hide the original error. */ }
+        }
+
+        private async Task InitializeCoreAsync(string accountId, string savePrefix, string profileKey, CancellationToken ct)
         {
             ready = false;
             await flushing;
@@ -109,8 +146,16 @@ namespace Rotation
             checkpointKey = cloudKey + "Acknowledged";
             restoreKey = cloudKey + "Restoring";
             EnsureAccount();
+            diagnosticStage = "local-version";
+            string confirmedVersion = store.GetString(cloudKey + "ConfirmedDataVersion");
+            version = -1;
+            if (!string.IsNullOrEmpty(confirmedVersion)
+                && (!int.TryParse(confirmedVersion, NumberStyles.None, CultureInfo.InvariantCulture, out version) || version < 0))
+                throw new InvalidOperationException("本地云档版本记录异常，已保留进度；请检查存档后重试。");
+            diagnosticStage = "local-recovery";
             RotationChallengeCounters.Recover(store, root);
             RecoverRestore();
+            diagnosticStage = "local-baseline-migration";
             string previous = store.GetString(checkpointKey);
             baseline = string.IsNullOrEmpty(previous) ? null : Decode(previous);
             deferredRuns = RotationChallengeCounters.Number(store.GetString(cloudKey + "DeferredRuns"));
@@ -156,26 +201,48 @@ namespace Rotation
         private async Task ReadRemoteAsync(CancellationToken ct)
         {
             EnsureAccount();
+            diagnosticStage = "remote-request";
             PlayerData value = await RequestAsync(() => backend.GetDataAsync(ct));
             ct.ThrowIfCancellationRequested(); EnsureAccount();
+            diagnosticStage = "remote-version";
             if (value == null || value.DataVersion < 0) throw new InvalidOperationException("Invalid cloud save response.");
+            if (value.DataVersion < version)
+                throw new InvalidOperationException("云端存档版本发生倒退，已保留本地进度；请恢复正确云档后重试。");
             bool placeholder = value.DataVersion == 0 && IsInitialPlaceholder(value.GameDataJson);
             string json = placeholder ? "{}" : value.GameDataJson;
             int incomingSchema = string.IsNullOrWhiteSpace(json) ? 0 : JsonUtility.FromJson<SchemaHeader>(json)?.schema_version ?? 0;
             if (incomingSchema == 2 && store.GetString(cloudKey + "ConfirmedSchema3") == "done")
                 throw new InvalidOperationException("云端存档格式发生降级，已保留本地进度；请恢复新版云档后重试。");
+            if (incomingSchema >= 2 && incomingSchema < SchemaVersion && store.GetString(cloudKey + "ConfirmedSchema4") == "done")
+                throw new InvalidOperationException("云端存档格式发生降级，已保留本地进度；请恢复对象格式云档后重试。");
+            diagnosticStage = "remote-decode-migration";
             var parsed = Decode(json); // Validate account/schema before writing any account-scoped archive.
+            diagnosticStage = "remote-branch-protection";
+            if (baseline != null)
+            {
+                // There is no automatic run-deletion operation in the save protocol.
+                // An empty branch cannot replace a previously confirmed formal/tutorial run.
+                foreach (int start in new[] { 0, 6 })
+                    if ((!string.IsNullOrEmpty(baseline.values[start]) || !string.IsNullOrEmpty(baseline.values[start + 1]))
+                        && string.IsNullOrEmpty(parsed.values[start]) && string.IsNullOrEmpty(parsed.values[start + 1]))
+                        throw new InvalidOperationException("云端已确认的战斗存档异常缺失，已保留本地进度；请检查云档后重试。");
+                if (!IsEmpty(baseline) && IsEmpty(parsed))
+                    throw new InvalidOperationException("云端存档异常变空，已保留本地进度；请检查云档后重试。");
+            }
+            diagnosticStage = "remote-checkpoint";
+            ConfirmDataVersion(value.DataVersion);
             if (parsed.discardedSlots && archiveAvailable)
             {
                 repairedCloudSource = json;
                 SaveRecoveryBackup(new Backup { kind = "repaired-cloud", remote = json, data_version = value.DataVersion });
                 archiveAvailable = false;
             }
-            if (incomingSchema == SchemaVersion && store.GetString(cloudKey + "ConfirmedSchema3") != "done")
+            if (incomingSchema == SchemaVersion) ConfirmObjectSchema();
+            else if (incomingSchema == 3 && store.GetString(cloudKey + "ConfirmedSchema3") != "done")
             { store.SetString(cloudKey + "ConfirmedSchema3", "done"); store.Save(); }
             forceWrite = placeholder || string.IsNullOrWhiteSpace(json) || json.Trim() == "{}"
-                || incomingSchema == 2 || parsed.requiresMigration || parsed.requiresArchiveRewrite;
-            remote = parsed; version = value.DataVersion; refresh = false;
+                || incomingSchema != SchemaVersion || parsed.requiresMigration || parsed.requiresArchiveRewrite;
+            remote = parsed; refresh = false;
             string pending = store.GetString(cloudKey + "PendingUpload");
             if (!string.IsNullOrEmpty(pending) && SameSnapshot(Decode(pending), remote))
             {
@@ -195,6 +262,7 @@ namespace Rotation
             {
                 if (refresh) await ReadRemoteAsync(ct);
                 EnsureAccount(); ct.ThrowIfCancellationRequested();
+                diagnosticStage = "local-reconcile";
                 Snapshot sent = Reconcile(initializing);
                 string json = Encode(sent);
                 if (!forceWrite && json == Encode(remote)) return;
@@ -202,14 +270,16 @@ namespace Rotation
                 // Always read again on the next checkpoint; counter components deduplicate it.
                 store.SetString(cloudKey + "PendingUpload", json); store.Save();
                 refresh = true;
+                diagnosticStage = "remote-upload";
                 DataSetResult result = await RequestAsync(() => backend.SetDataAsync(json, version, ct: ct));
                 ct.ThrowIfCancellationRequested(); EnsureAccount();
                 if (result != null && result.Ok)
                 {
+                    diagnosticStage = "upload-checkpoint";
                     if (result.DataVersion < version) throw new InvalidOperationException("Cloud save version moved backwards.");
-                    remote = sent; version = result.DataVersion; forceWrite = refresh = false;
-                    if (store.GetString(cloudKey + "ConfirmedSchema3") != "done")
-                    { store.SetString(cloudKey + "ConfirmedSchema3", "done"); store.Save(); }
+                    ConfirmDataVersion(result.DataVersion);
+                    remote = sent; forceWrite = refresh = false;
+                    ConfirmObjectSchema();
                     Acknowledge(sent);
                     store.SetString(cloudKey + "PendingUpload", string.Empty); store.Save();
                     if (!initializing) ApplyLiveMetadata(sent);
@@ -306,6 +376,15 @@ namespace Rotation
             if (value == deferredRuns) return;
             store.SetString(cloudKey + "DeferredRuns", value.ToString(CultureInfo.InvariantCulture)); store.Save();
             deferredRuns = value;
+        }
+
+        private void ConfirmDataVersion(int value)
+        {
+            // Account-scoped scalar only; never add it to game_data or reset it on login.
+            string key = cloudKey + "ConfirmedDataVersion";
+            string encoded = value.ToString(CultureInfo.InvariantCulture);
+            if (store.GetString(key) != encoded) { store.SetString(key, encoded); store.Save(); }
+            version = value;
         }
 
         private void Acknowledge(Snapshot value)
@@ -502,11 +581,9 @@ namespace Rotation
                 .Where(slot => slot != null).ToArray();
             var profile = string.IsNullOrEmpty(snapshot.values[9]) ? null
                 : JsonUtility.FromJson<LocalProfile>(snapshot.values[9]);
-            return JsonUtility.ToJson(new Payload
+            var data = BackendJson.ParseObject(JsonUtility.ToJson(new Payload
             {
                 schema_version = SchemaVersion, account_id = snapshot.account_id,
-                level_config_archive = includeArchive
-                    ? !string.IsNullOrEmpty(snapshot.level_config_archive) ? snapshot.level_config_archive : snapshot.legacy_payload : null,
                 battle = Slots(0), tutorial = Slots(6), counters = snapshot.counters,
                 progress = new Progress
                 {
@@ -517,7 +594,60 @@ namespace Rotation
                 },
                 profile = new Profile { present = profile != null,
                     nickName = profile?.nickName ?? string.Empty, avatarUrl = profile?.avatarUrl ?? string.Empty }
-            });
+            }));
+            string archive = !string.IsNullOrEmpty(snapshot.level_config_archive) ? snapshot.level_config_archive : snapshot.legacy_payload;
+            if (includeArchive && !string.IsNullOrEmpty(archive))
+                data["level_config_archive"] = NormalizeWireObject(BackendJson.ParseObject(archive), snapshot.account_id, 1);
+            return data.ToString(Formatting.None);
+        }
+
+        private void ConfirmObjectSchema()
+        {
+            if (store.GetString(cloudKey + "ConfirmedSchema4") == "done") return;
+            store.SetString(cloudKey + "ConfirmedSchema3", "done");
+            store.SetString(cloudKey + "ConfirmedSchema4", "done");
+            store.Save();
+        }
+
+        // Only registered historical schemas may decode an archive string. Keep its business
+        // fields unchanged; active run migration still belongs to the existing slot converter.
+        private static JObject NormalizeWireObject(JObject data, string expectedAccount, int depth = 0)
+        {
+            if (depth > 8) throw new FormatException("Cloud archive nesting exceeds the supported limit; original retained.");
+            var schemaToken = data["schema_version"];
+            if (schemaToken?.Type != JTokenType.Integer || !int.TryParse(schemaToken.ToString(), out int schema)
+                || schema < 2 || schema > SchemaVersion)
+                throw new InvalidOperationException("存档版本不受支持，请更新客户端或恢复已登记版本；原数据保留。");
+            if (data["account_id"]?.Type != JTokenType.String || (string)data["account_id"] != expectedAccount)
+                throw new InvalidOperationException("Cloud save account mismatch; original data retained.");
+            foreach (string section in new[] { "progress", "profile", "counters" })
+                if (!(data[section] is JObject)) throw new FormatException("Missing cloud save object section: " + section);
+            foreach (string section in new[] { "battle", "tutorial" })
+            {
+                if (!(data[section] is JArray slots)) throw new FormatException("Missing cloud save array section: " + section);
+                foreach (var slot in slots)
+                    if (slot.Type != JTokenType.Null && (!(slot is JObject)
+                        || slot["state"] != null && slot["state"].Type != JTokenType.Null && !(slot["state"] is JObject)))
+                        throw new FormatException("Cloud battle state must be a JSON object.");
+            }
+            JObject Archive(JToken token)
+            {
+                if (token == null || token.Type == JTokenType.Null) return null;
+                if (token.Type == JTokenType.String && schema < SchemaVersion)
+                {
+                    string text = (string)token;
+                    if (string.IsNullOrEmpty(text)) return null;
+                    token = BackendJson.ParseObject(text);
+                }
+                if (!(token is JObject archive)) throw new FormatException("Cloud archive must be a JSON object.");
+                return NormalizeWireObject(archive, expectedAccount, depth + 1);
+            }
+            var current = Archive(data["level_config_archive"]);
+            var legacy = Archive(data["legacy_payload"]);
+            data.Remove("legacy_payload");
+            if (current != null || legacy != null) data["level_config_archive"] = current ?? legacy;
+            else data.Remove("level_config_archive");
+            return data;
         }
         private static void SetCounterValues(Snapshot snapshot)
         {
@@ -537,11 +667,11 @@ namespace Rotation
                 snapshot.values[2] = snapshot.values[3] = "0";
                 SetCounterValues(snapshot); return snapshot;
             }
-            var payload = JsonUtility.FromJson<Payload>(json);
-            if (payload == null || payload.schema_version != 2 && payload.schema_version != SchemaVersion)
-                throw new InvalidOperationException("存档版本不受支持，请更新客户端或恢复已登记版本；原数据保留。");
-            snapshot.level_config_archive = !string.IsNullOrEmpty(payload.level_config_archive) ? payload.level_config_archive : payload.legacy_payload;
-            snapshot.requiresArchiveRewrite = !string.IsNullOrEmpty(payload.legacy_payload);
+            var data = BackendJson.ParseObject(json);
+            snapshot.requiresArchiveRewrite = data["legacy_payload"] != null;
+            data = NormalizeWireObject(data, account);
+            var payload = JsonUtility.FromJson<Payload>(data.ToString(Formatting.None));
+            snapshot.level_config_archive = data["level_config_archive"]?.ToString(Formatting.None);
             if (payload.account_id != account)
                 throw new InvalidOperationException("Cloud save account mismatch; remote data retained.");
             if (payload.battle == null || payload.tutorial == null || payload.progress == null
@@ -592,8 +722,8 @@ namespace Rotation
             if (migratedRun || payload.schema_version == 2)
             {
                 // Keep the latest source, not an expanding chain of migration histories.
-                payload.level_config_archive = null; payload.legacy_payload = null;
-                snapshot.level_config_archive = JsonUtility.ToJson(payload);
+                data.Remove("level_config_archive");
+                snapshot.level_config_archive = data.ToString(Formatting.None);
             }
             return snapshot;
         }
@@ -603,7 +733,7 @@ namespace Rotation
             string raw = store.GetString(restoreKey);
             if (string.IsNullOrEmpty(raw)) return;
             var journal = JsonUtility.FromJson<RestoreJournal>(raw);
-            if (journal?.target == null || (journal.target.schema_version != 2 && journal.target.schema_version != SchemaVersion)
+            if (journal?.target == null || (journal.target.schema_version < 2 || journal.target.schema_version > SchemaVersion)
                 || journal.target.account_id != account)
                 throw new FormatException("Invalid cloud restore journal.");
             // Old journals use the same fixed positional layout. Encode then migrate all sections together.

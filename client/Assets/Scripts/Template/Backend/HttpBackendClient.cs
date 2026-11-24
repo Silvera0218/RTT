@@ -3,6 +3,8 @@ using System.Globalization;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using MiniGameKit.Wechat;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -21,10 +23,10 @@ namespace MiniGameKit.Backend
     ///
     /// JSON 处理约定（重点）：
     /// - 请求体除 /v1/data/set 外均用 JsonUtility 由请求 DTO 序列化；
-    /// - /v1/data/set 因为 game_data 是“任意对象”，JsonUtility 无法原样内嵌，故用字符串拼接，
-    ///   把调用方给的 gameDataJson 原样作为 game_data 的值嵌入；
-    /// - /v1/data/get 的 game_data 也是任意对象，故用 JsonUtility 解析标量信封（DataGetEnvelopeDto），
-    ///   再用一个只处理“扁平顶层对象 + 一个嵌套对象”的小型扫描器提取 game_data 原始子串。
+    /// - /v1/data/set 使用 JObject 组合请求，game_data 和内部归档均为对象，
+    ///   输入文本先解析校验，组合完毕后整体序列化，不把 JSON 文本当业务字符串；
+    /// - /v1/data/get 用 JsonUtility 解析标量信封（DataGetEnvelopeDto），
+    ///   再通过 JObject 校验并读取 game_data；顶层扫描器只用于诊断摘要。
     /// </summary>
     public sealed class HttpBackendClient : IBackendClient, IBackendPresenceClient
     {
@@ -187,37 +189,96 @@ namespace MiniGameKit.Backend
 
         public async Task<PlayerData> GetDataAsync(CancellationToken ct = default)
         {
-            string response = await SendAuthedAsync("/v1/data/get", BuildTokenBody, ct);
-
-            DataGetEnvelopeDto dto = ParseJson<DataGetEnvelopeDto>(response);
-            if (dto == null || !dto.ok)
+            string response = null;
+            string stage = "request";
+            string account = session?.AccountId;
+            try
             {
-                throw new BackendException(dto != null ? dto.err : "bad_resp");
+                response = await SendAuthedAsync("/v1/data/get", BuildTokenBody, ct);
+                stage = "response-envelope";
+                LogCloudDataDiagnostic("GET response", response);
+                var dto = ParseJson<DataGetEnvelopeDto>(response);
+                if (dto == null || !dto.ok)
+                    throw new BackendException(dto != null ? dto.err : "bad_resp");
+                stage = "game-data-shape";
+                return ReadCloudDataResponse(dto, response);
             }
-
-            // game_data 是任意对象，手工提取其原始 JSON 子串。
-            string gameData = ExtractRawValue(response, "game_data");
-            if (string.IsNullOrEmpty(gameData) || gameData == "null")
+            catch (OperationCanceledException) { throw; }
+            catch (Exception error)
             {
-                gameData = "{}";
+                LogCloudReadFailure(account, stage, response, error);
+                throw;
             }
+        }
+
+        private static PlayerData ReadCloudDataResponse(DataGetEnvelopeDto dto, string response)
+        {
+            JObject envelope;
+            try { envelope = BackendJson.ParseObject(response); }
+            catch (FormatException) { throw new BackendException("invalid_game_data_response"); }
+            if (envelope["data_version"]?.Type != JTokenType.Integer || dto.data_version < 0)
+                throw new BackendException("invalid_game_data_response");
+            var gameData = envelope["game_data"];
+            if (gameData == null || gameData.Type == JTokenType.Null)
+            {
+                // Only a never-written account may use the legacy empty placeholder.
+                // Missing data at an existing version must not become an empty save.
+                if (dto.data_version != 0)
+                    throw new BackendException("invalid_game_data_response");
+                gameData = new JObject();
+            }
+            if (!(gameData is JObject))
+                throw new BackendException("invalid_game_data_response");
 
             return new PlayerData
             {
-                GameDataJson = gameData,
+                GameDataJson = gameData.ToString(Formatting.None),
                 DataVersion = dto.data_version,
                 Name = dto.name
             };
         }
 
+        // Automatic on failure, including non-development WeChat builds. Never log auth bodies.
+        private static void LogCloudReadFailure(string account, string stage, string response, Exception error)
+        {
+            try
+            {
+                string body = response ?? string.Empty;
+                string Number(string field) => long.TryParse(ExtractRawValue(body, field), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out long value) ? value.ToString(CultureInfo.InvariantCulture) : "missing";
+                string raw = ExtractRawValue(body, "game_data");
+                string shape = raw == null ? "missing" : raw == "null" ? "null" : raw.StartsWith("{") ? "object"
+                    : raw.StartsWith("[") ? "array" : raw.StartsWith("\"") ? "string" : "scalar";
+                string accountTag;
+                using (var hash = System.Security.Cryptography.SHA256.Create())
+                    accountTag = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(account ?? string.Empty)), 0, 4).Replace("-", "").ToLowerInvariant();
+                string code = error is BackendException backendError ? backendError.Err : error.GetType().Name;
+                // Error identifiers only, never arbitrary response text or exception messages.
+                if (string.IsNullOrEmpty(code) || code.Length > 80 || !System.Text.RegularExpressions.Regex.IsMatch(code, "\\A[a-zA-Z0-9_]+\\z")) code = "see_error_type";
+                string host = Uri.TryCreate(Settings.apiBaseUrl, UriKind.Absolute, out var uri) ? uri.Host : "invalid";
+                Debug.LogWarning("[Backend.CloudRead] utc=" + DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture)
+                    + " host=" + host + " game_id=" + Settings.gameId + " account_tag=" + accountTag
+                    + " endpoint=/v1/data/get stage=" + stage + " error=" + code + " error_type=" + error.GetType().Name
+                    + " response_chars=" + body.Length + " ok=" + (ExtractRawValue(body, "ok") == "true" ? "true" : ExtractRawValue(body, "ok") == "false" ? "false" : "missing")
+                    + " data_version=" + Number("data_version") + " data_patch_version=" + Number("data_patch_version")
+                    + " game_data=" + shape + " game_data_chars=" + (raw?.Length ?? 0));
+            }
+            catch (Exception) { /* Diagnostics must never replace the original failure. */ }
+        }
+
         public async Task<DataSetResult> SetDataAsync(string gameDataJson, int dataVersion, string name = null, CancellationToken ct = default)
         {
-            string raw = string.IsNullOrWhiteSpace(gameDataJson) ? "{}" : gameDataJson.Trim();
+            JObject gameData;
+            try { gameData = BackendJson.ParseGameData(gameDataJson); }
+            catch (FormatException) { throw new BackendException("invalid_game_data_request"); }
+            // Log only the business payload, never BuildSetBody's authentication fields.
+            LogCloudDataDiagnostic("SET game_data data_version=" + dataVersion, gameData.ToString(Formatting.None));
 
             string response = await SendAuthedAsync(
                 "/v1/data/set",
-                s => BuildSetBody(s, raw, dataVersion, name),
+                s => BuildSetBody(s, gameData, dataVersion, name),
                 ct);
+            LogCloudDataDiagnostic("SET response", response);
 
             DataSetResponseDto dto = ParseJson<DataSetResponseDto>(response);
             if (dto == null)
@@ -238,6 +299,74 @@ namespace MiniGameKit.Backend
 
             return new DataSetResult { Ok = true, VersionConflict = false, DataVersion = dto.data_version };
         }
+
+        // Editor-only, opt-in diagnostics. Conditional calls (including their arguments)
+        // are removed from player builds; no login request or response is logged here.
+        [System.Diagnostics.Conditional("UNITY_EDITOR")]
+        private static void LogCloudDataDiagnostic(string stage, string json)
+        {
+#if UNITY_EDITOR
+            if (!UnityEditor.EditorPrefs.GetBool(CloudDataDiagnosticKey, false)) return;
+            try
+            {
+                string body = json ?? string.Empty;
+                if (stage.EndsWith("response", StringComparison.Ordinal))
+                {
+                    // Unexpected credential-bearing responses must not leak into Editor.log.
+                    foreach (string field in new[] { "secret", "token", "access_token", "refresh_token" })
+                        if (ExtractRawValue(body, field) != null)
+                        {
+                            Debug.LogWarning("[Backend.CloudData] " + stage + " contains credentials; raw response omitted.");
+                            return;
+                        }
+                }
+                const int chunkSize = 4000;
+                int parts = Math.Max(1, (body.Length + chunkSize - 1) / chunkSize);
+                string capture = Guid.NewGuid().ToString("N").Substring(0, 8);
+                for (int part = 0; part < parts; part++)
+                {
+                    int start = part * chunkSize;
+                    Debug.Log("[Backend.CloudData] capture=" + capture + " " + stage
+                        + " part=" + (part + 1) + "/" + parts + " chars=" + body.Length + "\n"
+                        + body.Substring(start, Math.Min(chunkSize, body.Length - start)));
+                }
+                if (stage == "GET response")
+                {
+                    string gameData = ExtractRawValue(body, "game_data");
+                    if (string.IsNullOrEmpty(gameData) || gameData == "null")
+                        Debug.LogWarning("[Backend.CloudData] capture=" + capture
+                            + " 响应未包含有效 game_data；客户端未收到原始云档，无法从这份响应打印存档内容。");
+                }
+            }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Backend.CloudData] Diagnostic logging failed: " + error.GetType().Name);
+            }
+#endif
+        }
+
+#if UNITY_EDITOR
+        private const string CloudDataDiagnosticMenu = "MiniGameKit/Backend/Log Cloud Save Payloads (Editor)";
+        private static string CloudDataDiagnosticKey => "MiniGameKit.CloudDataDiagnostics." + UnityEngine.Application.dataPath;
+
+        [UnityEditor.MenuItem(CloudDataDiagnosticMenu)]
+        private static void ToggleCloudDataDiagnostics()
+        {
+            bool enabled = !UnityEditor.EditorPrefs.GetBool(CloudDataDiagnosticKey, false);
+            UnityEditor.EditorPrefs.SetBool(CloudDataDiagnosticKey, enabled);
+            UnityEditor.Menu.SetChecked(CloudDataDiagnosticMenu, enabled);
+            Debug.Log("[Backend.CloudData] " + (enabled
+                ? "云存档原始日志已开启。重新登录或点击重试，在 Console 搜索 Backend.CloudData；排查后再次点击菜单关闭。"
+                : "云存档原始日志已关闭。"));
+        }
+
+        [UnityEditor.MenuItem(CloudDataDiagnosticMenu, true)]
+        private static bool ValidateCloudDataDiagnostics()
+        {
+            UnityEditor.Menu.SetChecked(CloudDataDiagnosticMenu, UnityEditor.EditorPrefs.GetBool(CloudDataDiagnosticKey, false));
+            return true;
+        }
+#endif
 
         // -----------------------------------------------------------------
         //  排行榜
@@ -470,32 +599,20 @@ namespace MiniGameKit.Backend
         }
 
         /// <summary>
-        /// /v1/data/set 请求体：字符串拼接，把调用方给的 game_data 原始 JSON 原样内嵌（不加引号、不转义）。
+        /// /v1/data/set 请求体：组合已校验的业务对象，仅在发送边界整体编码为 JSON 文本。
         /// name 可选：为空时整个键省略。
         /// </summary>
-        private static string BuildSetBody(BackendSession s, string gameDataRaw, int dataVersion, string name)
+        private static string BuildSetBody(BackendSession s, JObject gameData, int dataVersion, string name)
         {
-            StringBuilder sb = new StringBuilder(128 + (gameDataRaw != null ? gameDataRaw.Length : 0));
-            sb.Append('{');
-            AppendString(sb, "account_id", s.AccountId);
-            sb.Append(',');
-            AppendNumber(sb, "game_id", s.GameId);
-            sb.Append(',');
-            AppendNumber(sb, "tm", s.Tm);
-            sb.Append(',');
-            AppendString(sb, "secret", s.Secret);
-            sb.Append(',');
-            // game_data 直接内嵌为对象值（gameDataRaw 已保证是形如 {...} 的对象字面量）。
-            sb.Append("\"game_data\":").Append(gameDataRaw);
-            sb.Append(',');
-            AppendNumber(sb, "data_version", dataVersion);
-            if (!string.IsNullOrEmpty(name))
+            var body = new JObject
             {
-                sb.Append(',');
-                AppendString(sb, "name", name);
-            }
-            sb.Append('}');
-            return sb.ToString();
+                ["account_id"] = s.AccountId, ["game_id"] = s.GameId,
+                ["tm"] = s.Tm, ["secret"] = s.Secret,
+                ["game_data"] = gameData,
+                ["data_version"] = dataVersion
+            };
+            if (!string.IsNullOrEmpty(name)) body["name"] = name;
+            return body.ToString(Formatting.None);
         }
 
         private static RankEntry ToEntry(RankEntryDto dto)

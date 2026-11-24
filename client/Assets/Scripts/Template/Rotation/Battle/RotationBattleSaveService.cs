@@ -16,6 +16,10 @@ namespace Rotation.Battle
     public sealed class RotationBattleSaveService
     {
         private const int MaximumSlotLength = 2 * 1024 * 1024;
+        private sealed class IncompatibleSaveException : Exception
+        {
+            internal IncompatibleSaveException() : base("本地存档包含未支持的版本或规则，已保留原数据，禁止覆盖。") { }
+        }
         [Serializable]
         private sealed class Envelope
         {
@@ -438,13 +442,13 @@ namespace Rotation.Battle
                 var a = ReadSlot(0, out bool hasA, out var stateA); var b = ReadSlot(1, out bool hasB, out var stateB);
                 var latest = a == null ? b : b == null || a.generation >= b.generation ? a : b;
                 if (latest == null) return hasA || hasB ? RotationSaveReadResult.Damaged : RotationSaveReadResult.Empty;
-                if (latest.version != 1 || !IsSupportedConfigHash(latest.configHash)) return RotationSaveReadResult.Incompatible;
                 state = ReferenceEquals(latest, a) ? stateA : stateB;
                 if (!tutorial && UpdateBest(0, state.levelIndex + 1)) store.Save();
                 return RotationSaveReadResult.Valid;
             }
             // A storage outage is not corrupt game data. Let the caller retry loading
             // instead of offering to replace a save that could not actually be read.
+            catch (IncompatibleSaveException error) { InvalidateSlotValidation(); LastError = error.Message; return RotationSaveReadResult.Incompatible; }
             catch (IOException error) { InvalidateSlotValidation(); LastError = error.Message; state = null; throw; }
             catch (Exception error) { InvalidateSlotValidation(); LastError = error.Message; state = null; return RotationSaveReadResult.Damaged; }
         }
@@ -560,15 +564,18 @@ namespace Rotation.Battle
                 var e = JsonUtility.FromJson<Envelope>(raw);
                 if (e == null || e.generation <= 0 || string.IsNullOrEmpty(e.payload) || e.checksum != Checksum(e)) return null;
                 // A valid checksum alone must not make a malformed state displace the other slot.
-                if (e.version == 1 && IsSupportedConfigHash(e.configHash)) decoded = Decode(e);
+                if (e.version != 1 || !IsSupportedConfigHash(e.configHash)) throw new IncompatibleSaveException();
+                decoded = Decode(e);
                 slotValidation[slot] = new SlotValidation(raw, e);
                 return e;
             }
+            catch (IncompatibleSaveException) { throw; }
             catch (Exception) { return null; }
         }
         private RotationRunState Decode(Envelope envelope)
         {
             var state = JsonUtility.FromJson<RotationRunState>(envelope.payload);
+            if (state != null && state.version > 2) throw new IncompatibleSaveException();
             // Unity inline class serialization cannot preserve null: an absent current piece can
             // round-trip as an empty RotationPiece. Normalize only this exact terminal placeholder;
             // a real residual piece or a missing Playing piece must still fail model validation.

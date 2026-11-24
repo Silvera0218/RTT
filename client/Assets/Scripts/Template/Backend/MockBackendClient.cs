@@ -80,9 +80,17 @@ namespace MiniGameKit.Backend
         {
             _ = ct;
             EnsureLoggedIn();
+            if (dataVersion < 0) throw new BackendException("invalid_game_data_response");
+            string data;
+            try
+            {
+                data = BackendJson.ParseObject(string.IsNullOrEmpty(gameDataJson) && dataVersion == 0 ? "{}" : gameDataJson)
+                    .ToString(Newtonsoft.Json.Formatting.None);
+            }
+            catch (FormatException) { throw new BackendException("invalid_game_data_response"); }
             return Task.FromResult(new PlayerData
             {
-                GameDataJson = string.IsNullOrEmpty(gameDataJson) ? "{}" : gameDataJson,
+                GameDataJson = data,
                 DataVersion = dataVersion,
                 Name = playerName
             });
@@ -92,6 +100,9 @@ namespace MiniGameKit.Backend
         {
             _ = ct;
             EnsureLoggedIn();
+            string data;
+            try { data = BackendJson.ParseGameData(gameDataJson).ToString(Newtonsoft.Json.Formatting.None); }
+            catch (FormatException) { throw new BackendException("invalid_game_data_request"); }
 
             if (dataVersion != this.dataVersion)
             {
@@ -103,7 +114,7 @@ namespace MiniGameKit.Backend
                 });
             }
 
-            this.gameDataJson = string.IsNullOrWhiteSpace(gameDataJson) ? "{}" : gameDataJson.Trim();
+            this.gameDataJson = data;
             this.dataVersion = dataVersion + 1;
             ApplyName(name);
             Persist();
@@ -270,12 +281,7 @@ namespace MiniGameKit.Backend
 
         private void Load()
         {
-            gameDataJson = LocalPrefs.GetString(Key("GameData"), "{}");
-            if (string.IsNullOrEmpty(gameDataJson))
-            {
-                gameDataJson = "{}";
-            }
-
+            gameDataJson = LocalPrefs.GetString(Key("GameData"), string.Empty);
             dataVersion = LocalPrefs.GetInt(Key("DataVersion"), 0);
             playerName = LocalPrefs.GetString(Key("Name"), string.Empty);
 
