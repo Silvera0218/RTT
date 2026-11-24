@@ -315,19 +315,22 @@ namespace Rotation.Levels
                         && level.deck.firstPieceColor != "cement")
                         result.Errors.Add(lp + "首块颜色无效：" + level.deck.firstPieceColor);
                 }
+                var seededCells = new HashSet<RotationCell>();
+                var crateCells = new List<RotationCell>();
                 if (level.initialBoard != null && level.initialBoard.Length > 0)
                 {
-                    var seeded = new HashSet<RotationCell>();
                     var validColors = new HashSet<string>(StringComparer.Ordinal) { "I", "O", "T", "L", "J", "S", "Z", "water", "cement", "crate" };
                     foreach (var cell in level.initialBoard)
                     {
                         if (Math.Abs((long)cell.x) > 6 || Math.Abs((long)cell.y) > 6) result.Errors.Add(lp + "预置方块越界");
                         if (axisCells.Contains(cell.Position)) result.Errors.Add(lp + "预置方块占用转轴");
-                        if (!seeded.Add(cell.Position)) result.Errors.Add(lp + "预置方块重复");
+                        if (!seededCells.Add(cell.Position)) result.Errors.Add(lp + "预置方块重复");
                         if (!cell.crate && !validColors.Contains(cell.color ?? "")) result.Errors.Add(lp + "预置方块颜色无效：" + cell.color);
+                        if (cell.crate) crateCells.Add(cell.Position);
                     }
                 }
                 if (level.phases == null || level.phases.Length == 0) { result.Errors.Add(lp + "至少需要一阶段"); continue; }
+                var allMines = new List<RotationMineCell>();
                 for (int j = 0; j < level.phases.Length; j++)
                 {
                     var phase = level.phases[j]; string pp = lp + " / 阶段" + (j + 1);
@@ -353,6 +356,8 @@ namespace Rotation.Levels
                         {
                             if (!occupied.Contains(m.Position)) result.Errors.Add(pp + "引爆雷不在轮廓内");
                             if (m.radius <= 0 || m.radius > 3 || !seenM.Add(m.Position)) result.Errors.Add(pp + "引爆雷配置无效或重复");
+                            if (seededCells.Contains(m.Position)) result.Warnings.Add(pp + "引爆雷(" + m.x + "," + m.y + ")与预置方块重叠");
+                            allMines.Add(m);
                         }
                     }
                     var previous = j > 0 ? level.phases[j - 1]?.cells : null;
@@ -361,6 +366,18 @@ namespace Rotation.Levels
                         if (previous.Any(c => !occupied.Contains(c))) result.Warnings.Add(pp + "未包含上一阶段全部格子");
                         if (MeanRadius(phase.cells) <= MeanRadius(previous)) result.Warnings.Add(pp + "平均曼哈顿半径未递增");
                     }
+                }
+                if (crateCells.Count > 0)
+                {
+                    if (allMines.Count == 0)
+                        result.Warnings.Add(lp + "包含预置木箱但未配置引爆雷");
+                    else
+                        foreach (var crate in crateCells)
+                        {
+                            bool covered = allMines.Any(m => Math.Max(Math.Abs(crate.x - m.x), Math.Abs(crate.y - m.y)) <= m.radius);
+                            if (!covered)
+                                result.Warnings.Add(lp + "预置木箱(" + crate.x + "," + crate.y + ")不在任何引爆雷爆炸范围内");
+                        }
                 }
             }
             return result;
