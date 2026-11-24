@@ -72,6 +72,12 @@ namespace Rotation.Battle
             var preCrateMineFixAsset = Resources.Load<TextAsset>("Config/RotationLevelsBeforeCrateMineFix20261121");
             if (preCrateMineFixAsset == null) throw new InvalidOperationException("木箱与引爆雷布局修复迁移资源缺失。");
             var preCrateMineFixLevels = RotationLevelJson.Parse(preCrateMineFixAsset.text);
+            var oldAfterHours = Resources.Load<TextAsset>("Config/RotationAfterHoursBeforeTuning");
+            if (oldAfterHours == null) throw new FormatException("续篇调难前的配置缺失。");
+            var originalAfterHours = RotationLevelJson.Parse(oldAfterHours.text);
+            var oldSingle16To40 = Resources.Load<TextAsset>("Config/RotationBeforeMultiStage16To40");
+            if (oldSingle16To40 == null) throw new FormatException("多阶段升级前的16～40关配置缺失。");
+            var originalSingle16To40 = RotationLevelJson.Parse(oldSingle16To40.text);
             var constants = data.GetContainer<ConstCfgs>();
             items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
                 data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value);
@@ -98,11 +104,16 @@ namespace Rotation.Battle
             saves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
-                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels);
+                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
+                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40);
             tutorialSaves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
-                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels);
+                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
+                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40);
+#if UNITY_EDITOR
+            CacheDevelopmentMainline(values);
+#endif
             return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
         }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)

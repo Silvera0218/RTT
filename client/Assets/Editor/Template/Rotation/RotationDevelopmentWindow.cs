@@ -1,5 +1,6 @@
 using System;
 using Rotation.Battle;
+using Rotation.LevelEditor;
 using UnityEditor;
 using UnityEngine;
 
@@ -7,24 +8,59 @@ namespace MiniGameKit.Template.Editor
 {
     public sealed class RotationDevelopmentWindow : EditorWindow
     {
-        private int levelIndex = 9;
+        private int levelIndex = 15;
         private bool allItems, includeLegacy, working;
         private string message;
         private Vector2 scroll;
 
+        private static readonly RotationEditorScheme[] Schemes =
+        {
+            RotationEditorScheme.Main,
+            RotationEditorScheme.AfterHours,
+            RotationEditorScheme.MultiStage16To40,
+        };
+
         [MenuItem("MiniGameKit/Rotation/Development Tools")]
         public static void Open() => GetWindow<RotationDevelopmentWindow>("Rotation 作弊工具");
-        private void OnEnable() { minSize = new Vector2(410, 400); EditorApplication.update += Refresh; }
+        private void OnEnable() { minSize = new Vector2(410, 430); EditorApplication.update += Refresh; }
         private void OnDisable() => EditorApplication.update -= Refresh;
         private void Refresh() { if (EditorApplication.isPlaying) Repaint(); }
 
         private void OnGUI()
         {
             var flow = RotationBattleFlow.DevelopmentActive;
-            EditorGUILayout.LabelField("关卡与道具测试", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox("进入 Play 模式并等待大厅或战斗加载完成。指定关卡开局会替换当前本地续局。", MessageType.Info);
+            EditorGUILayout.LabelField("关卡方案与道具测试", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox("进入 Play 模式并等待大厅或战斗加载完成。可一键切换关卡编辑器方案（副本使用独立存档槽，不污染正式续局）。", MessageType.Info);
             if (!EditorApplication.isPlaying || flow == null)
             { EditorGUILayout.HelpBox("等待游戏初始化……", MessageType.Info); return; }
+
+            int curSchemeIdx = 0;
+            for (int i = 0; i < Schemes.Length; i++)
+                if (Schemes[i].ToString() == flow.DevelopmentSchemeId) curSchemeIdx = i;
+            using (new EditorGUI.DisabledScope(working || !flow.DevelopmentReady))
+            {
+                int nextSchemeIdx = EditorGUILayout.Popup("测试关卡方案", curSchemeIdx, RotationLevelEditorWindow.SchemeLabels);
+                if (nextSchemeIdx != curSchemeIdx)
+                {
+                    var chosen = Schemes[Mathf.Clamp(nextSchemeIdx, 0, Schemes.Length - 1)];
+                    try
+                    {
+                        if (chosen == RotationEditorScheme.Main)
+                            flow.DevelopmentSelectScheme("Main", null);
+                        else
+                        {
+                            if (!RotationLevelEditorStorage.SchemeExists(chosen))
+                                throw new InvalidOperationException("方案文件尚未生成：" + RotationLevelEditorStorage.AssetPathFor(chosen));
+                            flow.DevelopmentSelectScheme(chosen.ToString(), RotationLevelEditorStorage.LoadScheme(chosen));
+                            if (chosen == RotationEditorScheme.MultiStage16To40 && levelIndex < 15) levelIndex = 15;
+                            else if (chosen == RotationEditorScheme.AfterHours && levelIndex < 20) levelIndex = 20;
+                        }
+                        message = "已切换测试方案：" + RotationLevelEditorWindow.SchemeLabels[nextSchemeIdx];
+                    }
+                    catch (Exception e) { message = e.Message; Debug.LogException(e); }
+                }
+            }
+
             var names = flow.DevelopmentLevelNames;
             if (names.Length == 0) return;
             levelIndex = Mathf.Clamp(levelIndex, 0, names.Length - 1);

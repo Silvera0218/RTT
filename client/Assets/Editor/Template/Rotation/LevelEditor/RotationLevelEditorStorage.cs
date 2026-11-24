@@ -11,6 +11,7 @@ using UnityEngine;
 namespace Rotation.LevelEditor
 {
     public enum RotationPhaseCountMode { KeepCurrent, Suggested, Custom }
+    public enum RotationEditorScheme { Main, AfterHours, MultiStage16To40 }
 
     [Serializable]
     public sealed class RotationContourTemplate
@@ -25,29 +26,44 @@ namespace Rotation.LevelEditor
         internal const int FirstEditableIndex = Rotation.Battle.RotationBattleSimulation.OnboardingLevelCount;
         internal const int FirstEditableNumber = FirstEditableIndex + 1;
         public const string TemplatePath = "Assets/Editor/Template/Rotation/LevelEditor/ContourTemplates.json";
+        public const string AfterHoursPath = "Assets/Editor/Template/Rotation/LevelEditor/Schemes/AfterHours21To40.json";
+        public const string MultiStagePath = "Assets/Editor/Template/Rotation/LevelEditor/Schemes/MultiStage16To40.json";
         [Serializable] private sealed class Templates { public RotationContourTemplate[] templates = Array.Empty<RotationContourTemplate>(); }
-        public static string AbsolutePath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", RotationLevelDocument.AssetPath));
-        public static string DraftPath => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "UserSettings/RotationLevelEditor.draft.json"));
-        public static RotationLevelDocument Load()
+        public static string AssetPathFor(RotationEditorScheme scheme) =>
+            scheme == RotationEditorScheme.AfterHours ? AfterHoursPath
+            : scheme == RotationEditorScheme.MultiStage16To40 ? MultiStagePath
+            : RotationLevelDocument.AssetPath;
+        public static string SourcePathFor(RotationEditorScheme scheme) =>
+            Path.GetFullPath(Path.Combine(Application.dataPath, "..", AssetPathFor(scheme)));
+        public static bool SchemeExists(RotationEditorScheme scheme) => File.Exists(SourcePathFor(scheme));
+        internal static string DraftPathFor(RotationEditorScheme scheme) => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "UserSettings",
+            scheme == RotationEditorScheme.AfterHours ? "RotationLevelEditor.AfterHours.draft.json"
+            : scheme == RotationEditorScheme.MultiStage16To40 ? "RotationLevelEditor.MultiStage16To40.draft.json"
+            : "RotationLevelEditor.draft.json"));
+        public static string AbsolutePath => SourcePathFor(RotationEditorScheme.Main);
+        public static string DraftPath => DraftPathFor(RotationEditorScheme.Main);
+        public static RotationLevelDocument Load() => LoadScheme(RotationEditorScheme.Main);
+        public static RotationLevelDocument LoadScheme(RotationEditorScheme scheme)
         {
-            var document = RotationLevelJson.Parse(File.ReadAllText(AbsolutePath, Encoding.UTF8));
+            var document = RotationLevelJson.Parse(File.ReadAllText(SourcePathFor(scheme), Encoding.UTF8));
             RotationLevelValidator.Validate(document).ThrowIfInvalid();
             return document;
         }
-        public static RotationLevelDocument LoadDraft()
+        public static RotationLevelDocument LoadDraft(RotationEditorScheme scheme = RotationEditorScheme.Main)
         {
-            var document = RotationLevelJson.Parse(File.ReadAllText(DraftPath, Encoding.UTF8));
+            var document = RotationLevelJson.Parse(File.ReadAllText(DraftPathFor(scheme), Encoding.UTF8));
             if (document.levels.Length == 0 || document.levels.Any(l => l.phases.Length == 0))
                 throw new FormatException("草稿至少需要一关，每关至少需要一个阶段");
             return document;
         }
-        public static void SaveDraft(RotationLevelDocument document)
+        public static void SaveDraft(RotationLevelDocument document, RotationEditorScheme scheme = RotationEditorScheme.Main)
         {
             // Drafts may contain unfinished contours; full validation happens on application.
             // Use SerializeDraft instead of JsonUtility.ToJson so null/default optional deck fields are preserved cleanly.
             string json = RotationLevelJson.SerializeDraft(document);
-            Directory.CreateDirectory(Path.GetDirectoryName(DraftPath));
-            WriteJson(DraftPath, json);
+            string path = DraftPathFor(scheme);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            WriteJson(path, json);
         }
         public static RotationLevelDocument MergeLevel(RotationLevelDocument applied, RotationLevelConfig level)
         {
@@ -79,15 +95,15 @@ namespace Rotation.LevelEditor
                 throw new FormatException("轮廓母版缺失或ID重复");
             return result;
         }
-        public static void Save(RotationLevelDocument document, string expectedDiskText)
+        public static void Save(RotationLevelDocument document, string expectedDiskText, RotationEditorScheme scheme = RotationEditorScheme.Main)
         {
             // Validate before any filesystem write. Replace only the JSON bytes, preserving its Unity GUID.
             string json = RotationLevelJson.Serialize(document);
-            string path = AbsolutePath;
+            string path = SourcePathFor(scheme);
             string current = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : null;
             if (current != expectedDiskText) throw new IOException("关卡文件已被外部修改，请先重新载入后再保存。");
             WriteJson(path, json);
-            AssetDatabase.ImportAsset(RotationLevelDocument.AssetPath);
+            AssetDatabase.ImportAsset(AssetPathFor(scheme));
         }
         private static void WriteJson(string path, string json)
         {
@@ -136,6 +152,16 @@ namespace Rotation.LevelEditor
             var inside = new System.Collections.Generic.HashSet<RotationCell>(phaseCells ?? Array.Empty<RotationCell>());
             return mines.Where(m => inside.Contains(m.Position)).ToArray();
         }
+        /// <summary>Removes laser bricks that overlap the initial shaft or origin pivot.</summary>
+        public static RotationLaserCell[] StripLasersAxis(RotationLaserCell[] lasers, RotationLevelConfig level)
+        {
+            if (lasers == null || lasers.Length == 0) return Array.Empty<RotationLaserCell>();
+            var blocked = new System.Collections.Generic.HashSet<RotationCell>(level?.AxisCells(0) ?? RotationAxisGeometry.Cells(RotationAxisGeometry.Point))
+            {
+                new RotationCell(0, 0)
+            };
+            return lasers.Where(l => !blocked.Contains(l.Position)).ToArray();
+        }
         public static string AxisLabel(RotationLevelConfig level) => level == null ? RotationAxisGeometry.DisplayName(RotationAxisGeometry.Point)
             : level.HasCustomAxis ? "自定义（" + (level.axisCells?.Length ?? 0) + "格）" : RotationAxisGeometry.DisplayName(level.axisShape);
 
@@ -143,13 +169,21 @@ namespace Rotation.LevelEditor
         {
             var phases = generated.Select((p, i) =>
             {
+                var existing = i < level.phases.Length ? level.phases[i] : null;
                 var stripped = StripAxis(p.Cells, level);
-                var keptMines = i < level.phases.Length ? StripOutOfBoundsMines(level.phases[i]?.mines, stripped) : Array.Empty<RotationMineCell>();
+                var keptMines = existing != null ? StripOutOfBoundsMines(existing.mines, stripped) : Array.Empty<RotationMineCell>();
+                var keptLasers = existing != null ? StripLasersAxis(existing.lasers, level) : Array.Empty<RotationLaserCell>();
+                var keptSpawn = existing != null ? StripInitialBoardAxis(existing.spawnBoard, level) : Array.Empty<RotationInitialBoardCell>();
                 return new RotationPhaseConfig
                 {
-                    id = i < level.phases.Length && !string.IsNullOrWhiteSpace(level.phases[i].id)
-                        ? level.phases[i].id : "phase-" + Guid.NewGuid().ToString("N"),
-                    name = p.Name, style = style, goal = goal, drops = drops, cells = stripped, mines = keptMines
+                    id = existing != null && !string.IsNullOrWhiteSpace(existing.id)
+                        ? existing.id : "phase-" + Guid.NewGuid().ToString("N"),
+                    name = p.Name, style = style, goal = goal, drops = drops,
+                    torqueMode = existing?.torqueMode ?? string.Empty,
+                    lockTorqueDrops = existing?.lockTorqueDrops ?? 0,
+                    deck = existing?.deck?.Clone(),
+                    spawnBoard = keptSpawn,
+                    cells = stripped, mines = keptMines, lasers = keptLasers
                 };
             }).ToArray();
             RotationLevelValidator.Validate(new RotationLevelDocument { levels = new[] {

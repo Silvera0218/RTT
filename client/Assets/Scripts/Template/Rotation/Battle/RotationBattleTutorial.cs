@@ -193,12 +193,37 @@ namespace Rotation.Battle
         public bool IsOnboardingProtected => UsesOnboardingLevels && !IsTutorial && !itemDemonstration && !deadlockProbe
             && state.levelIndex >= 0 && state.levelIndex < OnboardingLevelCount;
 
+        private string EffectivePhaseTorqueMode => IsTutorial || itemDemonstration ? string.Empty : CurrentLevel.EffectiveTorqueMode(state.phaseIndex);
+
+        public int LockedTorqueDropsRemaining
+        {
+            get
+            {
+                if (IsTutorial || itemDemonstration) return 0;
+                int levelLeft = CurrentLevel.lockTorqueDrops > 0 ? Math.Max(0, CurrentLevel.lockTorqueDrops - state.dropsUsed) : 0;
+                int phaseDrops = Math.Max(0, state.dropsUsed - state.phaseStartDrops);
+                int phaseLeft = CurrentPhase.lockTorqueDrops > 0 ? Math.Max(0, CurrentPhase.lockTorqueDrops - phaseDrops) : 0;
+                return Math.Max(levelLeft, phaseLeft);
+            }
+        }
+
         public bool IsBoardTorqueLocked => (UsesOnboardingLevels && !IsTutorial && !itemDemonstration && state.levelIndex == 0)
-            || (!IsTutorial && !itemDemonstration && CurrentLevel.lockTorqueDrops > 0 && state.dropsUsed < CurrentLevel.lockTorqueDrops);
-        public int LockedTorqueDropsRemaining => !IsTutorial && !itemDemonstration && CurrentLevel.lockTorqueDrops > 0
-            ? Math.Max(0, CurrentLevel.lockTorqueDrops - state.dropsUsed) : 0;
-        public bool IsBoardCwOnly => !IsTutorial && !itemDemonstration && CurrentLevel.IsCwOnly;
+            || EffectivePhaseTorqueMode == "locked"
+            || LockedTorqueDropsRemaining > 0;
+        public bool IsBoardCwOnly => EffectivePhaseTorqueMode == "cwOnly";
+        public bool IsBoardCcwOnly => EffectivePhaseTorqueMode == "ccwOnly";
+
+        internal int ResolveTorqueDirection(double meanX)
+        {
+            if (Math.Abs(meanX) < rules.TorqueThreshold) return 0;
+            if (IsBoardCwOnly) return -1;
+            if (IsBoardCcwOnly) return 1;
+            return meanX >= rules.TorqueThreshold ? -1 : 1;
+        }
+
         public int LevelSkyTheme => IsTutorial ? 0 : CurrentLevel.skyTheme;
+        public string LevelSkyTopColor => IsTutorial ? string.Empty : CurrentLevel.skyTopColor;
+        public string LevelSkyBottomColor => IsTutorial ? string.Empty : CurrentLevel.skyBottomColor;
         public string LevelDisplayName => IsTutorial ? TutorialLevel.name : CurrentLevel.name;
         public string DebutBannerMessage
         {
@@ -214,8 +239,12 @@ namespace Rotation.Battle
                     case "sp-12-duck": return "本关去掉S/Z方块，每5步赠送一颗【1×1补洞小豆】！";
                     case "sp-13-mines": return "方块贴近【引爆雷】，立刻3×3炸碎周围障碍并点亮进度！";
                     case "sp-15-lock-torque": return "轴心已上锁：前5步稳稳打底，第6步自动破锁旋转！";
+                    case "sp-16-rocket" when CurrentLevel.phases.Length > 1: return "【二阶段开启】：打穿底座展开箭体，连环地雷接力引爆！";
                     case "sp-17-cement-water": return "【水泥块】不可消除但可占格，巧用【水玻璃】绕过它！";
                     case "sp-18-windmill": return "【单向风车轴】：无论偏左或偏右，一律顺时针转90°！";
+                    case "after-hours-21-mushroom" when CurrentLevel.phases.Length > 1: return "【三阶段 · 冰封破壳】：过阶段冲击波直接震碎外圈冰壳解冻彩块！";
+                    case "after-hours-26-butterfly" when CurrentLevel.phases.Length > 1: return "【十字激光砖】：落块紧贴发光激光砖射出光束，随旋转改变朝向！";
+                    case "after-hours-31-paper-plane" when CurrentLevel.phases.Length > 1: return "【正反变向风车】：留意各阶段转轴光晕，顺时针与逆时针交替切换！";
                     default: return string.Empty;
                 }
             }
