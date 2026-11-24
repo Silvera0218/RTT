@@ -117,13 +117,15 @@ namespace Rotation
             }
         }
 
-        public static void Play(RotationSound sound)
+        public static void Play(RotationSound sound) => Play(sound, 1f, 1f);
+
+        public static void Play(RotationSound sound, float gainScale, float pitch = 1f)
         {
             var owner = current;
             if (owner == null || owner.disposed || !owner.clips.TryGetValue(sound, out var handle)) return;
             // The clear is the main transient; arrival cues sit behind it in the mix.
-            float gain = sound == RotationSound.Absorb ? .42f : sound == RotationSound.Score ? .55f : 1f;
-            RuntimeAudio.PlayOneShot(handle.Asset, gain);
+            float gain = (sound == RotationSound.Absorb ? .42f : sound == RotationSound.Score ? .55f : 1f) * Mathf.Max(0f, gainScale);
+            RuntimeAudio.PlayOneShot(handle.Asset, gain, Mathf.Clamp(pitch, .5f, 2f));
         }
         private void ReleaseClips() { foreach (var clip in clips.Values) clip.Dispose(); clips.Clear(); }
         public void Dispose()

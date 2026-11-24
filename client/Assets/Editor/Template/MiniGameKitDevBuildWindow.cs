@@ -63,9 +63,24 @@ namespace MiniGameKit.Editor
             }
         }
 
-        private static void BuildDevPackage(BuildTarget target, string packageName)
+        public static void BuildWindowsCli()
         {
-            // Validate before switching platform, collecting resources or touching build output.
+            string outExe = null;
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], "-rotationWinOut", StringComparison.OrdinalIgnoreCase))
+                {
+                    outExe = args[i + 1];
+                    break;
+                }
+            }
+            BuildDevPackage(BuildTarget.StandaloneWindows64, "Rotation", outExe);
+        }
+
+        private static void BuildDevPackage(BuildTarget target, string packageName, string customOutputPath = null)
+        {
+            bool batch = UnityEngine.Application.isBatchMode;
             try
             {
                 AndroidBuildSettingsUtility.ValidateForBuild(target);
@@ -73,22 +88,60 @@ namespace MiniGameKit.Editor
             catch (BuildFailedException exception)
             {
                 Debug.LogError(exception.Message);
+                if (batch) throw;
                 return;
             }
 
             string[] scenes = GetEnabledScenes();
             if (scenes.Length == 0)
             {
+                if (batch) throw new InvalidOperationException("No enabled scenes found in EditorBuildSettings.");
                 EditorUtility.DisplayDialog("Build Failed", "No enabled scenes found in EditorBuildSettings.", "OK");
                 return;
             }
 
-            string locationPathName = GetOutputPath(target, packageName);
+            string locationPathName = string.IsNullOrWhiteSpace(customOutputPath)
+                ? GetOutputPath(target, packageName)
+                : Path.GetFullPath(customOutputPath);
             Directory.CreateDirectory(Path.GetDirectoryName(locationPathName));
+
+            var profile = AssetDatabase.LoadAssetAtPath<global::MiniGameKit.Template.Editor.RotationBuildProfile>(
+                global::MiniGameKit.Template.Editor.RotationBuildPolicy.ProfilePath);
+            var prevPlatform = profile != null ? profile.platform : global::MiniGameKit.Template.Editor.RotationBuildPlatform.Manual;
+            string prevWebglSymbols = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL);
+            var prevFullScreen = PlayerSettings.fullScreenMode;
+            int prevWidth = PlayerSettings.defaultScreenWidth;
+            int prevHeight = PlayerSettings.defaultScreenHeight;
+            bool prevResizable = PlayerSettings.resizableWindow;
 
             try
             {
+                if (target != BuildTarget.WebGL && profile != null && profile.platform != global::MiniGameKit.Template.Editor.RotationBuildPlatform.Manual)
+                {
+                    var cleaned = System.Linq.Enumerable.Where(
+                        prevWebglSymbols.Split(';'),
+                        sym => !string.IsNullOrWhiteSpace(sym) && sym != "WEIXINMINIGAME" && sym != "ROTATION_WECHAT" && sym != "ROTATION_DOUYIN");
+                    PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL, string.Join(";", cleaned));
+                    profile.platform = global::MiniGameKit.Template.Editor.RotationBuildPlatform.Manual;
+                    EditorUtility.SetDirty(profile);
+                    AssetDatabase.SaveAssetIfDirty(profile);
+                }
+
+                if (target == BuildTarget.StandaloneWindows64)
+                {
+                    PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+                    PlayerSettings.defaultScreenWidth = 540;
+                    PlayerSettings.defaultScreenHeight = 1200;
+                    PlayerSettings.resizableWindow = true;
+                }
+
+                if (EditorSettings.spritePackerMode == SpritePackerMode.Disabled)
+                {
+                    EditorSettings.spritePackerMode = SpritePackerMode.BuildTimeOnlyAtlas;
+                }
+
                 SwitchBuildTarget(target);
+                global::MiniGameKit.Template.Editor.RotationAtlasSetup.Rebuild();
                 BuildYooAssetBuildinPackage(target, packageName);
                 ValidateEditorBuildinCatalog();
 
@@ -108,16 +161,31 @@ namespace MiniGameKit.Editor
 
                 ValidatePlayerBuildinCatalog(target, locationPathName);
                 Debug.Log("[MiniGameKitBuild] Dev build succeeded: " + locationPathName);
-                EditorUtility.DisplayDialog("Build Succeeded", locationPathName, "OK");
+                if (!batch) EditorUtility.DisplayDialog("Build Succeeded", locationPathName, "OK");
             }
             catch (Exception ex)
             {
                 Debug.LogError("[MiniGameKitBuild] Dev build failed: " + ex);
+                if (batch) throw;
                 EditorUtility.DisplayDialog("Build Failed", ex.Message, "OK");
             }
             finally
             {
                 CleanupBuildinPackageDirectory();
+                if (target == BuildTarget.StandaloneWindows64)
+                {
+                    PlayerSettings.fullScreenMode = prevFullScreen;
+                    PlayerSettings.defaultScreenWidth = prevWidth;
+                    PlayerSettings.defaultScreenHeight = prevHeight;
+                    PlayerSettings.resizableWindow = prevResizable;
+                }
+                if (target != BuildTarget.WebGL && profile != null && profile.platform != prevPlatform)
+                {
+                    PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.WebGL, prevWebglSymbols);
+                    profile.platform = prevPlatform;
+                    EditorUtility.SetDirty(profile);
+                    AssetDatabase.SaveAssetIfDirty(profile);
+                }
             }
         }
 
@@ -163,7 +231,11 @@ namespace MiniGameKit.Editor
 
         private static void BuildYooAssetBuildinPackage(BuildTarget target, string packageVersion)
         {
-            global::MiniGameKit.Template.Editor.TemplateYooAssetBuild.Build(target, packageVersion, true);
+            var result = global::MiniGameKit.Template.Editor.TemplateYooAssetBuild.Build(target, packageVersion, true);
+            if (!result.Success)
+            {
+                throw new InvalidOperationException("YooAsset build-in package build failed: " + result.ErrorInfo);
+            }
         }
 
         private static string GetBuiltinShaderBundleName()

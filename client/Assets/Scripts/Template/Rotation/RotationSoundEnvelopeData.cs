@@ -27,22 +27,22 @@ namespace Rotation
             { "collect", new byte[] { 68, 40, 16, 80, 81, 67, 54, 41, 30, 20, 12, 6, 0, 0, 0 } },
             // color.wav SHA256 b71f5d351dfee6ad630c759b636773f714a3fd9622d1b9c2725b1b0e02b6ce4e
             { "color", new byte[] { 69, 55, 65, 67, 53, 74, 54, 70, 63, 59, 71, 49, 75, 59, 38, 22, 9, 3, 0, 0, 0 } },
-            // down.wav SHA256 8049b3251fdf04c5005b4e05524977c8d54e36ea861f17542bfe7ac50a3931f0
-            { "down", new byte[] { 36, 7, 0 } },
-            // drop.wav SHA256 9a0331138c0c3f1befa2bf8ba6c715ddd8e980d7dffefddfb0b70eb79d62b79d
-            { "drop", new byte[] { 16, 62, 16, 7, 6, 4, 1, 1, 1, 0 } },
+            // down.wav SHA256 3695629ad57d40016c6d4d7e45ff9d267e5631c8c218d7a2d397c628449cfa8c
+            { "down", new byte[] { 78, 55, 32, 12, 1 } },
+            // drop.wav SHA256 f12d6e16da341a34a0991507c198c9bf9b8fbbed2c192c7ce857c9d7a10797b1
+            { "drop", new byte[] { 91, 83, 113, 100, 95, 110, 89, 112, 105, 81, 77, 43, 17, 5 } },
             // fail.wav SHA256 9ff89537742f4cacfda79695dce7ad1832da0757c70050c50bdcdc8c7910cbdd
             { "fail", new byte[] { 112, 99, 88, 68, 54, 43, 30, 20, 12, 6, 0, 113, 101, 84, 69, 55, 41, 30, 21, 12, 7, 0, 111, 103, 84, 71, 55, 42, 30, 20, 12, 7, 0, 113, 116, 103, 91, 89, 78, 67, 63, 55, 47, 43, 33, 30, 25, 16, 16, 8, 9, 5, 0, 0, 0, 0 } },
             // full.wav SHA256 0198e4b591f749e73bcf1654de859156ad32dcd4acd3cd3a17a89d7ac273d52c
             { "full", new byte[] { 35, 32, 33, 32, 35, 39, 35, 34, 34, 36, 37, 24, 47, 36, 26, 21, 30, 75, 60, 48, 36, 26, 19, 14, 12, 9, 7, 6, 4, 3, 3, 2, 2, 2, 1, 1, 0, 0 } },
-            // gather.wav SHA256 b5580a3a7b15296859e2d624d80f8adaf06ae4729d4ba5425b4b593d6d428293
-            { "gather", new byte[] { 61, 35, 40, 77, 52, 34, 18, 6, 0 } },
+            // gather.wav SHA256 7676c14777fb7f61a6c7c9f8aa064d8e80b6e8f80690e5b3f5892c21a665a32b
+            { "gather", new byte[] { 43, 58, 55, 61, 63, 64, 57, 60, 62, 55, 54, 44, 39, 28, 20, 13, 7, 3, 1 } },
             // heavy.wav SHA256 a4c7a00d5dac7f5478aae197055656ff92896e2d3b151a23c5b5d654a5137014
             { "heavy", new byte[] { 100, 90, 55, 92, 79, 62, 48, 39, 30, 23, 17, 11, 6, 4, 0, 0, 0, 0 } },
             // item.wav SHA256 2a1c80ac75bbaac8eab992ac4f20db88dc3d7e35d1667e340a0816815029f046
             { "item", new byte[] { 85, 80, 70, 60, 51, 41, 34, 27, 21, 14, 10, 6, 3, 0, 0 } },
-            // land.wav SHA256 9a0331138c0c3f1befa2bf8ba6c715ddd8e980d7dffefddfb0b70eb79d62b79d
-            { "land", new byte[] { 16, 62, 16, 7, 6, 4, 1, 1, 1, 0 } },
+            // land.wav SHA256 63e9ed55a88ecd4e72db9edb03b898516994a3f149d8b48ca089052d0dabd522
+            { "land", new byte[] { 54, 74, 70, 51, 47, 44, 36, 30, 24, 21, 18, 14, 12, 9, 6, 3, 1 } },
             // miss.wav SHA256 59147c0cda72e0d8c9cb2db933327e230ebe4f87c0a08383c3a77e0248f9f1cc
             { "miss", new byte[] { 121, 98, 70, 49, 74, 91, 65, 38, 16, 100, 85, 63, 48, 32, 19, 11, 6, 0 } },
             // move.wav SHA256 47351e1e663953488db6b8d0ab3eb2a50ea8983c2edef540d9d30ef61bdf88bd
