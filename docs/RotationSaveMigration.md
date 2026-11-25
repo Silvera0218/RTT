@@ -73,6 +73,12 @@ Rotation 保存完整续局：棋盘、当前块、预告、随机状态、关�
 
 ## 5. 已登记的迁移
 
+### 2026-11-25 第1关解锁旋转、第6～14关前中期节奏改版与水玻璃局部流动修复
+
+- 存档结构完全不变（`RotationRunState.version = 2`、本地双槽 `Envelope.version = 1`、云端 `schema_version = 4`、`ConstCfgs.json`、存储 key 均不变）。仅因关卡表 `configHash` 包含关卡布局摘要，冻结改版前第 1～15 关前缀于 `Assets/Resources/Config/RotationBeforeMidgameRedesign1To15.json`，新 40 关拼接文档 `SerializeForGameplay` 摘要为 `07bb4f80c9162d4e2549c63349937d28cf8fd637fb749bdf2648d52aaa03ec94`（`MidgameRedesignFortyLevelHash`）。
+- 关卡与规则调整：第 1 关解除转盘锁定并改为 5×5 对称 24 格环；第 6～14 关平滑步数并适度前移单雷木箱（第 8 关）、水雷联动（第 10 关）、连环雷接力（第 13 关）与单向横竖激光砖（第 14 关），保留二阶段、水泥、单向风车、三阶段冰封与十字激光砖作为中后期钩子；水玻璃落地仅让本次落下的水玻璃及途经接触的未冰封水玻璃滑入缝隙，不再触发全盘普通方块收拢；铲除道具（10006）按实际移除的框外方块数量等量推进当前阶段剩余目标进度（优先记入已占格的未完成目标，满额时正常推进阶段或通关）。
+- 续局兼容：未改动关卡（第 2～5 关、第 15～40 关）及独立第 0 关完整保留原续局；布局改动的第 1 关与第 6～14 关 `Playing` / `Lost` 重建为同关开局（保留库存、随机流、广告计数），`LevelComplete` 承认通关推进至下一关。
+
 ### 2026-11-24 第21～40关续篇扩容与第16～40关多阶段四机关并入主线迁移
 
 - 第 1～15 关保持不变；在 20 关木箱/引爆雷修复版（`CrateMineFixLevelHash`）之后依次登记 21～40 关续篇扩容（`FortyLevelHash` `9e2dbd77aa050c6f4bc756f5e7be1250266efca639248fe0e953a8477c1dbb3a`）、续篇调难（`TunedFortyLevelHash` `8666224e4a3014d6771b6d1656ab7226ccb388e267c54ba401d3ae4c719f2acd`，冻结前版于 `Assets/Resources/Config/RotationAfterHoursBeforeTuning.json`），最终将正式主线第 16～20 关升级为二阶段（连环雷接力）、第 21～40 关升级为三阶段（冰封壳 `ice`、实体碰撞十字激光砖 `lasers`、正反变向风车 `ccwOnly` 与阶段级 `deck/spawnBoard/torqueMode` 覆写）。不修改 `ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、`RotationOnboardingLevels.json`、state v2、schema 4 或存档 key。

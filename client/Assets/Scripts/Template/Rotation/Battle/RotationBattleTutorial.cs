@@ -207,8 +207,7 @@ namespace Rotation.Battle
             }
         }
 
-        public bool IsBoardTorqueLocked => (UsesOnboardingLevels && !IsTutorial && !itemDemonstration && state.levelIndex == 0)
-            || EffectivePhaseTorqueMode == "locked"
+        public bool IsBoardTorqueLocked => EffectivePhaseTorqueMode == "locked"
             || LockedTorqueDropsRemaining > 0;
         public bool IsBoardCwOnly => EffectivePhaseTorqueMode == "cwOnly";
         public bool IsBoardCcwOnly => EffectivePhaseTorqueMode == "ccwOnly";
@@ -234,16 +233,18 @@ namespace Rotation.Battle
                 {
                     case "sp-06-bar": return "金色横杆会跟着一起旋转，放两侧试试转动它！";
                     case "sp-07-l-hook": return "左侧已预置残局，借偏心旋转或3色连消快速清场！";
-                    case "sp-08-wings": return "宽桥配T型轴：注意两侧力矩，稳住平衡逐段填满！";
-                    case "sp-09-bowl-water": return "新方块【水玻璃】：落地会自动滑进缝隙填平空位！";
-                    case "sp-12-duck": return "本关去掉S/Z方块，每5步赠送一颗【1×1补洞小豆】！";
-                    case "sp-13-mines": return "方块贴近【引爆雷】，立刻3×3炸碎周围障碍并点亮进度！";
+                    case "sp-08-wings": return "新机关【引爆雷】：方块贴近立刻3×3炸碎木箱并点亮进度！";
+                    case "sp-09-bowl-water": return "新方块【水玻璃】：落地自动滑进缝隙，途经水玻璃一并带动！";
+                    case "sp-10-ring": return "【水雷联动】：旋转或让水玻璃顺缝滑入，引爆深处地雷！";
+                    case "sp-12-duck": return "本关去掉S/Z方块，每5步送【1×1补洞小豆】，配双雷爽消！";
+                    case "sp-13-mines": return "【连环引爆雷】：引爆顶雷触发左右接力连爆，一击轰开木箱！";
+                    case "sp-14-water-mines": return "新机关【单向激光砖】：紧贴射出横竖光束，随旋转改变朝向！";
                     case "sp-15-lock-torque": return "轴心已上锁：前5步稳稳打底，第6步自动破锁旋转！";
-                    case "sp-16-rocket" when CurrentLevel.phases.Length > 1: return "【二阶段开启】：打穿底座展开箭体，连环地雷接力引爆！";
+                    case "sp-16-rocket" when CurrentLevel.phases.Length > 1: return "【二阶段开启】：打穿底座展开箭体，迎接多阶段挑战！";
                     case "sp-17-cement-water": return "【水泥块】不可消除但可占格，巧用【水玻璃】绕过它！";
                     case "sp-18-windmill": return "【单向风车轴】：无论偏左或偏右，一律顺时针转90°！";
                     case "after-hours-21-mushroom" when CurrentLevel.phases.Length > 1: return "【三阶段 · 冰封破壳】：过阶段冲击波直接震碎外圈冰壳解冻彩块！";
-                    case "after-hours-26-butterfly" when CurrentLevel.phases.Length > 1: return "【十字激光砖】：落块紧贴发光激光砖射出光束，随旋转改变朝向！";
+                    case "after-hours-26-butterfly" when CurrentLevel.phases.Length > 1: return "【十字激光砖】：升级十字双向光束，紧贴瞬间横扫全盘！";
                     case "after-hours-31-paper-plane" when CurrentLevel.phases.Length > 1: return "【正反变向风车】：留意各阶段转轴光晕，顺时针与逆时针交替切换！";
                     default: return string.Empty;
                 }
@@ -307,7 +308,7 @@ namespace Rotation.Battle
                 var hint = GetPlacementHint();
                 if (state.levelIndex == 0 && state.dropsUsed < 2 && hint.Valid)
                     return hint.NeedsRotation ? RotationOnboardingCoach.RotatePiece
-                        : state.dropsUsed == 0 && !hint.IsAligned ? RotationOnboardingCoach.AlignBestSpot
+                        : !hint.IsAligned ? RotationOnboardingCoach.AlignBestSpot
                         : RotationOnboardingCoach.None;
                 if (state.levelIndex == 1 && onboardingTurnedLevel != 1 && state.dropsUsed < 2 && hint.Valid && !hint.IsAligned)
                     return hint.NeedsRotation ? RotationOnboardingCoach.RotatePiece : RotationOnboardingCoach.TorqueTurn;
@@ -573,20 +574,20 @@ namespace Rotation.Battle
             switch (state.levelIndex)
             {
                 case 0:
-                    // Level 1: Learn manual piece rotation. Pre-seed 7 bottom/side shelf cells;
-                    // Piece 1 ("I") & Piece 2 ("I") rotate vertical onto x=-2 and x=2 shelves, Piece 3 ("T") caps top!
-                    foreach (var p in new[] {
-                        new RotationCell(-2, -1), new RotationCell(-1, -1), new RotationCell(0, -1),
-                        new RotationCell(1, -1), new RotationCell(2, -1),
-                        new RotationCell(-1, 0), new RotationCell(1, 0) })
+                    // Level 1: Unlock eccentric board rotation while teaching manual piece rotation.
+                    // Pre-seed 16 cells of the 5x5 ring, leaving symmetric 1x4 side slots (-2,-1..2) and (2,-1..2):
+                    // rotating Piece 1 ("I") vertical into a side slot spins the board 90° and brings the other
+                    // 1x4 slot flat onto y=2 so Piece 2 ("I") clears all 24 targets smoothly.
+                    foreach (var c in CurrentPhase.cells)
                     {
-                        if (target.Contains(p)) AddBoardCell(p.x, p.y, p.x <= 0 ? "L" : "J");
+                        if ((c.x == -2 || c.x == 2) && c.y >= -1 && c.y <= 2) continue;
+                        AddBoardCell(c.x, c.y, (c.x + c.y + 4) % 2 == 0 ? "L" : "J");
                     }
                     SetActivePiece("I", "I");
                     state.next = "I";
                     state.nextColor = null;
                     state.bag.Clear();
-                    state.bag.AddRange(new[] { "T", "O", "L", "J" });
+                    state.bag.AddRange(new[] { "O", "T", "L", "J" });
                     break;
 
                 case 1:

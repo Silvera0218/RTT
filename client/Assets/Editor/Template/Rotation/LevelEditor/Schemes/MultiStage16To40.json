@@ -1751,7 +1751,7 @@
                     "name": "横杆跷跷板",
                     "style": "geometry",
                     "goal": 320,
-                    "drops": 20,
+                    "drops": 24,
                     "cells": [
                         {
                             "x": -1,
@@ -1962,7 +1962,7 @@
                     "name": "L钩拆残局",
                     "style": "geometry",
                     "goal": 320,
-                    "drops": 20,
+                    "drops": 22,
                     "cells": [
                         {
                             "x": -2,
@@ -2098,17 +2098,43 @@
         },
         {
             "id": "sp-08-wings",
-            "name": "第8关 · 双翼平衡桥",
+            "name": "第8关 · 双翼引爆雷",
             "axisShape": "T",
             "axisCells": [],
             "deck": {
                 "waterPercent": 0,
                 "cementPercent": 0
             },
+            "initialBoard": [
+                {
+                    "x": -4,
+                    "y": 1,
+                    "color": "crate",
+                    "crate": true
+                },
+                {
+                    "x": -4,
+                    "y": 0,
+                    "color": "crate",
+                    "crate": true
+                },
+                {
+                    "x": 4,
+                    "y": 1,
+                    "color": "crate",
+                    "crate": true
+                },
+                {
+                    "x": 4,
+                    "y": 0,
+                    "color": "crate",
+                    "crate": true
+                }
+            ],
             "phases": [
                 {
                     "id": "sp-08-wings-p1",
-                    "name": "双翼平衡桥",
+                    "name": "双翼引爆雷",
                     "style": "geometry",
                     "goal": 420,
                     "drops": 26,
@@ -2281,6 +2307,18 @@
                             "x": 3,
                             "y": -2
                         }
+                    ],
+                    "mines": [
+                        {
+                            "x": -3,
+                            "y": 1,
+                            "radius": 1
+                        },
+                        {
+                            "x": 3,
+                            "y": 1,
+                            "radius": 1
+                        }
                     ]
                 }
             ]
@@ -2302,7 +2340,7 @@
                     "name": "开口旋转碗",
                     "style": "geometry",
                     "goal": 320,
-                    "drops": 20,
+                    "drops": 21,
                     "cells": [
                         {
                             "x": -2,
@@ -2438,12 +2476,12 @@
         },
         {
             "id": "sp-10-ring",
-            "name": "第10关 · 空心回字环",
+            "name": "第10关 · 水雷回字环",
             "axisShape": "bar",
             "axisCells": [],
             "skyTheme": 1,
             "deck": {
-                "waterPercent": 15,
+                "waterPercent": 22,
                 "cementPercent": 0
             },
             "initialBoard": [
@@ -2471,10 +2509,10 @@
             "phases": [
                 {
                     "id": "sp-10-ring-p1",
-                    "name": "空心回字环",
+                    "name": "水雷回字环",
                     "style": "geometry",
                     "goal": 360,
-                    "drops": 22,
+                    "drops": 23,
                     "cells": [
                         {
                             "x": -2,
@@ -2620,6 +2658,18 @@
                             "x": 2,
                             "y": -3
                         }
+                    ],
+                    "mines": [
+                        {
+                            "x": 0,
+                            "y": 2,
+                            "radius": 1
+                        },
+                        {
+                            "x": 0,
+                            "y": -2,
+                            "radius": 1
+                        }
                     ]
                 }
             ]
@@ -2631,7 +2681,7 @@
             "axisCells": [],
             "skyTheme": 1,
             "deck": {
-                "waterPercent": 14,
+                "waterPercent": 16,
                 "cementPercent": 0
             },
             "phases": [
@@ -2640,7 +2690,7 @@
                     "name": "Z字曲折走廊",
                     "style": "geometry",
                     "goal": 420,
-                    "drops": 26,
+                    "drops": 25,
                     "cells": [
                         {
                             "x": -3,
@@ -3023,13 +3073,25 @@
                             "x": 2,
                             "y": -3
                         }
+                    ],
+                    "mines": [
+                        {
+                            "x": -2,
+                            "y": 0,
+                            "radius": 1
+                        },
+                        {
+                            "x": 2,
+                            "y": 1,
+                            "radius": 1
+                        }
                     ]
                 }
             ]
         },
         {
             "id": "sp-13-mines",
-            "name": "第13关 · 残局引爆雷",
+            "name": "第13关 · 连环引爆雷",
             "axisShape": "bar",
             "axisCells": [],
             "skyTheme": 2,
@@ -3039,26 +3101,14 @@
             },
             "initialBoard": [
                 {
-                    "x": -1,
-                    "y": 2,
+                    "x": -3,
+                    "y": 0,
                     "color": "crate",
                     "crate": true
                 },
                 {
-                    "x": 1,
-                    "y": 2,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
-                    "x": -1,
-                    "y": 1,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
-                    "x": 1,
-                    "y": 1,
+                    "x": 3,
+                    "y": 0,
                     "color": "crate",
                     "crate": true
                 },
@@ -3090,7 +3140,7 @@
             "phases": [
                 {
                     "id": "sp-13-mines-p1",
-                    "name": "残局引爆雷",
+                    "name": "连环引爆雷",
                     "style": "geometry",
                     "goal": 360,
                     "drops": 22,
@@ -3243,7 +3293,27 @@
                     "mines": [
                         {
                             "x": 0,
+                            "y": 3,
+                            "radius": 1
+                        },
+                        {
+                            "x": -1,
                             "y": 2,
+                            "radius": 1
+                        },
+                        {
+                            "x": 1,
+                            "y": 2,
+                            "radius": 1
+                        },
+                        {
+                            "x": -2,
+                            "y": 1,
+                            "radius": 1
+                        },
+                        {
+                            "x": 2,
+                            "y": 1,
                             "radius": 1
                         },
                         {
@@ -3257,48 +3327,36 @@
         },
         {
             "id": "sp-14-water-mines",
-            "name": "第14关 · 水雷双响",
+            "name": "第14关 · 初见激光砖",
             "axisShape": "L",
             "axisCells": [],
             "skyTheme": 2,
             "deck": {
-                "waterPercent": 20,
+                "waterPercent": 16,
                 "cementPercent": 0
             },
             "initialBoard": [
                 {
                     "x": -3,
-                    "y": 1,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
-                    "x": -3,
-                    "y": 0,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
-                    "x": -3,
-                    "y": -1,
+                    "y": 2,
                     "color": "crate",
                     "crate": true
                 },
                 {
                     "x": 3,
-                    "y": 1,
+                    "y": 2,
+                    "color": "crate",
+                    "crate": true
+                },
+                {
+                    "x": -2,
+                    "y": -2,
                     "color": "crate",
                     "crate": true
                 },
                 {
                     "x": 3,
                     "y": 0,
-                    "color": "crate",
-                    "crate": true
-                },
-                {
-                    "x": 3,
-                    "y": -1,
                     "color": "crate",
                     "crate": true
                 }
@@ -3306,7 +3364,7 @@
             "phases": [
                 {
                     "id": "sp-14-water-mines-p1",
-                    "name": "水雷双响",
+                    "name": "初见激光砖",
                     "style": "geometry",
                     "goal": 420,
                     "drops": 25,
@@ -3482,14 +3540,21 @@
                     ],
                     "mines": [
                         {
-                            "x": -2,
-                            "y": 0,
-                            "radius": 1
-                        },
-                        {
                             "x": 2,
                             "y": 0,
                             "radius": 1
+                        }
+                    ],
+                    "lasers": [
+                        {
+                            "x": 0,
+                            "y": 2,
+                            "kind": "h"
+                        },
+                        {
+                            "x": -2,
+                            "y": 0,
+                            "kind": "v"
                         }
                     ]
                 }

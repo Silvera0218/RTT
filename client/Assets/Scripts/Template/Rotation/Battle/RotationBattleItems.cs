@@ -203,9 +203,45 @@ namespace Rotation.Battle
                     { state.activeLasers[i].ice--; thawedLaser = true; }
                 if (thawedLaser) InvalidateLasers();
             }
-            int points = Score(removed, out var breakdown);
+            int points = ScoreTrimmedCells(removed.Length, out var breakdown);
             Emit(RotationBattleEventKind.Clear, before, removed, points: points, effect: RotationItemEffect.Trim,
                 scoreBreakdown: breakdown, clearSource: RotationClearSource.Tool);
+        }
+        private int ScoreTrimmedCells(int removedCount, out RotationScoreBreakdown breakdown)
+        {
+            if (IsTutorial || removedCount <= 0)
+            {
+                breakdown = default;
+                return 0;
+            }
+            EnsureTargets();
+            var phaseCells = CurrentPhase.cells;
+            var occupied = OccupiedBoard();
+            var candidates = new List<(RotationCell cell, int priority, int radius)>();
+            for (int i = 0; i < phaseCells.Length; i++)
+            {
+                if (completedTargets[i]) continue;
+                var pos = phaseCells[i];
+                // Credit already-occupied uncompleted targets first so active empty silhouette
+                // slots stay playable until total progress genuinely reaches the phase goal.
+                int priority = occupied.Contains(pos) ? 0 : 1;
+                int radius = -(Math.Abs(pos.x) + Math.Abs(pos.y));
+                candidates.Add((pos, priority, radius));
+            }
+            if (candidates.Count == 0)
+            {
+                breakdown = default;
+                return 0;
+            }
+            candidates.Sort((a, b) =>
+            {
+                int cmp = a.priority.CompareTo(b.priority);
+                return cmp != 0 ? cmp : a.radius.CompareTo(b.radius);
+            });
+            int awardCount = Math.Min(removedCount, candidates.Count);
+            var credited = new RotationCell[awardCount];
+            for (int i = 0; i < awardCount; i++) credited[i] = candidates[i].cell;
+            return ScorePositions(credited, out breakdown);
         }
         private void Bomb()
         {

@@ -18,6 +18,8 @@ namespace Rotation.Battle
         private readonly List<RotationBoardCell> compactOrder = new List<RotationBoardCell>();
         private readonly List<RotationCompactStep> compactSteps = new List<RotationCompactStep>();
         private readonly HashSet<RotationCell> compactContour = new HashSet<RotationCell>();
+        private readonly HashSet<int> activeWaterIds = new HashSet<int>();
+        private readonly Queue<RotationCell> waterWakeQueue = new Queue<RotationCell>();
         private static readonly Comparison<RotationBoardCell> CompactComparison = CompareCompact;
         private RotationRunState state;
         private bool resolving;
@@ -860,10 +862,12 @@ namespace Rotation.Battle
                 Emit(RotationBattleEventKind.Lock, before, cells);
                 bool compact = ApplyLandingEffect(cells, definition);
                 if (TriggerMines(cells)) compact = true;
-                if (piece.IsWater)
+                if (piece.IsWater && !compact)
                 {
-                    Compact();
-                    if (TriggerMines(state.board.Where(c => c.IsWater && !c.IsFrozen))) compact = true;
+                    CompactWaterLanding(cells);
+                    if (activeWaterIds.Count > 0
+                        && TriggerMines(state.board.Where(c => !c.IsFrozen && activeWaterIds.Contains(c.id))))
+                        compact = true;
                 }
                 double meanX = cells.Average(c => (double)c.x);
                 int direction = torqueLocked || definition != null && definition.Effect != RotationItemEffect.Trim && !definition.RetainTorque
@@ -995,7 +999,43 @@ namespace Rotation.Battle
         {
             state.board.RemoveAll(match);
         }
-        private void Compact()
+        private void Compact() => CompactCore(onlyActiveWater: false, onlyAllWater: false);
+        private void CompactAllWaterOnly() => CompactCore(onlyActiveWater: false, onlyAllWater: true);
+        private void CompactWaterLanding(RotationBoardCell[] landedCells)
+        {
+            activeWaterIds.Clear();
+            waterWakeQueue.Clear();
+            if (landedCells == null || landedCells.Length == 0) return;
+            var liveIds = new HashSet<int>();
+            for (int i = 0; i < state.board.Count; i++)
+            {
+                var b = state.board[i];
+                if (b.IsWater && !b.IsFrozen) liveIds.Add(b.id);
+            }
+            for (int i = 0; i < landedCells.Length; i++)
+            {
+                var c = landedCells[i];
+                if (!c.IsWater || c.IsFrozen || !liveIds.Contains(c.id)) continue;
+                if (activeWaterIds.Add(c.id)) WakeTouchingWater(c.Position);
+            }
+            if (activeWaterIds.Count > 0) CompactCore(onlyActiveWater: true, onlyAllWater: false);
+        }
+        private void WakeTouchingWater(RotationCell origin)
+        {
+            waterWakeQueue.Enqueue(origin);
+            while (waterWakeQueue.Count > 0)
+            {
+                var p = waterWakeQueue.Dequeue();
+                for (int i = 0; i < state.board.Count; i++)
+                {
+                    var other = state.board[i];
+                    if (!other.IsWater || other.IsFrozen) continue;
+                    if (Math.Max(Math.Abs(other.x - p.x), Math.Abs(other.y - p.y)) > 1) continue;
+                    if (activeWaterIds.Add(other.id)) waterWakeQueue.Enqueue(other.Position);
+                }
+            }
+        }
+        private void CompactCore(bool onlyActiveWater, bool onlyAllWater)
         {
             RotationBoardCell[] before = null;
             compactSteps.Clear();
@@ -1009,6 +1049,8 @@ namespace Rotation.Battle
                 foreach (var c in compactOrder)
                 {
                     if (c.IsCement || c.IsCrate || c.IsFrozen) continue;
+                    if (onlyActiveWater && !activeWaterIds.Contains(c.id)) continue;
+                    if (onlyAllWater && !c.IsWater) continue;
                     var horizontal = new RotationCell(-Math.Sign(c.x), 0); var vertical = new RotationCell(0, -Math.Sign(c.y));
                     bool horizontalFirst = Math.Abs(c.x) >= Math.Abs(c.y);
                     bool stepMoved = false;
@@ -1020,6 +1062,7 @@ namespace Rotation.Battle
                         if (!rules.InBounds(p.x, p.y) || occupied.Contains(p)) continue;
                         if (!deadlockProbe && before == null) before = state.board.Select(cell => cell.Clone()).ToArray();
                         occupied.Remove(c.Position); RecordCompactMove(c, p, occupied);
+                        if (onlyActiveWater) WakeTouchingWater(p);
                         pass = moved = stepMoved = true; break;
                     }
                     if (!stepMoved && c.IsWater && TryStepWater(c, occupied, compactContour, out var waterDest))
@@ -1028,6 +1071,7 @@ namespace Rotation.Battle
                         occupied.Remove(c.Position);
                         if (!deadlockProbe) compactSteps.Add(new RotationCompactStep(c.id, c.Position, waterDest));
                         c.x = waterDest.x; c.y = waterDest.y; occupied.Add(waterDest);
+                        if (onlyActiveWater) WakeTouchingWater(waterDest);
                         pass = moved = true;
                     }
                 }
@@ -1332,8 +1376,8 @@ namespace Rotation.Battle
             if (closedWaterCache != null && closedWaterCache.Contains(state))
             { yield return DeadlockResult.Closed; yield break; }
 
-            // Future water landings can compact ordinary cells too. Explore repeated turns and
-            // compaction on isolated snapshots. Each branch yields without losing its progress.
+            // Future water landings flow only water cells (and any unfrozen water they pass near),
+            // never ordinary blocks. Explore repeated turns and water-only flow on isolated snapshots.
             var queue = new Queue<RotationRunState>();
             var seen = new HashSet<RotationRunState>(DeadlockStateComparer.Geometry) { state };
             queue.Enqueue(state);
@@ -1349,7 +1393,7 @@ namespace Rotation.Battle
                         yield return DeadlockResult.Pending; continue;
                     }
                     probe.TurnDeadlockBoard(turn);
-                    probe.Compact();
+                    probe.CompactAllWaterOnly();
                     yield return DeadlockResult.Pending;
                     if (!probe.EnclosedAtOrientation(0, true, out _))
                     { yield return DeadlockResult.Open; yield break; }

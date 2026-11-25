@@ -22,7 +22,7 @@ namespace Rotation.Battle
         private static readonly RotationPauseEntry CementEntry = new RotationPauseEntry(RotationPauseBlock.Cement,
             "水泥方块", "第17关起部分关卡随机出现。\n不能染色或消除，收拢时不移动。");
         private static readonly RotationPauseEntry WaterEntry = new RotationPauseEntry(RotationPauseBlock.Water,
-            "水玻璃方块", "第9关起部分关卡随机出现，不能染色。\n落地后自动收拢，可绕过障碍填入空位。");
+            "水玻璃方块", "第9关起部分关卡随机出现，不能染色。\n落地后自动滑入缝隙，途经水玻璃会一并带动。");
         private static readonly RotationPauseEntry[] Cement = { CementEntry };
         private static readonly RotationPauseEntry[] Water = { WaterEntry };
         private static readonly RotationPauseEntry[] WaterAndCement = { WaterEntry, CementEntry };

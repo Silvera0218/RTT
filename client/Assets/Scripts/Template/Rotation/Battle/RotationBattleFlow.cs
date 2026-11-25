@@ -78,6 +78,9 @@ namespace Rotation.Battle
             var oldSingle16To40 = Resources.Load<TextAsset>("Config/RotationBeforeMultiStage16To40");
             if (oldSingle16To40 == null) throw new FormatException("多阶段升级前的16～40关配置缺失。");
             var originalSingle16To40 = RotationLevelJson.Parse(oldSingle16To40.text);
+            var oldMidgame1To15 = Resources.Load<TextAsset>("Config/RotationBeforeMidgameRedesign1To15");
+            if (oldMidgame1To15 == null) throw new FormatException("前中期节奏改版前的1～15关配置缺失。");
+            var originalMidgame1To15 = RotationLevelJson.Parse(oldMidgame1To15.text);
             var constants = data.GetContainer<ConstCfgs>();
             items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
                 data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value);
@@ -105,12 +108,14 @@ namespace Rotation.Battle
                 previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
                 preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
-                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40);
+                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40,
+                originalMidgame1To15: originalMidgame1To15);
             tutorialSaves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
                 preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
-                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40);
+                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40,
+                originalMidgame1To15: originalMidgame1To15);
 #if UNITY_EDITOR
             CacheDevelopmentMainline(values);
 #endif
