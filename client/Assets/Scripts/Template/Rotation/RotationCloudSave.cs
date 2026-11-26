@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -60,6 +61,34 @@ namespace Rotation
         {
             public Snapshot target;
             public bool includeRuns;
+        }
+        // These private snapshots are not mutated during reconciliation. Cache encodings only
+        // within that synchronous operation; never reuse captured progress after an HTTP await.
+        private sealed class SnapshotEncodings
+        {
+            private sealed class Entry
+            {
+                internal JObject data;
+                internal string full, checkpoint;
+            }
+            private readonly Dictionary<Snapshot, Entry> entries = new Dictionary<Snapshot, Entry>();
+            internal string Get(Snapshot snapshot, bool includeArchive = true)
+            {
+                if (!entries.TryGetValue(snapshot, out Entry entry))
+                {
+                    entry = new Entry { data = EncodeObject(snapshot, false) };
+                    entries.Add(snapshot, entry);
+                }
+                if (!includeArchive)
+                    return entry.checkpoint ?? (entry.checkpoint = entry.data.ToString(Formatting.None));
+                if (entry.full != null) return entry.full;
+                try
+                {
+                    AppendArchive(entry.data, snapshot);
+                    return entry.full = entry.data.ToString(Formatting.None);
+                }
+                finally { entry.data.Remove("level_config_archive"); }
+            }
         }
         [Serializable] private sealed class Backup
         {
@@ -263,9 +292,14 @@ namespace Rotation
                 if (refresh) await ReadRemoteAsync(ct);
                 EnsureAccount(); ct.ThrowIfCancellationRequested();
                 diagnosticStage = "local-reconcile";
-                Snapshot sent = Reconcile(initializing);
-                string json = Encode(sent);
-                if (!forceWrite && json == Encode(remote)) return;
+                Snapshot sent;
+                string json;
+                {
+                    var encodings = new SnapshotEncodings();
+                    sent = Reconcile(initializing, encodings);
+                    json = encodings.Get(sent);
+                    if (!forceWrite && json == encodings.Get(remote)) return;
+                }
                 // A transport error may mean the write succeeded but its reply was lost.
                 // Always read again on the next checkpoint; counter components deduplicate it.
                 store.SetString(cloudKey + "PendingUpload", json); store.Save();
@@ -298,19 +332,20 @@ namespace Rotation
             log("cloud sync deferred after bounded retries; progress retained");
         }
 
-        private Snapshot Reconcile(bool initializing)
+        private Snapshot Reconcile(bool initializing, SnapshotEncodings encodings = null)
         {
+            encodings = encodings ?? new SnapshotEncodings();
             var local = Capture();
             var merged = Merge(local, remote, baseline, deferredRuns, out int cloudBranches);
             if (archiveAvailable && HasRunConflict(local, remote, baseline)
                 && (initializing || (cloudBranches & ~deferredRuns) != 0))
             {
-                SaveRecoveryBackup(new Backup { kind = "conflict", local = Encode(local, false), remote = Encode(remote, false), data_version = version });
+                SaveRecoveryBackup(new Backup { kind = "conflict", local = encodings.Get(local, false), remote = encodings.Get(remote, false), data_version = version });
                 archiveAvailable = false;
             }
             if (initializing)
             {
-                if (local.requiresMigration || Encode(local) != Encode(merged)
+                if (local.requiresMigration || encodings.Get(local) != encodings.Get(merged)
                     || store.GetString(cloudKey + "TargetsV2Committed") != "done") Restore(merged, true);
                 SetDeferredRuns(0);
             }
@@ -321,7 +356,7 @@ namespace Rotation
                 SetDeferredRuns(deferredRuns | cloudBranches);
                 ApplyLiveMetadata(merged);
             }
-            Acknowledge(remote);
+            Acknowledge(remote, encodings.Get(remote, false));
             return merged;
         }
 
@@ -387,9 +422,9 @@ namespace Rotation
             version = value;
         }
 
-        private void Acknowledge(Snapshot value)
+        private void Acknowledge(Snapshot value, string encoded = null)
         {
-            string json = Encode(value, false); // The comparison baseline needs state, not another migration archive.
+            string json = encoded ?? Encode(value, false); // Checkpoints omit migration archives.
             if (store.GetString(checkpointKey) != json) { store.SetString(checkpointKey, json); store.Save(); }
             baseline = value;
         }
@@ -575,6 +610,9 @@ namespace Rotation
         private static bool IsEmpty(Snapshot snapshot) => snapshot.values.Where((v, i) => i != 2 && i != 3 && i != 4 && i != 8).All(string.IsNullOrEmpty)
             && new[] { 2, 3, 4, 8 }.All(i => RotationChallengeCounters.Number(snapshot.values[i]) == 0);
         private static string Encode(Snapshot snapshot, bool includeArchive = true)
+            => EncodeObject(snapshot, includeArchive).ToString(Formatting.None);
+
+        private static JObject EncodeObject(Snapshot snapshot, bool includeArchive)
         {
             RotationBattleSaveService.CloudSlot[] Slots(int start) => Enumerable.Range(0, 2)
                 .Select(i => RotationBattleSaveService.ToCloudSlot(snapshot.values[start + i], i))
@@ -595,10 +633,15 @@ namespace Rotation
                 profile = new Profile { present = profile != null,
                     nickName = profile?.nickName ?? string.Empty, avatarUrl = profile?.avatarUrl ?? string.Empty }
             }));
+            if (includeArchive) AppendArchive(data, snapshot);
+            return data;
+        }
+
+        private static void AppendArchive(JObject data, Snapshot snapshot)
+        {
             string archive = !string.IsNullOrEmpty(snapshot.level_config_archive) ? snapshot.level_config_archive : snapshot.legacy_payload;
-            if (includeArchive && !string.IsNullOrEmpty(archive))
+            if (!string.IsNullOrEmpty(archive))
                 data["level_config_archive"] = NormalizeWireObject(BackendJson.ParseObject(archive), snapshot.account_id, 1);
-            return data.ToString(Formatting.None);
         }
 
         private void ConfirmObjectSchema()

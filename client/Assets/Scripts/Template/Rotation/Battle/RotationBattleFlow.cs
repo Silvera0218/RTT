@@ -111,6 +111,9 @@ namespace Rotation.Battle
             var ordinary5Asset = Resources.Load<TextAsset>("Config/RotationLevelsOrdinary5Cfab925");
             if (ordinary5Asset == null) throw new InvalidOperationException("cfab925 历史关卡迁移资源缺失，请检查客户端资源。");
             var ordinary5Levels = RotationLevelJson.Parse(ordinary5Asset.text);
+            var earlyAsset = Resources.Load<TextAsset>("Config/RotationLevelsEarlyOrdinary1And3");
+            if (earlyAsset == null) throw new InvalidOperationException("早期关卡迁移资源缺失。");
+            var earlyLevels = RotationLevelJson.Parse(earlyAsset.text);
             var store = new PlayerPrefsStringStore();
             string accountKey = LocalAccountPrefs.AccountKey("Save");
             onboardingGuideKey = accountKey + ".Rotation.OnboardingGuide.";
@@ -120,13 +123,8 @@ namespace Rotation.Battle
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
                 preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
                 originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40,
-                originalMidgame1To15: originalMidgame1To15, preContourRedesign40: preContourRedesign40, preMineTuning40: preMineTuning40);
-            tutorialSaves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
-                tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
-                preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
-                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
-                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40,
-                originalMidgame1To15: originalMidgame1To15, preContourRedesign40: preContourRedesign40, preMineTuning40: preMineTuning40);
+                originalMidgame1To15: originalMidgame1To15, preContourRedesign40: preContourRedesign40, preMineTuning40: preMineTuning40, earlyLegacyLevels: earlyLevels);
+            tutorialSaves = saves.CreateTutorialService();
 #if UNITY_EDITOR
             CacheDevelopmentMainline(values);
 #endif

@@ -22,7 +22,6 @@ namespace MiniGameKit.Editor.UI
             ValidateRequests(requests);
             foreach (DirectorySpriteAtlasRequest request in requests)
                 RebuildAtlas(request);
-            AssetDatabase.SaveAssets();
             ValidateGeneratedAtlases(requests);
         }
 
@@ -73,6 +72,10 @@ namespace MiniGameKit.Editor.UI
 
         private static void RebuildAtlas(DirectorySpriteAtlasRequest request)
         {
+            List<Sprite> sprites = LoadSourceSprites(request);
+            if (sprites.Count == 0)
+                throw new InvalidOperationException("UI source directory has no sprites: " + request.SourceDirectory);
+
             string atlasPath = request.AtlasPath;
             EnsureFolder(Path.GetDirectoryName(atlasPath).Replace('\\', '/'));
             SpriteAtlas atlas = AssetDatabase.LoadAssetAtPath<SpriteAtlas>(atlasPath);
@@ -83,14 +86,25 @@ namespace MiniGameKit.Editor.UI
             }
 
             UnityEngine.Object[] existing = atlas.GetPackables();
-            if (existing.Length > 0)
-                atlas.Remove(existing);
+            UnityEngine.Object[] expected = sprites.Cast<UnityEngine.Object>().ToArray();
+            bool packablesChanged = !existing.SequenceEqual(expected);
+            bool settingsChanged = !HasExpectedSettings(atlas, request);
+            if (!packablesChanged && !settingsChanged)
+                return;
+            if (packablesChanged)
+            {
+                if (existing.Length > 0)
+                    atlas.Remove(existing);
+                atlas.Add(expected);
+            }
+            if (settingsChanged)
+                ApplySettings(atlas, request);
+            EditorUtility.SetDirty(atlas);
+            AssetDatabase.SaveAssetIfDirty(atlas);
+        }
 
-            List<Sprite> sprites = LoadSourceSprites(request);
-            if (sprites.Count == 0)
-                throw new InvalidOperationException("UI source directory has no sprites: " + request.SourceDirectory);
-            atlas.Add(sprites.Cast<UnityEngine.Object>().ToArray());
-
+        private static void ApplySettings(SpriteAtlas atlas, DirectorySpriteAtlasRequest request)
+        {
             var packing = atlas.GetPackingSettings();
             packing.enableRotation = request.EnableRotation;
             packing.enableTightPacking = request.EnableTightPacking;
@@ -118,7 +132,6 @@ namespace MiniGameKit.Editor.UI
             }
             atlas.SetPlatformSettings(platform);
             SpriteAtlasExtensions.SetIncludeInBuild(atlas, request.IncludeInBuild);
-            EditorUtility.SetDirty(atlas);
         }
 
         private static List<Sprite> LoadSourceSprites(DirectorySpriteAtlasRequest request)
@@ -152,10 +165,16 @@ namespace MiniGameKit.Editor.UI
 
         private static void ValidateSettings(SpriteAtlas atlas, DirectorySpriteAtlasRequest request)
         {
+            if (!HasExpectedSettings(atlas, request))
+                throw new InvalidOperationException("UI atlas settings are invalid: " + request.AtlasPath);
+        }
+
+        private static bool HasExpectedSettings(SpriteAtlas atlas, DirectorySpriteAtlasRequest request)
+        {
             var packing = atlas.GetPackingSettings();
             var texture = atlas.GetTextureSettings();
             TextureImporterPlatformSettings platform = atlas.GetPlatformSettings(request.PlatformName);
-            if (packing.enableRotation != request.EnableRotation
+            return !(packing.enableRotation != request.EnableRotation
                 || packing.enableTightPacking != request.EnableTightPacking || packing.padding != request.Padding
                 || texture.generateMipMaps != request.GenerateMipMaps || texture.readable != request.Readable
                 || texture.sRGB != request.SRgb || texture.filterMode != request.FilterMode
@@ -163,10 +182,7 @@ namespace MiniGameKit.Editor.UI
                 || request.Format.HasValue && platform.format != request.Format.Value
                 || request.Compression.HasValue && (platform.textureCompression != request.Compression.Value
                     || platform.compressionQuality != 50 || platform.crunchedCompression)
-                || SpriteAtlasExtensions.IsIncludeInBuild(atlas) != request.IncludeInBuild)
-            {
-                throw new InvalidOperationException("UI atlas settings are invalid: " + request.AtlasPath);
-            }
+                || SpriteAtlasExtensions.IsIncludeInBuild(atlas) != request.IncludeInBuild);
         }
 
         private static void ValidateRequests(IReadOnlyList<DirectorySpriteAtlasRequest> requests)

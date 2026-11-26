@@ -181,6 +181,7 @@ namespace Rotation.Battle
             { var guide = old.Clone(); guide.version = 2; guide.clearedTargetIndices = new List<int>(); guide.targetProgress = 0; ValidateState(guide); return guide; }
             bool advance = old.status == RotationRunStatus.LevelComplete;
             var candidate = BuildLevelStart(old, old.levelIndex + (advance ? 1 : 0), advance);
+            candidate.totalScore = old.totalScore;
             if (old.status == RotationRunStatus.Won)
             { candidate.current = null; candidate.status = RotationRunStatus.Won; candidate.legacyVictory = true; }
             ValidateState(candidate); return candidate;

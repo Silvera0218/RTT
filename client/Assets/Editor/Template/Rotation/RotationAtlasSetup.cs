@@ -31,7 +31,6 @@ namespace MiniGameKit.Template.Editor
         public static void Rebuild()
         {
             DirectorySpriteAtlasService.Rebuild(Requests());
-            AssetDatabase.SaveAssets();
         }
 
         [MenuItem("MiniGameKit/Rotation/Prepare UI Atlases")]
