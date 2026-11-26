@@ -153,6 +153,7 @@ namespace Rotation.Battle
         internal RotationLaserCell[] FiredLasers = Array.Empty<RotationLaserCell>();
         internal int ChainWave;
         internal int LockedTorqueDrops;
+        internal int LockedTorqueDropsTotal;
         internal bool IsTorqueLocked;
         internal bool IsCwOnly;
         internal bool IsCcwOnly;

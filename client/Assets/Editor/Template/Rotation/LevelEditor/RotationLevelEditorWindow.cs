@@ -18,6 +18,7 @@ namespace Rotation.LevelEditor
         public Sprite OutlineFill;
         public Sprite AxisArm;
         public Sprite Pivot;
+        public Sprite AxisLock;
         public Sprite Water;
         public Sprite Cement;
         public Sprite Crate;
@@ -89,7 +90,7 @@ namespace Rotation.LevelEditor
         private RotationContourTemplate[] templates;
         private Sprite[] sprites;
         private Dictionary<string, Sprite> colorSpriteMap;
-        private Sprite axis, pivot, waterSprite, cementSprite, crateSprite, mineSprite, laserSprite, laserHorizontalSprite, ice1Sprite, ice2Sprite;
+        private Sprite axis, pivot, axisLockSprite, waterSprite, cementSprite, crateSprite, mineSprite, laserSprite, laserHorizontalSprite, ice1Sprite, ice2Sprite;
         private bool phaseFocused, painting;
         private int paintControl;
         private int paintUndoGroup;
@@ -168,6 +169,7 @@ namespace Rotation.LevelEditor
             axis = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_axis.png")
                 ?? AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_center.png");
             pivot = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_gear.png");
+            axisLockSprite = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_axis_lock.png");
             waterSprite = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_water.png");
             cementSprite = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_cement.png");
             crateSprite = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_crate.png");
@@ -184,6 +186,7 @@ namespace Rotation.LevelEditor
             OutlineFill = outlineFill,
             AxisArm = axis,
             Pivot = pivot,
+            AxisLock = axisLockSprite,
             Water = waterSprite,
             Cement = cementSprite,
             Crate = crateSprite,
@@ -1404,6 +1407,12 @@ namespace Rotation.LevelEditor
                 {
                     var sp = c.x == 0 && c.y == 0 && sprites.Pivot != null ? sprites.Pivot : sprites.AxisArm;
                     DrawTileSprite(tile, sp, new Color(.88f, .74f, .44f), 2f, 1f);
+                    if (c.x == 0 && c.y == 0 && showMechanics && sprites.AxisLock != null && level != null)
+                    {
+                        var curPh = phaseIndex >= 0 && phaseIndex < (level.phases?.Length ?? 0) ? level.phases[phaseIndex] : null;
+                        bool lockedPreview = level.lockTorqueDrops > 0 || curPh != null && (curPh.torqueMode == "locked" || curPh.lockTorqueDrops > 0);
+                        if (lockedPreview) DrawTileSprite(tile, sprites.AxisLock, Color.white, size * .08f, 1f);
+                    }
                     if (inOutline && initialShaft.Contains(c))
                         EditorGUI.DrawRect(new Rect(tile.x + 2, tile.y + 2, size - 4, size - 4), new Color(1, .15f, .15f, .55f));
                 }

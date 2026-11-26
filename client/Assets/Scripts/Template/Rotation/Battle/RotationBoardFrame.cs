@@ -15,6 +15,7 @@ namespace Rotation.Battle
         internal RotationLaserCell[] Lasers = Array.Empty<RotationLaserCell>();
         internal RotationLaserCell[] FiredLasers = Array.Empty<RotationLaserCell>();
         internal int LockedTorqueDrops;
+        internal int LockedTorqueDropsTotal;
         internal bool IsTorqueLocked;
         internal bool IsCwOnly;
         internal bool IsCcwOnly;
@@ -56,6 +57,7 @@ namespace Rotation.Battle
             Lasers = model.ActiveLasers;
             FiredLasers = Array.Empty<RotationLaserCell>();
             LockedTorqueDrops = model.LockedTorqueDropsRemaining;
+            LockedTorqueDropsTotal = model.LockedTorqueDropsTotal;
             IsTorqueLocked = model.IsBoardTorqueLocked;
             IsCwOnly = model.IsBoardCwOnly;
             IsCcwOnly = model.IsBoardCcwOnly;
@@ -83,6 +85,7 @@ namespace Rotation.Battle
             Lasers = animation?.Lasers ?? model.ActiveLasers;
             FiredLasers = animation?.FiredLasers ?? Array.Empty<RotationLaserCell>();
             LockedTorqueDrops = animation?.LockedTorqueDrops ?? model.LockedTorqueDropsRemaining;
+            LockedTorqueDropsTotal = animation?.LockedTorqueDropsTotal ?? model.LockedTorqueDropsTotal;
             IsTorqueLocked = animation != null ? animation.IsTorqueLocked : model.IsBoardTorqueLocked;
             IsCwOnly = animation?.IsCwOnly ?? model.IsBoardCwOnly;
             IsCcwOnly = animation != null ? animation.IsCcwOnly : model.IsBoardCcwOnly;

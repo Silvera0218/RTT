@@ -30,6 +30,11 @@ namespace Rotation.Battle
         private readonly RotationScoreParticleGraphic fallGraphic;
         private readonly RotationDeadlockGlowGraphic deadlockGlow;
         private readonly RotationPhaseBubbleGraphic phaseBubble;
+        private readonly RotationAxisLockGraphic axisLockGraphic;
+        private readonly Image axisLockBadge;
+        private string lockTrackLevel;
+        private bool lockTrackLocked;
+        private int lockTrackRemaining, lockTrackTotal;
         private readonly List<RotationPhaseBubbleItem> phaseBubbleItems = new List<RotationPhaseBubbleItem>(RotationPhaseBubbleGraphic.MaxBubbles);
         private readonly Dictionary<int, int> phaseCellOrder = new Dictionary<int, int>();
         private readonly List<(int kind, int key, float x, float y, float hue, float seed)> phaseSortScratch =
@@ -90,6 +95,15 @@ namespace Rotation.Battle
             var bubbleRect = (RectTransform)bubbleNode.transform; bubbleRect.SetParent(root, false);
             bubbleRect.anchorMin = Vector2.zero; bubbleRect.anchorMax = Vector2.one; bubbleRect.offsetMin = bubbleRect.offsetMax = Vector2.zero;
             phaseBubble = bubbleNode.GetComponent<RotationPhaseBubbleGraphic>(); phaseBubble.raycastTarget = false;
+            var lockNode = new GameObject("AxisLockFx", typeof(RectTransform), typeof(CanvasRenderer), typeof(RotationAxisLockGraphic));
+            var lockRect = (RectTransform)lockNode.transform; lockRect.SetParent(root, false);
+            lockRect.anchorMin = Vector2.zero; lockRect.anchorMax = Vector2.one; lockRect.offsetMin = lockRect.offsetMax = Vector2.zero;
+            axisLockGraphic = lockNode.GetComponent<RotationAxisLockGraphic>(); axisLockGraphic.raycastTarget = false;
+            var lockBadgeNode = new GameObject("AxisLockBadge", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            var lockBadgeRect = (RectTransform)lockBadgeNode.transform; lockBadgeRect.SetParent(root, false);
+            lockBadgeRect.anchorMin = lockBadgeRect.anchorMax = lockBadgeRect.pivot = new Vector2(.5f, .5f);
+            axisLockBadge = lockBadgeNode.GetComponent<Image>(); axisLockBadge.raycastTarget = false; axisLockBadge.preserveAspect = true;
+            lockBadgeNode.SetActive(false);
         }
 
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
@@ -158,6 +172,7 @@ namespace Rotation.Battle
         {
             // Update three cached graphics only; do not invalidate the whole board.
             if (axisFeedback.Tick(delta)) ApplyAxisFeedback();
+            if (axisLockGraphic.Tick(delta)) ApplyAxisLockVisual();
             bool moving = projection.Tick(delta);
             moving = outlineReveal.Tick(delta) || moving;
             moving = trail.Tick(delta) || moving;
@@ -204,6 +219,8 @@ namespace Rotation.Battle
             particlesDirty = trackParticleFrame = false; particleFrame = null;
             outlineReveal.Finish(); introLevel = introPhase = null;
             deadlockGlow.Clear(); phaseBubble.Clear(); renderedDeadlock = false;
+            axisLockGraphic.Clear(); axisLockBadge.gameObject.SetActive(false);
+            lockTrackLevel = null; lockTrackLocked = false; lockTrackRemaining = lockTrackTotal = 0;
             clearEntry = null; clearCenter = Vector2.zero; clearRadius = 0;
             spawnSerial = -1; spawnLevel = null;
         }
@@ -328,6 +345,7 @@ namespace Rotation.Battle
             var shaftArmSprite = settings.ShaftArmSprite;
             var pivotSprite = settings.PivotSprite;
             var pivotInnerSprite = settings.PivotInnerSprite;
+            var axisLockSprite = settings.AxisLockSprite;
             axisPivotImage = axisInnerImage = axisGlowImage = null;
             if (shaftArmSprite != null || pivotSprite != null)
             {
@@ -341,11 +359,9 @@ namespace Rotation.Battle
                 bool shaftLocked = !fixedDemo && frame.IsTorqueLocked;
                 bool shaftCw = !fixedDemo && !shaftLocked && frame.IsCwOnly;
                 bool shaftCcw = !fixedDemo && !shaftLocked && !shaftCw && frame.IsCcwOnly;
-                Color armTint = shaftLocked ? new Color(.78f, .94f, 1f, 1f)
-                    : shaftCw ? new Color(1f, .76f, .52f, 1f)
+                Color armTint = shaftCw ? new Color(1f, .76f, .52f, 1f)
                     : shaftCcw ? new Color(.48f, 1f, .84f, 1f) : Color.white;
-                Color pivotTint = shaftLocked ? new Color(.76f, .94f, 1f, 1f)
-                    : shaftCw ? new Color(1f, .64f, .36f, 1f)
+                Color pivotTint = shaftCw ? new Color(1f, .64f, .36f, 1f)
                     : shaftCcw ? new Color(.28f, .98f, .78f, 1f) : Color.white;
                 bool hollow = true;
                 foreach (var cell in frame.Axis)
@@ -355,7 +371,8 @@ namespace Rotation.Battle
                     var pos = Position(cell.x * cos - cell.y * sin, cell.x * sin + cell.y * cos);
                     if (center)
                     {
-                        if (shaftLocked) pool.DrawHalo(pos, cellSize * 1.78f, new Color(.40f, .88f, 1f, .58f));
+                        if (shaftLocked && axisLockSprite == null)
+                            pool.DrawHalo(pos, cellSize * 1.78f, new Color(.40f, .88f, 1f, .58f));
                         else if (shaftCw)
                         {
                             pool.DrawHalo(pos, cellSize * 1.88f, new Color(1f, .54f, .24f, .54f));
@@ -387,6 +404,7 @@ namespace Rotation.Battle
                 axisGlowOpacity = hollow ? .6f : 1f;
                 if (hollow && axisGlowImage != null) axisGlowImage.rectTransform.sizeDelta = cellSize * (2.76f * .56f);
                 if (!fixedDemo) ApplyAxisFeedback();
+                UpdateAxisLockOverlay(frame, Position(0, 0), size * (1 - settings.CellGapRatio), shaftLocked, hollow, fixedDemo);
             }
             if (animation == null)
             {
@@ -585,6 +603,11 @@ namespace Rotation.Battle
             activeFrame = frame; activeFrameOffset = activeOffset; activeFixedDemo = fixedDemo;
             RenderActive(frame, activeOffset, fixedDemo);
             pool.End();
+            if (axisLockGraphic.IsAnimating || axisLockBadge.gameObject.activeSelf)
+            {
+                axisLockGraphic.rectTransform.SetAsLastSibling();
+                axisLockBadge.rectTransform.SetAsLastSibling();
+            }
             if (isPhaseAnim)
             {
                 phaseBubble.Render(phaseBubbleItems, origin, size, progress);
@@ -829,10 +852,82 @@ namespace Rotation.Battle
                 pool.Draw(position, size * 1.01f, null, new Color(.56f, .94f, 1f, .44f * alpha), angle, localScale);
             }
         }
+        private void UpdateAxisLockOverlay(RotationBoardFrame frame, Vector2 centerPos, float tilePx, bool shaftLocked, bool hollow, bool fixedDemo)
+        {
+            if (fixedDemo)
+            {
+                axisLockGraphic.Clear();
+                axisLockBadge.gameObject.SetActive(false);
+                return;
+            }
+            int remaining = shaftLocked ? frame.LockedTorqueDrops : 0;
+            int total = shaftLocked ? frame.LockedTorqueDropsTotal : 0;
+            bool sameLevel = lockTrackLevel != null && lockTrackLevel == frame.LevelId;
+            bool triggerUnlock = false;
+            bool triggerStepBreak = false;
+            int brokenSeg = -1;
+
+            if (sameLevel)
+            {
+                if (lockTrackLocked && !shaftLocked)
+                {
+                    triggerUnlock = true;
+                    RotationAudioService.Play(RotationSound.Collect, 0.72f, 1.18f);
+                }
+                else if (shaftLocked && lockTrackLocked && total > 0 && remaining > 0 && remaining < lockTrackRemaining)
+                {
+                    triggerStepBreak = true;
+                    brokenSeg = remaining;
+                    RotationAudioService.Play(RotationSound.Click, 0.48f, 1.12f);
+                }
+            }
+            else
+            {
+                axisLockGraphic.Clear();
+            }
+
+            lockTrackLevel = frame.LevelId;
+            lockTrackLocked = shaftLocked;
+            lockTrackRemaining = remaining;
+            lockTrackTotal = total;
+
+            axisLockGraphic.SyncState(centerPos, tilePx, shaftLocked, hollow, total, remaining, triggerStepBreak, brokenSeg, triggerUnlock);
+            ApplyAxisLockVisual();
+        }
+
+        private void ApplyAxisLockVisual()
+        {
+            var lockSprite = settings.AxisLockSprite;
+            if (lockSprite == null)
+            {
+                if (axisLockBadge.gameObject.activeSelf) axisLockBadge.gameObject.SetActive(false);
+                return;
+            }
+            axisLockGraphic.EvaluateLockImageTransform(out Vector2 pos, out float sz, out float angleDeg, out float alpha);
+            if (alpha <= 0.01f || sz <= 1f)
+            {
+                if (axisLockBadge.gameObject.activeSelf) axisLockBadge.gameObject.SetActive(false);
+                return;
+            }
+            if (!axisLockBadge.gameObject.activeSelf) axisLockBadge.gameObject.SetActive(true);
+            axisLockBadge.sprite = lockSprite;
+            axisLockBadge.color = new Color(1f, 1f, 1f, alpha);
+            var rt = axisLockBadge.rectTransform;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(sz, sz);
+            rt.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+            rt.localScale = Vector3.one;
+        }
+
         public void Dispose()
         {
             axisFeedback.Reset(); axisPivotImage = axisInnerImage = axisGlowImage = null;
-            pool.Dispose(); UnityEngine.Object.Destroy(phaseBubble.gameObject); UnityEngine.Object.Destroy(deadlockGlow.gameObject); UnityEngine.Object.Destroy(fallGraphic.gameObject);
+            pool.Dispose();
+            UnityEngine.Object.Destroy(axisLockBadge.gameObject);
+            UnityEngine.Object.Destroy(axisLockGraphic.gameObject);
+            UnityEngine.Object.Destroy(phaseBubble.gameObject);
+            UnityEngine.Object.Destroy(deadlockGlow.gameObject);
+            UnityEngine.Object.Destroy(fallGraphic.gameObject);
         }
     }
 }

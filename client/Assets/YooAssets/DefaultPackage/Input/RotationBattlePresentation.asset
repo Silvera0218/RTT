@@ -33,6 +33,7 @@ MonoBehaviour:
   crateSprite: {fileID: 21300000, guid: d3c90a64e8d54b13c407eaf5123b6d33, type: 3}
   pivotSprite: {fileID: 21300000, guid: a4c87265cf528524fbf01e654c44d30e, type: 3}
   pivotInnerSprite: {fileID: 21300000, guid: b5d97265cf528524fbf01e654c44d30e, type: 3}
+  axisLockSprite: {fileID: 21300000, guid: e4da1b75f9e64c24d518f0c6234c7e44, type: 3}
   waterSprite: {fileID: 21300000, guid: c6ea7265cf528524fbf01e654c44d30e, type: 3}
   ghostSprite: {fileID: 21300000, guid: 7638cb64bee11784884c82411eb76058, type: 3}
   outlineSprite: {fileID: 21300000, guid: fdc939220966d1b4db3109aac7714f23, type: 3}

@@ -61,6 +61,7 @@ SpriteAtlas:
     - {fileID: 21300000, guid: 7638cb64bee11784884c82411eb76058, type: 3}
     - {fileID: 21300000, guid: c6ea7265cf528524fbf01e654c44d30e, type: 3}
     - {fileID: 21300000, guid: bd9b983885724d54f8f810fafe0087b6, type: 3}
+    - {fileID: 21300000, guid: e4da1b75f9e64c24d518f0c6234c7e44, type: 3}
     bindAsDefault: 0
     isAtlasV2: 0
     cachedData: {fileID: 0}
@@ -81,6 +82,7 @@ SpriteAtlas:
     - d1a7e842c6b34f91a2e5c8d3f0194b11: 21300000
     - d2b8f953d7c44a02b3f6d9e4012a5c22: 21300000
     - d3c90a64e8d54b13c407eaf5123b6d33: 21300000
+    - e4da1b75f9e64c24d518f0c6234c7e44: 21300000
   m_MasterAtlas: {fileID: 0}
   m_PackedSprites:
   - {fileID: 21300000, guid: fdc939220966d1b4db3109aac7714f23, type: 3}
@@ -113,6 +115,7 @@ SpriteAtlas:
   - sq_axis
   - sq_cement
   - sq_crate
+  - sq_axis_lock
   m_RenderDataMap: {}
   m_Tag: Block
   m_IsVariant: 0

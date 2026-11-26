@@ -324,7 +324,7 @@ namespace Rotation.Battle
             if (restored != null) { restored.x = 0; restored.y = EntryHeight(restored.shape); }
             var entry = restored ?? CreateNextPiece();
             var entryCells = new HashSet<RotationCell>(Cells(entry).Select(c => c.Position));
-            // Repacking cannot move valid cement; handle fixed obstructions by relocating the inlet piece below.
+            // Inlet cleanup preserves cement; handle remaining obstructions by relocating the inlet piece below.
             RemoveBoardCells(c => !c.IsCement && entryCells.Contains(c.Position));
             enclosedDeadlockCells = Array.Empty<RotationCell>();
             state.status = RotationRunStatus.Playing; state.reason = null; state.failedPiece = state.current = null;
@@ -368,7 +368,7 @@ namespace Rotation.Battle
                 for (int x = rules.MinX; x <= rules.MaxX; x++)
                     if (!(x == 0 && y == 0) && !PresentationAxis.Contains(new RotationCell(x, y))) positions.Add(new RotationCell(x, y));
             var axis = new HashSet<RotationCell>(PresentationAxis);
-            bool FixedCell(RotationBoardCell c) => (c.IsCement || c.IsCrate || c.IsFrozen) && rules.InBounds(c.x, c.y) && !axis.Contains(c.Position);
+            bool FixedCell(RotationBoardCell c) => (c.IsCrate || c.IsFrozen) && rules.InBounds(c.x, c.y) && !axis.Contains(c.Position);
             var remaining = state.board.Where(c => !FixedCell(c)).ToList();
             var packed = state.board.Where(FixedCell).ToList();
             var reserved = new HashSet<RotationCell>(packed.Select(c => c.Position));
@@ -1048,7 +1048,7 @@ namespace Rotation.Battle
                 compactOrder.Clear(); compactOrder.AddRange(state.board); compactOrder.Sort(CompactComparison);
                 foreach (var c in compactOrder)
                 {
-                    if (c.IsCement || c.IsCrate || c.IsFrozen) continue;
+                    if (c.IsCrate || c.IsFrozen) continue;
                     if (onlyActiveWater && !activeWaterIds.Contains(c.id)) continue;
                     if (onlyAllWater && !c.IsWater) continue;
                     var horizontal = new RotationCell(-Math.Sign(c.x), 0); var vertical = new RotationCell(0, -Math.Sign(c.y));
@@ -1614,6 +1614,7 @@ namespace Rotation.Battle
             entry.Mines = ActiveMines;
             entry.Lasers = ActiveLasers;
             entry.LockedTorqueDrops = LockedTorqueDropsRemaining;
+            entry.LockedTorqueDropsTotal = LockedTorqueDropsTotal;
             entry.IsTorqueLocked = IsBoardTorqueLocked;
             entry.IsCwOnly = IsBoardCwOnly;
             entry.IsCcwOnly = IsBoardCcwOnly;

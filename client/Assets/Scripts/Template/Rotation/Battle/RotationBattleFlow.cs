@@ -81,6 +81,9 @@ namespace Rotation.Battle
             var oldMidgame1To15 = Resources.Load<TextAsset>("Config/RotationBeforeMidgameRedesign1To15");
             if (oldMidgame1To15 == null) throw new FormatException("前中期节奏改版前的1～15关配置缺失。");
             var originalMidgame1To15 = RotationLevelJson.Parse(oldMidgame1To15.text);
+            var oldContour40 = Resources.Load<TextAsset>("Config/RotationBeforeContourRedesign40");
+            if (oldContour40 == null) throw new FormatException("轮廓重绘前的40关配置缺失。");
+            var preContourRedesign40 = RotationLevelJson.Parse(oldContour40.text);
             var constants = data.GetContainer<ConstCfgs>();
             items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
                 data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value);
@@ -109,13 +112,13 @@ namespace Rotation.Battle
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
                 preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
                 originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40,
-                originalMidgame1To15: originalMidgame1To15);
+                originalMidgame1To15: originalMidgame1To15, preContourRedesign40: preContourRedesign40);
             tutorialSaves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
                 preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
                 originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40,
-                originalMidgame1To15: originalMidgame1To15);
+                originalMidgame1To15: originalMidgame1To15, preContourRedesign40: preContourRedesign40);
 #if UNITY_EDITOR
             CacheDevelopmentMainline(values);
 #endif
@@ -126,6 +129,7 @@ namespace Rotation.Battle
             if (saves == null) PrepareSaveMigration();
             CheckpointTelemetrySession();
             this.main = main;
+            main.SetLevels(levels);
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
             main.BindProfile(LocalAccountPrefs.CurrentAccountName, telemetry.UpdateRoleName);
             RefreshMain();
@@ -150,10 +154,34 @@ namespace Rotation.Battle
             if (!saves.TutorialCompleted && read != RotationSaveReadResult.Valid
                 && tutorialSaves.Read(out var guide) == RotationSaveReadResult.Valid)
             { state = guide; read = RotationSaveReadResult.Valid; }
+            main.SetLevels(levels);
             main.Render(new RotationMainProgress(read == RotationSaveReadResult.Valid ? state : null));
         }
         private void Continue() => Enter(false);
-        private void Restart() => Enter(true);
+        private async void Restart()
+        {
+            if (disposed || entering || dialog || settingOpen || controller != null) return;
+            var read = saves.Read(out var existing);
+            bool hasExistingProgress = read == RotationSaveReadResult.Valid && new RotationMainProgress(existing).HasSavedRun;
+            if (hasExistingProgress)
+            {
+                dialog = true;
+                main?.SetBusy(true);
+                bool confirmed = false;
+                try
+                {
+                    confirmed = await Choice("开始新游戏？", "将清除当前关卡进度，从第 1 关重新开始失重挑战。", "确定重置", "取消", lifetime.Token);
+                }
+                catch (OperationCanceledException) { return; }
+                finally
+                {
+                    dialog = false;
+                    if (main != null && !disposed && !entering) main.SetBusy(false);
+                }
+                if (!confirmed || disposed || entering || dialog || settingOpen || controller != null) return;
+            }
+            Enter(true);
+        }
         public async Task EnterInitialTutorialAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();

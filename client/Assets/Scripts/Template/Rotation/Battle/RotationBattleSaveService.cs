@@ -124,6 +124,8 @@ namespace Rotation.Battle
         private const string TunedFortyLevelHash = "8666224e4a3014d6771b6d1656ab7226ccb388e267c54ba401d3ae4c719f2acd";
         private const string MultiStageFortyLevelHash = "db8cdb7c19e00421d738c99ffb8a16a271b037edaf86f3981cd6f16521ef0b6a";
         private const string MidgameRedesignFortyLevelHash = "07bb4f80c9162d4e2549c63349937d28cf8fd637fb749bdf2648d52aaa03ec94";
+        private const string ContourRedesignFortyLevelHash = "ac1fc6c07cde41536515f476daabb3cf6a0473e2cc40d0def38ab97bb5b1a982";
+        private readonly RotationBattleSaveService beforeContourRedesign;
         private readonly RotationBattleSaveService beforeMidgameRedesign;
         private readonly RotationBattleSaveService beforeMultiStage;
         private readonly RotationBattleSaveService beforeTuning;
@@ -148,7 +150,8 @@ namespace Rotation.Battle
             RotationLevelDocument ordinary5Levels = null, RotationLevelDocument preOnboardingLevels = null,
             RotationLevelDocument preSinglePhaseLevels = null, RotationLevelDocument preShortOnboardingLevels = null,
             RotationLevelDocument preCrateMineFixLevels = null, RotationLevelDocument originalAfterHours = null,
-            RotationLevelDocument originalSingle16To40 = null, RotationLevelDocument originalMidgame1To15 = null)
+            RotationLevelDocument originalSingle16To40 = null, RotationLevelDocument originalMidgame1To15 = null,
+            RotationLevelDocument preContourRedesign40 = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             metadataRoot = fixedAccountKey + ".Rotation.1003.Battle.v1.";
@@ -161,7 +164,19 @@ namespace Rotation.Battle
             legacyHash = Hash(levelValues + "\n" + "v5-ordinary-6" + "\n" + ruleValues);
             previousLegacyHash = Hash(levelValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues);
             configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
-            if (originalMidgame1To15 != null)
+            if (preContourRedesign40 != null)
+            {
+                if (Hash(levelValues) != ContourRedesignFortyLevelHash
+                    || preContourRedesign40.levels == null
+                    || preContourRedesign40.levels.Length != 40
+                    || Hash(RotationLevelJson.SerializeForGameplay(preContourRedesign40)) != MidgameRedesignFortyLevelHash)
+                    throw new FormatException("全40关轮廓焕新配置与登记版本不符。");
+                beforeContourRedesign = new RotationBattleSaveService(store, fixedAccountKey, preContourRedesign40, rules, ruleValues,
+                    catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels, preOnboardingLevels,
+                    preSinglePhaseLevels, preShortOnboardingLevels, preCrateMineFixLevels, originalAfterHours,
+                    originalSingle16To40, originalMidgame1To15);
+            }
+            else if (originalMidgame1To15 != null)
             {
                 if (Hash(levelValues) != MidgameRedesignFortyLevelHash || originalMidgame1To15.levels.Length != 15)
                     throw new FormatException("前中期节奏改版1～15关配置与登记版本不符。");
@@ -279,7 +294,8 @@ namespace Rotation.Battle
         }
         // Called on immutable decoded snapshots, including acknowledged baselines. No store writes here.
         internal CloudSlot[] UpgradeSlots(CloudSlot[] slots)
-            => beforeMidgameRedesign != null ? UpgradeChainedSlots(slots, beforeMidgameRedesign, MigrateMidgameRedesignState)
+            => beforeContourRedesign != null ? UpgradeChainedSlots(slots, beforeContourRedesign, MigrateContourRedesignState)
+                : beforeMidgameRedesign != null ? UpgradeChainedSlots(slots, beforeMidgameRedesign, MigrateMidgameRedesignState)
                 : beforeMultiStage != null ? UpgradeChainedSlots(slots, beforeMultiStage, MigrateMultiStageState)
                 : beforeTuning != null ? UpgradeChainedSlots(slots, beforeTuning, MigrateTunedAfterHours)
                 : twentyLevelSource != null ? UpgradeChainedSlots(slots, twentyLevelSource, validator.MigrateAppendedLevels)
@@ -318,6 +334,31 @@ namespace Rotation.Battle
                 new CloudSlot { slot = 0, version = 1, generation = checked(latest.generation + 1), configHash = configHash, state = migrated },
                 new CloudSlot { slot = 1, version = 1, generation = checked(latest.generation + 2), configHash = configHash, state = migrated.Clone() }
             };
+        }
+
+        private RotationRunState MigrateContourRedesignState(RotationRunState source)
+        {
+            var result = source.Clone();
+            if (!tutorial && source.levelIndex >= 1)
+            {
+                if (source.status == RotationRunStatus.Won
+                    || (source.status == RotationRunStatus.LevelComplete && source.levelIndex + 1 >= 40))
+                {
+                    result = validator.BuildLevelStart(source, Math.Min(source.levelIndex, 39), false);
+                    result.totalScore = source.totalScore;
+                    result.status = RotationRunStatus.Won;
+                    result.current = null;
+                    result.legacyVictory = true;
+                }
+                else
+                {
+                    bool advance = source.status == RotationRunStatus.LevelComplete;
+                    result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+                    result.totalScore = source.totalScore;
+                }
+            }
+            validator.ValidateState(result);
+            return result;
         }
 
         private RotationRunState MigrateMidgameRedesignState(RotationRunState source)
