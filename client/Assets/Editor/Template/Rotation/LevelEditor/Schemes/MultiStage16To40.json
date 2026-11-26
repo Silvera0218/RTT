@@ -2178,34 +2178,29 @@
                     ],
                     "mines": [
                         {
-                            "x": 0,
-                            "y": 3,
-                            "radius": 1
-                        },
-                        {
-                            "x": -1,
-                            "y": 2,
-                            "radius": 1
-                        },
-                        {
-                            "x": 1,
+                            "x": -2,
                             "y": 2,
                             "radius": 1
                         },
                         {
                             "x": -2,
                             "y": 1,
-                            "radius": 2
+                            "radius": 1
+                        },
+                        {
+                            "x": 2,
+                            "y": 2,
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": 1,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 0,
                             "y": -1,
-                            "radius": 2
+                            "radius": 1
                         }
                     ]
                 }
@@ -3025,14 +3020,14 @@
                     ],
                     "mines": [
                         {
-                            "x": -1,
+                            "x": -3,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
-                            "x": 1,
+                            "x": 3,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ]
                 }
@@ -3636,19 +3631,19 @@
                     ],
                     "mines": [
                         {
-                            "x": 0,
-                            "y": 2,
-                            "radius": 2
-                        },
-                        {
                             "x": -2,
-                            "y": 1,
-                            "radius": 2
+                            "y": 3,
+                            "radius": 1
                         },
                         {
                             "x": 2,
-                            "y": 1,
-                            "radius": 2
+                            "y": 2,
+                            "radius": 1
+                        },
+                        {
+                            "x": -2,
+                            "y": -2,
+                            "radius": 1
                         }
                     ]
                 }
@@ -3972,19 +3967,19 @@
                     ],
                     "mines": [
                         {
-                            "x": 0,
-                            "y": 3,
-                            "radius": 2
+                            "x": -3,
+                            "y": 1,
+                            "radius": 1
                         },
                         {
-                            "x": 0,
-                            "y": 2,
-                            "radius": 2
+                            "x": 3,
+                            "y": 1,
+                            "radius": 1
                         },
                         {
                             "x": 0,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ]
                 }
@@ -4375,27 +4370,22 @@
                         {
                             "x": -2,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
-                            "x": 1,
-                            "y": 1,
-                            "radius": 2
+                            "x": -2,
+                            "y": -1,
+                            "radius": 1
                         },
                         {
-                            "x": -1,
-                            "y": -2,
-                            "radius": 2
-                        },
-                        {
-                            "x": 1,
-                            "y": -2,
-                            "radius": 2
+                            "x": 2,
+                            "y": -1,
+                            "radius": 1
                         }
                     ]
                 }
@@ -4834,14 +4824,14 @@
                     ],
                     "mines": [
                         {
-                            "x": -1,
+                            "x": -2,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
-                            "x": 1,
+                            "x": 2,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ]
                 }
@@ -5301,14 +5291,14 @@
                     ],
                     "mines": [
                         {
-                            "x": 0,
-                            "y": 2,
-                            "radius": 2
+                            "x": -2,
+                            "y": 1,
+                            "radius": 1
                         },
                         {
-                            "x": 2,
+                            "x": 3,
                             "y": 0,
-                            "radius": 2
+                            "radius": 1
                         }
                     ]
                 }
@@ -5769,17 +5759,17 @@
                         {
                             "x": -2,
                             "y": 2,
-                            "radius": 2
-                        },
-                        {
-                            "x": 0,
-                            "y": 2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
+                        },
+                        {
+                            "x": 0,
+                            "y": -4,
+                            "radius": 1
                         }
                     ]
                 }
@@ -6296,14 +6286,14 @@
                     ],
                     "mines": [
                         {
-                            "x": -1,
+                            "x": -3,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
-                            "x": 1,
+                            "x": 3,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ]
                 }
@@ -6754,23 +6744,23 @@
                     "mines": [
                         {
                             "x": 0,
-                            "y": 3,
-                            "radius": 2
+                            "y": 5,
+                            "radius": 1
                         },
                         {
-                            "x": -1,
-                            "y": 2,
-                            "radius": 2
+                            "x": -2,
+                            "y": 1,
+                            "radius": 1
                         },
                         {
-                            "x": 1,
-                            "y": 2,
-                            "radius": 2
+                            "x": 2,
+                            "y": 1,
+                            "radius": 1
                         },
                         {
                             "x": 0,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ]
                 }
@@ -7722,18 +7712,18 @@
                     "mines": [
                         {
                             "x": -2,
-                            "y": -1,
-                            "radius": 2
+                            "y": 2,
+                            "radius": 1
                         },
                         {
                             "x": 2,
-                            "y": -1,
-                            "radius": 2
+                            "y": 2,
+                            "radius": 1
                         },
                         {
                             "x": 0,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ],
                     "lasers": [
@@ -8617,19 +8607,19 @@
                     ],
                     "mines": [
                         {
-                            "x": 0,
-                            "y": 3,
-                            "radius": 2
-                        },
-                        {
-                            "x": -2,
-                            "y": 2,
-                            "radius": 2
+                            "x": -1,
+                            "y": 5,
+                            "radius": 1
                         },
                         {
                             "x": 2,
+                            "y": 3,
+                            "radius": 1
+                        },
+                        {
+                            "x": -3,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ],
                     "lasers": [
@@ -10073,14 +10063,14 @@
                     ],
                     "mines": [
                         {
-                            "x": 0,
-                            "y": 2,
-                            "radius": 2
+                            "x": -2,
+                            "y": 1,
+                            "radius": 1
                         },
                         {
-                            "x": 0,
+                            "x": 2,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ],
                     "lasers": [
@@ -10981,12 +10971,12 @@
                         {
                             "x": -2,
                             "y": 0,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": 0,
-                            "radius": 2
+                            "radius": 1
                         }
                     ],
                     "lasers": [
@@ -11407,29 +11397,24 @@
                     ],
                     "mines": [
                         {
-                            "x": -2,
-                            "y": 3,
-                            "radius": 2
+                            "x": 0,
+                            "y": 4,
+                            "radius": 1
                         },
                         {
                             "x": -3,
                             "y": 1,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": -3,
                             "y": -1,
-                            "radius": 2
-                        },
-                        {
-                            "x": -2,
-                            "y": -3,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 0,
-                            "y": -3,
-                            "radius": 2
+                            "y": -4,
+                            "radius": 1
                         }
                     ],
                     "lasers": [
@@ -12464,28 +12449,28 @@
                         {
                             "x": -2,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": 2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": -2,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ],
                     "lasers": [
                         {
                             "x": 0,
-                            "y": 2,
+                            "y": 1,
                             "kind": "cross"
                         }
                     ]
@@ -12976,17 +12961,17 @@
                         {
                             "x": 0,
                             "y": 3,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": -3,
                             "y": 0,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 3,
                             "y": 0,
-                            "radius": 2
+                            "radius": 1
                         }
                     ],
                     "lasers": [
@@ -13496,29 +13481,29 @@
                     ],
                     "mines": [
                         {
-                            "x": -1,
+                            "x": -2,
                             "y": 3,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
-                            "x": 1,
+                            "x": 2,
                             "y": 3,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": -2,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": -2,
-                            "radius": 2
+                            "radius": 1
                         }
                     ],
                     "lasers": [
                         {
-                            "x": -2,
+                            "x": 0,
                             "y": 2,
                             "kind": "cross"
                         }
@@ -14004,42 +13989,42 @@
                         {
                             "x": -2,
                             "y": 3,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": 3,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": -3,
                             "y": 0,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 3,
                             "y": 0,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": -2,
                             "y": -3,
-                            "radius": 2
+                            "radius": 1
                         },
                         {
                             "x": 2,
                             "y": -3,
-                            "radius": 2
+                            "radius": 1
                         }
                     ],
                     "lasers": [
                         {
-                            "x": -2,
+                            "x": -1,
                             "y": 2,
                             "kind": "cross"
                         },
                         {
-                            "x": 2,
+                            "x": 1,
                             "y": -2,
                             "kind": "cross"
                         }

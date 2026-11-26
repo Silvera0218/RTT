@@ -250,7 +250,7 @@ namespace Rotation.Battle
                     case "sp-09-bowl-water": return "新方块【水玻璃】：落地自动滑进缝隙，途经水玻璃一并带动！";
                     case "sp-10-ring": return "【水雷联动】：旋转或让水玻璃顺缝滑入，引爆深处地雷！";
                     case "sp-12-duck": return "本关去掉S/Z方块，每5步送【1×1补洞小豆】，配双雷爽消！";
-                    case "sp-13-mines": return "【连环引爆雷】：引爆顶雷触发左右接力连爆，一击轰开木箱！";
+                    case "sp-13-mines": return "【连环引爆雷】：左右双雷各自接力连爆，分批轰开木箱！";
                     case "sp-14-water-mines": return "新机关【单向激光砖】：紧贴射出横竖光束，随旋转改变朝向！";
                     case "sp-15-lock-torque": return "轴心已上锁：前5步稳稳打底，第6步自动破锁旋转！";
                     case "sp-16-rocket" when CurrentLevel.phases.Length > 1: return "【二阶段开启】：打穿底座展开箭体，迎接多阶段挑战！";

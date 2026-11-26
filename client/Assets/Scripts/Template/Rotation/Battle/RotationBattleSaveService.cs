@@ -124,7 +124,7 @@ namespace Rotation.Battle
         private const string TunedFortyLevelHash = "8666224e4a3014d6771b6d1656ab7226ccb388e267c54ba401d3ae4c719f2acd";
         private const string MultiStageFortyLevelHash = "db8cdb7c19e00421d738c99ffb8a16a271b037edaf86f3981cd6f16521ef0b6a";
         private const string MidgameRedesignFortyLevelHash = "07bb4f80c9162d4e2549c63349937d28cf8fd637fb749bdf2648d52aaa03ec94";
-        private const string ContourRedesignFortyLevelHash = "ac1fc6c07cde41536515f476daabb3cf6a0473e2cc40d0def38ab97bb5b1a982";
+        private const string ContourRedesignFortyLevelHash = "ff342ef85a76a50a44bcd1dac6e54428de055bf41d2bc3f101f647f43cdb462d";
         private readonly RotationBattleSaveService beforeContourRedesign;
         private readonly RotationBattleSaveService beforeMidgameRedesign;
         private readonly RotationBattleSaveService beforeMultiStage;

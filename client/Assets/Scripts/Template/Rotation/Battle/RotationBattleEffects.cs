@@ -27,6 +27,7 @@ namespace Rotation.Battle
         private int clearCount;
         private readonly Vector3[] corners = new Vector3[4];
         public IUIEffectService Service { get; private set; }
+        public bool IsSessionStarted => Service != null;
         public void ValidateBindings()
         {
             if (catalog == null || poolRoot == null || overlay == null || progress == null || progress.fillRect == null || progressFill == null || progressFill.rectTransform != progress.fillRect)

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Rotation.Battle;
 using Rotation.Levels;
 using TMPro;
@@ -25,8 +27,11 @@ namespace Rotation
         public const float SpringZeta = 0.94f;
         public const float TurnOutSeconds = 0.300f;
         public const float ReturnHomeSpeedScale = 0.82f;
-        public const float EnterBattleZoomSeconds = 0.24f;
-        public const float EnterBattleZoomScale = 1.18f;
+        public const float EnterBattleScatterSeconds = 0.480f;
+        public const float EnterBattleScatterMultiplier = 1.6f;
+        public const float EnterBattleUiScatterAmplitude = 1.2f;
+        public const float EnterBattleZoomSeconds = EnterBattleScatterSeconds;
+        public const float EnterBattleZoomScale = 1.09f;
 
         private const int MaxBeadPool = 68;
         private const int MaxAxisPool = 16;
@@ -127,6 +132,8 @@ namespace Rotation
         private readonly HashSet<RotationCell> notchSetScratch = new HashSet<RotationCell>();
         private readonly HashSet<RotationCell> contourSetScratch = new HashSet<RotationCell>();
         private RotationOutlineRun[] contourRuns = Array.Empty<RotationOutlineRun>();
+        private bool outlineCacheValid;
+        private float lastOutlineAlpha = -1f, lastOutlineReveal = -1f, lastOutlineNotchBoost = -1f, lastOutlineCellPx = -1f;
         private readonly bool[] contourRunIsNotch = new bool[MaxOutlinePool];
         private readonly RotationCell[] currentNotchCells = new RotationCell[3];
         private int currentNotchCount;
@@ -181,10 +188,42 @@ namespace Rotation
         private float ctaSheenElapsed = 10f;
         private float calloutElapsed = 10f;
 
+        private struct UiScatterNode
+        {
+            public RectTransform Rect;
+            public CanvasGroup Group;
+            public Vector2 BasePos;
+            public Vector2 ScatterOffset;
+            public float TargetScale;
+            public float Delay;
+        }
+
+        private readonly UiScatterNode[] uiScatterNodes = new UiScatterNode[12];
+        private int uiScatterCount;
+        private bool uiScatterNodesCached;
+        private bool uiScatterBaselinesCaptured;
+        private bool uiScatterExitDone;
+
         private bool enteringBattle;
+        private bool enterBattleCallbackFired;
         private float enterBattleElapsed;
-        private float enterBattleDuration = EnterBattleZoomSeconds;
+        private float enterBattleDuration = EnterBattleScatterSeconds;
+        private float enterBattleStartAngle;
         private Action enterBattleCompleted;
+        private TaskCompletionSource<bool> enterBattleWaiter;
+
+        private bool returningFromBattle;
+        private float returnUiElapsed;
+
+        // Critically damped C1 stage dock spring (zeta = 1.0, Tr = 0.27s — zero overshoot, zero wobble!)
+        private float dockScale = 1f, dockScaleVel;
+        private float dockShiftX, dockShiftXVel;
+        private float dockShiftY, dockShiftYVel;
+        private bool hasSeamlessBattleTarget;
+        private float seamlessTargetScale = EnterBattleZoomScale;
+        private float seamlessTargetShiftX;
+        private float seamlessTargetShiftY;
+        private float battleTargetFillAlpha;
 
         private Vector2 lastPanelSize;
         private bool restartVisible;
@@ -195,6 +234,9 @@ namespace Rotation
         public int ActiveTargetLevelIndex => hasSwitchAnim ? switchNextIndex : viewedLevelIndex;
         public int TotalLevels => totalLevels;
         public bool IsEnteringBattle => enteringBattle;
+        public bool IsEnterBattleScatterComplete => !enteringBattle || enterBattleElapsed >= enterBattleDuration;
+        public bool IsIdleSettled => !enteringBattle && !hasSwitchAnim && !returningFromBattle && growElapsed >= 1.15f;
+        public Vector2 StageAxisCentroid => new Vector2(stageAxisX, stageAxisY);
         public bool ReducedMotion
         {
             get => reducedMotion;
@@ -228,6 +270,12 @@ namespace Rotation
             public float FlyDur;
             public float SortKey;
             public int OrderIndex;
+            public int ScatterOrder;
+            public float ScatterCos;
+            public float ScatterSin;
+            public float ScatterDeg;
+            public float ScatterDurFactor;
+            public float ScatterOutCells;
             public bool DockedPlayed;
 
             // Per-frame evaluated values shared with Underlay & Overlay graphics
@@ -700,6 +748,14 @@ namespace Rotation
             if (settingButton != null)
             {
                 AttachTactileFeedback(settingButton.gameObject, 0.90f);
+                var settingLabel = settingButton.GetComponentInChildren<TMP_Text>(true);
+                if (settingLabel != null)
+                {
+                    if (skyTextMaterial != null) settingLabel.fontSharedMaterial = skyTextMaterial;
+                    settingLabel.color = new Color(1f, 1f, 1f, 0.96f);
+                    settingLabel.fontStyle = FontStyles.Bold;
+                    settingLabel.UpdateMeshPadding();
+                }
             }
 
             // Ensure top edge controls and bottom buttons sit above stageRoot in sibling order
@@ -709,6 +765,7 @@ namespace Rotation
             if (headerRoot != null) headerRoot.SetAsLastSibling();
             if (screenParticlesLayer != null) screenParticlesLayer.SetAsLastSibling();
             if (settingButton != null) settingButton.transform.SetAsLastSibling();
+            CacheUiScatterNodesOnce();
         }
 
         private static void AttachTactileFeedback(GameObject target, float pressScale)
@@ -922,9 +979,14 @@ namespace Rotation
             return true;
         }
 
-        public void PlayEnterBattleAnticipation(Action onCompleted)
+        public void PlayEnterBattleAnticipation(Action onCompleted) => BeginEnterBattleScatter(onCompleted);
+
+        public void BeginEnterBattleScatter(Action onCompleted = null)
         {
             if (enteringBattle) return;
+            returningFromBattle = false;
+            RestoreUiScatterNodes();
+
             if (hasSwitchAnim)
             {
                 viewedLevelIndex = switchNextIndex;
@@ -938,22 +1000,100 @@ namespace Rotation
                 return;
             }
 
+            CaptureUiScatterBaselines();
+            SetUiScatterRaycasts(false);
+
             FireCtaSheen();
-            RotationAudioService.Play(RotationSound.Phase, 0.72f, 1.02f);
+            RotationAudioService.Play(RotationSound.Phase, 0.74f, 1.04f);
+            SpawnShockRing(0f, 0f, cellPx * 4.4f);
+            SpawnBurstParticles(pivotSpringX, pivotSpringY, 8);
+
             enteringBattle = true;
+            enterBattleCallbackFired = false;
+            uiScatterExitDone = false;
             enterBattleElapsed = 0f;
-            enterBattleDuration = EnterBattleZoomSeconds;
+            enterBattleDuration = EnterBattleScatterSeconds;
             enterBattleCompleted = onCompleted;
-            float fullTurns = Mathf.Round(axisSpringAngle / (Mathf.PI * 2f)) * (Mathf.PI * 2f);
-            axisSpringTarget = fullTurns;
+            enterBattleWaiter?.TrySetResult(true);
+            enterBattleWaiter = new TaskCompletionSource<bool>();
+            hasSeamlessBattleTarget = false;
+            battleTargetFillAlpha = 0f;
+
+            // Zero wobble: hold axis level toward nearest full turn, zero angular kick!
+            enterBattleStartAngle = axisSpringAngle;
+            axisSpringTarget = Mathf.Round(axisSpringAngle / (Mathf.PI * 2f)) * (Mathf.PI * 2f);
+            axisSpringVel = 0f;
             SetInteractable(false);
+            EvaluateAndApplyFrame(0f);
+        }
+
+        public Task WaitForEnterBattleScatterAsync(CancellationToken token)
+        {
+            if (IsEnterBattleScatterComplete || enterBattleWaiter == null) return Task.CompletedTask;
+            if (!token.CanBeCanceled) return enterBattleWaiter.Task;
+            return WaitWithCancellationAsync(enterBattleWaiter.Task, token);
+        }
+
+        private static async Task WaitWithCancellationAsync(Task waiterTask, CancellationToken token)
+        {
+            var cancelTcs = new TaskCompletionSource<bool>();
+            using (token.Register(() => cancelTcs.TrySetCanceled(token)))
+            {
+                var finished = await Task.WhenAny(waiterTask, cancelTcs.Task);
+                await finished;
+            }
+        }
+
+        public void SetSeamlessBattleTarget(Vector3 battleAxisWorldPos, float battleCellWorldSize)
+        {
+            if (!enteringBattle || panelRect == null || cellPx <= 1f || battleCellWorldSize <= 0.001f) return;
+            Vector3 localPos = panelRect.InverseTransformPoint(battleAxisWorldPos);
+            float panelLossyScale = Mathf.Max(0.0001f, panelRect.lossyScale.x);
+            float battleCellLocalPx = battleCellWorldSize / panelLossyScale;
+
+            seamlessTargetScale = Mathf.Clamp(battleCellLocalPx / cellPx, 0.55f, 1.85f);
+            seamlessTargetShiftX = localPos.x - targetPivotX;
+            seamlessTargetShiftY = localPos.y - targetPivotY;
+            hasSeamlessBattleTarget = true;
+        }
+
+        public void PlayReturnFromBattleEntrance()
+        {
+            CancelBattleAnticipationVisuals();
+            // Zero wobble on symmetric return-to-main: shaft & outline stay dead-level!
+            axisSpringAngle = 0f;
+            axisSpringTarget = 0f;
+            axisSpringVel = 0f;
+            if (reducedMotion) return;
+
+            CaptureUiScatterBaselines();
+            returningFromBattle = true;
+            returnUiElapsed = 0f;
+            ApplyReturnUiFrame(0f);
         }
 
         public void CancelBattleAnticipationVisuals()
         {
             enteringBattle = false;
+            enterBattleCallbackFired = false;
+            uiScatterExitDone = false;
             enterBattleElapsed = 0f;
             enterBattleCompleted = null;
+            var waiter = enterBattleWaiter;
+            enterBattleWaiter = null;
+            waiter?.TrySetResult(true);
+            returningFromBattle = false;
+            returnUiElapsed = 0f;
+            hasSeamlessBattleTarget = false;
+            battleTargetFillAlpha = 0f;
+
+            dockScale = 1f; dockScaleVel = 0f;
+            dockShiftX = 0f; dockShiftXVel = 0f;
+            dockShiftY = 0f; dockShiftYVel = 0f;
+
+            RestoreUiScatterNodes();
+            SetUiScatterRaycasts(true);
+
             if (headerCanvasGroup != null) headerCanvasGroup.alpha = 1f;
             if (footerCanvasGroup != null) footerCanvasGroup.alpha = 1f;
             if (continueCanvasGroup != null) continueCanvasGroup.alpha = 1f;
@@ -962,6 +1102,174 @@ namespace Rotation
             if (footerRoot != null) footerRoot.localScale = Vector3.one;
             if (stagePivot != null) stagePivot.localScale = Vector3.one;
             ApplyResponsiveLayout(forceRebuildStage: false);
+        }
+
+        private void CacheUiScatterNodesOnce()
+        {
+            if (uiScatterNodesCached) return;
+            uiScatterNodesCached = true;
+            uiScatterCount = 0;
+
+            RegisterUiScatterNode(headerRoot, headerCanvasGroup, new Vector2(0f, 134f), 1.04f, 0.014f);
+            if (settingButton != null)
+                RegisterUiScatterNode(settingButton.transform as RectTransform, EnsureCanvasGroup(settingButton.gameObject), new Vector2(168f, 122f), 0.88f, 0.000f);
+
+            RegisterNamedUiScatterNode("HeadIcon", new Vector2(-168f, 122f), 0.88f, 0.000f);
+            RegisterNamedUiScatterNode("HeadBg", new Vector2(-168f, 122f), 0.88f, 0.000f);
+            RegisterNamedUiScatterNode("ProfileName", new Vector2(-168f, 122f), 0.88f, 0.000f);
+
+            if (prevLevelButton != null)
+                RegisterUiScatterNode(prevLevelButton.transform as RectTransform, EnsureCanvasGroup(prevLevelButton.gameObject), new Vector2(-156f, 0f), 0.84f, 0.008f);
+            if (nextLevelButton != null)
+                RegisterUiScatterNode(nextLevelButton.transform as RectTransform, EnsureCanvasGroup(nextLevelButton.gameObject), new Vector2(156f, 0f), 0.84f, 0.008f);
+            if (counterText != null)
+                RegisterUiScatterNode(counterText.rectTransform, EnsureCanvasGroup(counterText.gameObject), new Vector2(0f, -98f), 0.90f, 0.016f);
+            if (grooveOuterRect != null)
+                RegisterUiScatterNode(grooveOuterRect, EnsureCanvasGroup(grooveOuterRect.gameObject), new Vector2(0f, -98f), 0.90f, 0.016f);
+
+            RegisterUiScatterNode(continueRect, continueCanvasGroup, new Vector2(0f, -196f), 0.92f, 0.024f);
+            RegisterUiScatterNode(restartRect, restartCanvasGroup, new Vector2(0f, -244f), 0.88f, 0.036f);
+        }
+
+        private void CaptureUiScatterBaselines()
+        {
+            CacheUiScatterNodesOnce();
+            RestoreUiScatterNodes();
+            for (int i = 0; i < uiScatterCount; i++)
+            {
+                if (uiScatterNodes[i].Rect != null)
+                    uiScatterNodes[i].BasePos = uiScatterNodes[i].Rect.anchoredPosition;
+            }
+            uiScatterBaselinesCaptured = true;
+        }
+
+        private void RegisterNamedUiScatterNode(string childName, Vector2 unitOffset, float targetScale, float delay)
+        {
+            if (panelRect == null) return;
+            var child = panelRect.Find(childName) as RectTransform;
+            if (child == null) return;
+            RegisterUiScatterNode(child, EnsureCanvasGroup(child.gameObject), unitOffset, targetScale, delay);
+        }
+
+        private void RegisterUiScatterNode(RectTransform rect, CanvasGroup group, Vector2 unitOffset, float targetScale, float delay)
+        {
+            if (rect == null || uiScatterCount >= uiScatterNodes.Length) return;
+            uiScatterNodes[uiScatterCount++] = new UiScatterNode
+            {
+                Rect = rect,
+                Group = group,
+                BasePos = rect.anchoredPosition,
+                ScatterOffset = unitOffset,
+                TargetScale = targetScale,
+                Delay = delay
+            };
+        }
+
+        private static CanvasGroup EnsureCanvasGroup(GameObject go)
+        {
+            if (go == null) return null;
+            var cg = go.GetComponent<CanvasGroup>();
+            return cg != null ? cg : go.AddComponent<CanvasGroup>();
+        }
+
+        private void SetUiScatterRaycasts(bool enabled)
+        {
+            if (footerCanvasGroup != null)
+            {
+                footerCanvasGroup.blocksRaycasts = enabled;
+                footerCanvasGroup.interactable = enabled;
+            }
+            if (continueCanvasGroup != null)
+            {
+                continueCanvasGroup.blocksRaycasts = enabled;
+                continueCanvasGroup.interactable = enabled;
+            }
+            if (restartCanvasGroup != null)
+            {
+                restartCanvasGroup.blocksRaycasts = enabled;
+                restartCanvasGroup.interactable = enabled;
+            }
+        }
+
+        private void RestoreUiScatterNodes()
+        {
+            if (!uiScatterBaselinesCaptured) return;
+            for (int i = 0; i < uiScatterCount; i++)
+            {
+                var node = uiScatterNodes[i];
+                if (node.Rect != null)
+                {
+                    node.Rect.anchoredPosition = node.BasePos;
+                    node.Rect.localScale = Vector3.one;
+                }
+                if (node.Group != null)
+                {
+                    node.Group.alpha = 1f;
+                }
+            }
+            uiScatterBaselinesCaptured = false;
+        }
+
+        private void ApplyUiScatterExitFrame(float elapsed)
+        {
+            if (uiScatterExitDone) return;
+            // /game-ui-motion Asymmetric L1 Exit: 175ms EaseInFast spatial + 135ms Effects opacity (zero wobble!)
+            const float spatialDur = 0.175f;
+            const float opacityDur = 0.135f;
+            float scaleRef = Mathf.Clamp(lastPanelSize.x / 1080f, 0.75f, 1.25f) * EnterBattleUiScatterAmplitude;
+            bool anyRunning = false;
+            for (int i = 0; i < uiScatterCount; i++)
+            {
+                var node = uiScatterNodes[i];
+                if (node.Rect == null || !node.Rect.gameObject.activeInHierarchy) continue;
+                float local = elapsed - node.Delay;
+                if (local < spatialDur) anyRunning = true;
+                float clampedLocal = local > 0f ? local : 0f;
+                float spEase = EaseInFast(clampedLocal / spatialDur);
+                float fxEase = EaseEffects(clampedLocal / opacityDur);
+
+                float amp = scaleRef * spEase;
+                node.Rect.anchoredPosition = new Vector2(
+                    node.BasePos.x + node.ScatterOffset.x * amp,
+                    node.BasePos.y + node.ScatterOffset.y * amp);
+                float s = 1f + (node.TargetScale - 1f) * spEase;
+                node.Rect.localScale = new Vector3(s, s, 1f);
+                if (node.Group != null) node.Group.alpha = 1f - fxEase;
+            }
+            if (!anyRunning) uiScatterExitDone = true;
+        }
+
+        private void ApplyReturnUiFrame(float elapsed)
+        {
+            // /game-ui-motion Asymmetric L1 Enter: 235ms OutQuint spatial + 170ms Effects opacity (zero overshoot!)
+            const float spatialDur = 0.235f;
+            const float opacityDur = 0.170f;
+            float scaleRef = Mathf.Clamp(lastPanelSize.x / 1080f, 0.75f, 1.25f) * EnterBattleUiScatterAmplitude * 0.42f;
+            bool anyRunning = false;
+            for (int i = 0; i < uiScatterCount; i++)
+            {
+                var node = uiScatterNodes[i];
+                if (node.Rect == null || !node.Rect.gameObject.activeInHierarchy) continue;
+                float local = elapsed - node.Delay * 0.6f;
+                float spU = Mathf.Clamp01(local / spatialDur);
+                float fxU = Mathf.Clamp01(local / opacityDur);
+                if (spU < 1f || fxU < 1f) anyRunning = true;
+
+                float spEase = EaseOutQuint(spU);
+                float fxEase = EaseEffects(fxU);
+                float rem = scaleRef * (1f - spEase);
+                node.Rect.anchoredPosition = new Vector2(
+                    node.BasePos.x + node.ScatterOffset.x * rem,
+                    node.BasePos.y + node.ScatterOffset.y * rem);
+                float s = node.TargetScale + (1f - node.TargetScale) * spEase;
+                node.Rect.localScale = new Vector3(s, s, 1f);
+                if (node.Group != null) node.Group.alpha = fxEase;
+            }
+            if (!anyRunning)
+            {
+                returningFromBattle = false;
+                RestoreUiScatterNodes();
+            }
         }
 
         private void StartAxisSwitch(int nextIdx, int spinDir, float speedScale)
@@ -1233,6 +1541,9 @@ namespace Rotation
                     : ((Mathf.PI - radialAng) / (Mathf.PI * 2f));
                 int ringTier = Mathf.FloorToInt(dist * 1.35f);
 
+                float invDist = dist > 0.001f ? (1f / dist) : 0f;
+                float scCos = dist > 0.001f ? (dx * invDist) : 0f;
+                float scSin = dist > 0.001f ? (dy * invDist) : 1f;
                 tiles[tileCount++] = new StageTile
                 {
                     X = c.x,
@@ -1245,6 +1556,11 @@ namespace Rotation
                     FlyDur = SublinearConvergeDuration(dist),
                     SortKey = ringTier * 1.15f + sweepPhase,
                     OrderIndex = 0,
+                    ScatterCos = scCos,
+                    ScatterSin = scSin,
+                    ScatterDeg = Mathf.Atan2(scSin, scCos) * Mathf.Rad2Deg,
+                    ScatterDurFactor = 0.76f + 0.24f * Mathf.Pow(Mathf.Max(0.25f, dist), 0.32f),
+                    ScatterOutCells = (4.6f + 0.52f * dist) * EnterBattleScatterMultiplier,
                     DockedPlayed = instant || reducedMotion
                 };
                 nonAxisCount++;
@@ -1265,6 +1581,7 @@ namespace Rotation
             for (int i = 0; i < nonAxisCount; i++)
             {
                 tiles[i].OrderIndex = i;
+                tiles[i].ScatterOrder = nonAxisCount - 1 - i;
             }
 
             int axisLimit = Mathf.Min(axisCells.Length, MaxAxisPool);
@@ -1333,6 +1650,7 @@ namespace Rotation
 
         private void BuildContourRuns()
         {
+            outlineCacheValid = false;
             if (occupiedScratch.Count == 0)
             {
                 contourRuns = Array.Empty<RotationOutlineRun>();
@@ -1541,6 +1859,7 @@ namespace Rotation
 
         private void RefreshPooledSprites()
         {
+            outlineCacheValid = false;
             if (tileCount > 0)
             {
                 EvaluateAndApplyFrame(0f);
@@ -1667,28 +1986,62 @@ namespace Rotation
                 axisSpinGlow = Mathf.Clamp01(Mathf.Abs(axisSpringVel) * 0.12f);
             }
 
-            // Battle entry anticipation (0.24s, 1.18x zoom)
-            float stageScale = 1f;
-            float stageShiftY = 0f;
+            // Plan 1 (/game-ui-motion): Critically Damped C1 Stage Dock (zeta=1.0, Tr=0.27s — ZERO wobble!)
+            bool isShortPanel = lastPanelSize.x > 1f && (lastPanelSize.y / lastPanelSize.x) < 1.82f;
+            float fallbackScale = isShortPanel ? 1.05f : EnterBattleZoomScale;
+            float fallbackShiftY = isShortPanel ? -56f : -88f;
+            float targetDockScale = enteringBattle ? (hasSeamlessBattleTarget ? seamlessTargetScale : fallbackScale) : 1f;
+            float targetDockShiftX = enteringBattle ? (hasSeamlessBattleTarget ? seamlessTargetShiftX : 0f) : 0f;
+            float targetDockShiftY = enteringBattle ? (hasSeamlessBattleTarget ? seamlessTargetShiftY : fallbackShiftY) : 0f;
+
+            if (reducedMotion)
+            {
+                dockScale = targetDockScale; dockScaleVel = 0f;
+                dockShiftX = targetDockShiftX; dockShiftXVel = 0f;
+                dockShiftY = targetDockShiftY; dockShiftYVel = 0f;
+            }
+            else
+            {
+                const float dockOmega = (2f * Mathf.PI) / 0.27f;
+                StepSpringCritical(ref dockScale, ref dockScaleVel, targetDockScale, rawDt, dockOmega, 0.0004f, 0.002f);
+                StepSpringCritical(ref dockShiftX, ref dockShiftXVel, targetDockShiftX, rawDt, dockOmega, 0.05f, 0.2f);
+                StepSpringCritical(ref dockShiftY, ref dockShiftYVel, targetDockShiftY, rawDt, dockOmega, 0.05f, 0.2f);
+            }
+
             if (enteringBattle)
             {
                 enterBattleElapsed += rawDt;
-                float p = Mathf.Clamp01(enterBattleElapsed / enterBattleDuration);
-                float ep = EaseOutQuint(p);
-                stageScale = 1f + ep * (EnterBattleZoomScale - 1f);
-                stageShiftY = ep * 34f;
-                float hudFade = 1f - Mathf.Clamp01(enterBattleElapsed / 0.16f);
-                if (headerCanvasGroup != null) headerCanvasGroup.alpha = hudFade;
-                if (footerCanvasGroup != null) footerCanvasGroup.alpha = hudFade;
-                if (continueCanvasGroup != null) continueCanvasGroup.alpha = hudFade;
-                if (restartCanvasGroup != null) restartCanvasGroup.alpha = hudFade;
+                float dockP = Mathf.Clamp01(enterBattleElapsed / Mathf.Max(0.16f, enterBattleDuration * 0.92f));
+                float dockEase = EaseOutQuint(dockP);
 
-                if (enterBattleElapsed >= enterBattleDuration)
+                // Strictly level axis settle (zero tilt, zero rocking!)
+                axisSpringAngle = Mathf.Lerp(enterBattleStartAngle, axisSpringTarget, dockEase);
+                axisSpringVel = 0f;
+                axisSpinGlow = Mathf.Max(axisSpinGlow, Mathf.Max(0f, 1f - enterBattleElapsed / 0.16f) * 0.72f);
+
+                // Subtle translucent battle dark-tint target fill fades in as beads scatter clear
+                battleTargetFillAlpha = SmoothStep(enterBattleDuration * 0.28f, enterBattleDuration * 0.78f, enterBattleElapsed);
+
+                ApplyUiScatterExitFrame(enterBattleElapsed);
+
+                if (enterBattleElapsed >= enterBattleDuration && !enterBattleCallbackFired)
                 {
+                    enterBattleCallbackFired = true;
+                    var waiter = enterBattleWaiter;
+                    enterBattleWaiter = null;
+                    waiter?.TrySetResult(true);
                     var callback = enterBattleCompleted;
                     enterBattleCompleted = null;
-                    enteringBattle = false;
                     callback?.Invoke();
+                }
+            }
+            else
+            {
+                battleTargetFillAlpha = 0f;
+                if (returningFromBattle)
+                {
+                    returnUiElapsed += rawDt;
+                    ApplyReturnUiFrame(returnUiElapsed);
                 }
             }
 
@@ -1698,8 +2051,8 @@ namespace Rotation
             idleWeight = idleWeight * idleWeight * (3f - 2f * idleWeight);
 
             // Apply StagePivot transform (note: +axisSpringAngle is clockwise, so Z Euler is -deg)
-            stagePivot.anchoredPosition = new Vector2(pivotSpringX, pivotSpringY + stageShiftY);
-            stagePivot.localScale = new Vector3(stageScale, stageScale, 1f);
+            stagePivot.anchoredPosition = new Vector2(pivotSpringX + dockShiftX, pivotSpringY + dockShiftY);
+            stagePivot.localScale = new Vector3(dockScale, dockScale, 1f);
             stagePivot.localRotation = Quaternion.Euler(0f, 0f, -axisSpringAngle * Mathf.Rad2Deg);
 
             // Tick ripples & shock rings
@@ -1743,6 +2096,20 @@ namespace Rotation
 
         private void UpdateOutlineTransforms(float outlineAlpha, float revealFrac, float notchGlowBoost)
         {
+            if (outlineCacheValid
+                && Mathf.Abs(outlineAlpha - lastOutlineAlpha) < 0.002f
+                && Mathf.Abs(revealFrac - lastOutlineReveal) < 0.002f
+                && Mathf.Abs(notchGlowBoost - lastOutlineNotchBoost) < 0.002f
+                && Mathf.Abs(cellPx - lastOutlineCellPx) < 0.05f)
+            {
+                return;
+            }
+            outlineCacheValid = true;
+            lastOutlineAlpha = outlineAlpha;
+            lastOutlineReveal = revealFrac;
+            lastOutlineNotchBoost = notchGlowBoost;
+            lastOutlineCellPx = cellPx;
+
             int count = Mathf.Min(contourRuns.Length, MaxOutlinePool);
             if (outlineAlpha <= 0.01f || revealFrac <= 0.001f || count == 0)
             {
@@ -1959,6 +2326,36 @@ namespace Rotation
                     }
                 }
 
+                // Plan 1 (/game-ui-motion): Zero-trig, zero-Pow radial burst (480ms, 1.6x, zero wobble!)
+                if (enteringBattle && !tile.IsAxis)
+                {
+                    float maxCascade = enterBattleDuration * 0.22f;
+                    if (maxCascade > 0.065f) maxCascade = 0.065f;
+                    float delay = (tile.ScatterOrder * maxCascade) / (nonAxisCount > 1 ? nonAxisCount : 1);
+                    float localDur = (enterBattleDuration - maxCascade) * tile.ScatterDurFactor;
+                    if (localDur < 0.18f) localDur = 0.18f;
+                    float u = (enterBattleElapsed - delay) / localDur;
+                    if (u >= 1f) continue;
+                    if (u > 0f)
+                    {
+                        float inv = 1f - u;
+                        float inv2 = inv * inv;
+                        float eR = 1f - inv2 * inv; // Crisp Michotte launch (zero Pow overhead!)
+                        float deltaR = cellPx * tile.ScatterOutCells * eR;
+                        drawX = tx + tile.ScatterCos * deltaR;
+                        drawY = ty + tile.ScatterSin * deltaR;
+                        strainDeg = tile.ScatterDeg;
+                        strainStretch = 1f + inv2 * 0.20f;
+                        if (u > 0.28f) scale *= 1f - SmoothStep(0.28f, 1f, u) * 0.44f;
+                        if (u > 0.32f) alpha *= 1f - SmoothStep(0.32f, 1f, u);
+                        if (u < 0.36f)
+                        {
+                            float flash = (1f - u * 2.777778f) * 0.85f;
+                            if (flash > bright) bright = flash;
+                        }
+                    }
+                }
+
                 // Render underlying empty crystal pegboard socket beneath floating Notch piece on Current Level
                 if (isFloatingNotch && notchOffset > 0.04f && beadUsed < MaxBeadPool)
                 {
@@ -2011,9 +2408,11 @@ namespace Rotation
         {
             slot.SetActive(true);
             ResolveMaterialSpriteAndColor(colorIndex, alpha, out Sprite spr, out Color tint);
-            slot.Image.sprite = spr;
-            slot.Image.color = tint;
-            slot.SpriteRect.sizeDelta = new Vector2(size, size);
+            if (!ReferenceEquals(slot.Image.sprite, spr)) slot.Image.sprite = spr;
+            if (slot.Image.color != tint) slot.Image.color = tint;
+            var curSize = slot.SpriteRect.sizeDelta;
+            if (Mathf.Abs(curSize.x - size) > 0.05f || Mathf.Abs(curSize.y - size) > 0.05f)
+                slot.SpriteRect.sizeDelta = new Vector2(size, size);
 
             float clampedStretch = Mathf.Clamp(strainStretch, 0.74f, 1.24f);
             slot.Carrier.anchoredPosition = new Vector2(x, y);
@@ -2645,14 +3044,14 @@ namespace Rotation
             }
         }
 
-        private static void StepSpringCritical(ref float val, ref float vel, float target, float dt, float omega)
+        private static void StepSpringCritical(ref float val, ref float vel, float target, float dt, float omega, float epsVal = 0.01f, float epsVel = 0.05f)
         {
             if (dt <= 0f) return;
             float e0 = val - target;
             float dec = Mathf.Exp(-omega * dt);
             float nextVal = target + (e0 + (vel + omega * e0) * dt) * dec;
             float nextVel = (vel - (vel + omega * e0) * omega * dt) * dec;
-            if (Mathf.Abs(nextVal - target) < 0.01f && Mathf.Abs(nextVel) < 0.05f)
+            if (Mathf.Abs(nextVal - target) < epsVal && Mathf.Abs(nextVel) < epsVel)
             {
                 val = target;
                 vel = 0f;
@@ -2808,6 +3207,12 @@ namespace Rotation
             const float c3 = c1 + 1f;
             float m = t - 1f;
             return 1f + c3 * m * m * m + c1 * m * m;
+        }
+
+        private static float EaseInFast(float t)
+        {
+            t = Mathf.Clamp01(t);
+            return t * t * (0.45f + 0.55f * t);
         }
 
         private static float EaseEffects(float t)
@@ -3062,6 +3467,22 @@ namespace Rotation
                         AddUvQuad(vh, sr.LocalX, sr.LocalY, radius * 2.5f, radius * 2.5f,
                             new Color(1f, 0.98f, 0.91f, a),
                             0.51f, 0.01f, 0.99f, 0.49f);
+                    }
+                }
+
+                // 2.5. Subtle battle target cell fill fades in smoothly as beads scatter clear
+                if (owner.enteringBattle && owner.battleTargetFillAlpha > 0.01f)
+                {
+                    float gap = Mathf.Max(3.2f, cellSize * 0.055f);
+                    float cellDraw = Mathf.Max(8f, cellSize - gap);
+                    Color targetFill = new Color(0.047f, 0.094f, 0.188f, 0.18f * owner.battleTargetFillAlpha);
+                    for (int i = 0; i < owner.tileCount; i++)
+                    {
+                        ref StageTile t = ref owner.tiles[i];
+                        if (t.IsAxis) continue;
+                        float bx = (t.X - owner.stageAxisX) * cellSize;
+                        float by = (t.Y - owner.stageAxisY) * cellSize;
+                        AddUvQuad(vh, bx, by, cellDraw, cellDraw, targetFill, 0.01f, 0.51f, 0.49f, 0.99f);
                     }
                 }
 

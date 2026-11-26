@@ -77,7 +77,7 @@ Rotation 保存完整续局：棋盘、当前块、预告、随机状态、关�
 
 - 存档结构完全不变（`RotationRunState.version = 2`、本地双槽 `Envelope.version = 1`、云端 `schema_version = 4`、`ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、存储 key 均不变；上行 `game_data`、`state`、`level_config_archive` 继续严格使用原生 JSON 对象/数组）。仅因第 2～40 关目标轮廓、预置板面及机关坐标重塑后关卡文档摘要改变，登记精确链式配置转换。
 - 冻结源：`Assets/Resources/Config/RotationBeforeContourRedesign40.json`（保留重塑前实际拼接的完整 40 关文档），`RotationLevelJson.SerializeForGameplay` 摘要为 `07bb4f80c9162d4e2549c63349937d28cf8fd637fb749bdf2648d52aaa03ec94`（`MidgameRedesignFortyLevelHash`），不得随后续关卡编辑覆盖。
-- 目标文档：由新版 `Assets/Resources/Config/RotationOnboardingLevels.json`（第 1～5 关：初星方印/甜心/切割蓝钻/迷你皇冠/四叶幸运草）与新版 `Assets/YooAssets/DefaultPackage/Config/Json/RotationLevelCfgs.json`（第 1～40 关，与 `Schemes/MultiStage16To40.json` 同步）拼接，`SerializeForGameplay` 摘要为 `ac1fc6c07cde41536515f476daabb3cf6a0473e2cc40d0def38ab97bb5b1a982`（`ContourRedesignFortyLevelHash`）。主页拼豆配色目录 `Assets/Resources/Config/RotationMainBeadPalettes.json` 仅用于大厅纯表现层，不参与 `configHash` 或战斗状态序列化。
+- 目标文档：由新版 `Assets/Resources/Config/RotationOnboardingLevels.json`（第 1～5 关：初星方印/甜心/切割蓝钻/迷你皇冠/四叶幸运草）与新版 `Assets/YooAssets/DefaultPackage/Config/Json/RotationLevelCfgs.json`（第 1～40 关，与 `Schemes/MultiStage16To40.json` 同步）拼接，`SerializeForGameplay` 摘要为 `ff342ef85a76a50a44bcd1dac6e54428de055bf41d2bc3f101f647f43cdb462d`（`ContourRedesignFortyLevelHash`）。主页拼豆配色目录 `Assets/Resources/Config/RotationMainBeadPalettes.json` 仅用于大厅纯表现层，不参与 `configHash` 或战斗状态序列化。
 - 迁移规则：
   - 独立第 0 关引导档与正式第 1 关（`levelIndex == 0`，5×5 初星方印 24 格未改动）完整原样保留续局（含已落棋盘、已用步数与结算状态）。
   - 第 2～40 关（`levelIndex >= 1`）的 `Playing` / `Lost` 按 `BuildLevelStart` 重建为**同关**新版第一阶段开局，保留合法剩余库存、确定性随机流、`totalScore` 及整轮广告计数，不重复发入关奖励、不退回第 1 关。
@@ -236,7 +236,7 @@ revision 不是配置版本清单。相同 `v5-ordinary-5` 下出现过多套关
 
 | 关卡来源 | 接受的状态与 revision | 配置摘要（当前常量下，前 12 位仅供查阅；代码比较完整摘要） |
 | --- | --- | --- |
-| 当前 `ac1fc6c0…` 全40关轮廓美学重塑主线文档 | state v2 / targets-v2，直接续局 | 运行时按常量精确计算 |
+| 当前 `ff342ef8…` 全40关轮廓美学重塑主线文档 | state v2 / targets-v2，直接续局 | 运行时按常量精确计算 |
 | `07bb4f80…` 前中期节奏改版40关冻结文档 | state v2 / targets-v2，第1关原样保留，第2～40关按新版同关迁移 | 经 `ContourRedesignFortyLevelHash` 链式升级 |
 | `db8cdb7c…` 第16～40关多阶段冻结前缀（`RotationBeforeMidgameRedesign1To15`） | state v2 / targets-v2，2～5及15～40关保留后继续链式升级 | `5d4416bfa6bd` |
 | `8666224e…` 续篇调难单阶段冻结文档 | state v2 / targets-v2，1～15关保留，16～40关按多阶段迁移 | `6ab3b51ca1ce` |

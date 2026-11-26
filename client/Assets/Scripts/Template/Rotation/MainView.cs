@@ -177,8 +177,22 @@ namespace Rotation
         public void SetBusy(bool value)
         {
             busy = value;
-            if (value) stage?.CancelBattleAnticipationVisuals();
+            if (value && (stage == null || !stage.IsEnteringBattle))
+                stage?.CancelBattleAnticipationVisuals();
             UpdateButtons();
+        }
+
+        public void BeginSeamlessBattleTransition()
+        {
+            busy = true;
+            profile?.Hide();
+            stage?.BeginEnterBattleScatter();
+            UpdateButtons();
+        }
+
+        public void PlayReturnFromBattleEntrance()
+        {
+            stage?.PlayReturnFromBattleEntrance();
         }
 
         public void BindProfile(string account, Action<string> nameChanged)
@@ -247,17 +261,6 @@ namespace Rotation
                 ? continueGame
                 : (currentProgress.AllCleared ? continueGame : (restartGame ?? continueGame));
             if (targetAction == null) return;
-
-            if (stage != null && isActiveAndEnabled && !currentProgress.AllCleared)
-            {
-                stage.PlayEnterBattleAnticipation(() =>
-                {
-                    UpdateButtons();
-                    if (!busy) targetAction();
-                });
-                UpdateButtons();
-                return;
-            }
 
             targetAction();
         }

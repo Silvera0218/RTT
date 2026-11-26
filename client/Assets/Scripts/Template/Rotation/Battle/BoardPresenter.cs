@@ -12,6 +12,7 @@ namespace Rotation.Battle
         private readonly RectTransform root;
         private readonly RotationBattlePresentation settings;
         private readonly RotationCellPool pool;
+        private readonly bool ownsPool;
         private readonly Canvas canvas;
         private readonly RotationItemCatalog items;
         private readonly RotationAtlasSprites itemSprites;
@@ -75,13 +76,21 @@ namespace Rotation.Battle
         private float particleFrameOffset;
         private RotationBoardFrame animationFrame;
         private readonly RotationBoardFrame liveFrame = new RotationBoardFrame();
+        private bool skipNextOutlineReveal;
         public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
         public float CellWorldSize => cellPitch * root.lossyScale.x;
+        internal bool HasProjection => cellPitch > 0.01f;
+        internal void SkipNextOutlineReveal() => skipNextOutlineReveal = true;
         public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null, float verticalOffsetCells = 0)
+            : this(root, template, settings, items, itemSprites, verticalOffsetCells, null) { }
+        internal BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items, RotationAtlasSprites itemSprites, float verticalOffsetCells, RotationCellPool sharedPool)
         {
             this.items = items; this.itemSprites = itemSprites; this.verticalOffsetCells = verticalOffsetCells;
             this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>();
-            pool = new RotationCellPool(template, root); trail = new RotationFallTrail(settings.Motion);
+            ownsPool = sharedPool == null;
+            pool = sharedPool ?? new RotationCellPool(template, root);
+            pool.Clear();
+            trail = new RotationFallTrail(settings.Motion);
             fallParticles = new RotationFallParticles(settings.Motion);
             var node = new GameObject("FallParticles", typeof(RectTransform), typeof(CanvasRenderer), typeof(RotationScoreParticleGraphic));
             var rect = (RectTransform)node.transform; rect.SetParent(root, false);
@@ -126,9 +135,11 @@ namespace Rotation.Battle
             // Shaft images: a full custom 7x7 shaft plus the hollow-shaft pivot marker.
             int shaft = (2 * RotationAxisGeometry.CustomRadius + 1) * (2 * RotationAxisGeometry.CustomRadius + 1) + 1;
             int outline = model.OutlineCapacity; // Four possible edges and at most one fill span per target cell.
-            pool.Reserve(checked(4 * (model.BoardCapacity + 32) + outline + outline / 4
+            int fullBudget = checked(4 * (model.BoardCapacity + 32) + outline + outline / 4
                 + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages + outline / 4 + 32
-                + model.MineCapacity * 3 + model.LaserCapacity * 14));
+                + model.MineCapacity * 3 + model.LaserCapacity * 14);
+            int immediateMin = Math.Min(fullBudget, Math.Max(148, outline + 96));
+            pool.ReserveDeferred(fullBudget, immediateMin);
         }
 
         public void Prewarm(RotationBoardFrame frame)
@@ -170,6 +181,7 @@ namespace Rotation.Battle
 
         public bool TickProjection(float delta)
         {
+            if (pool.HasPendingWarm) pool.WarmStep(16);
             // Update three cached graphics only; do not invalidate the whole board.
             if (axisFeedback.Tick(delta)) ApplyAxisFeedback();
             if (axisLockGraphic.Tick(delta)) ApplyAxisLockVisual();
@@ -280,7 +292,15 @@ namespace Rotation.Battle
                 {
                     introLevel = frame.LevelId;
                     introPhase = phaseKey;
-                    outlineReveal.Begin(contourRuns, introRandom.Next(2) == 0);
+                    if (skipNextOutlineReveal)
+                    {
+                        skipNextOutlineReveal = false;
+                        outlineReveal.Finish();
+                    }
+                    else
+                    {
+                        outlineReveal.Begin(contourRuns, introRandom.Next(2) == 0);
+                    }
                 }
             }
             float activeOffset = visual?.ActiveOffsetY ?? 0;
@@ -922,7 +942,7 @@ namespace Rotation.Battle
         public void Dispose()
         {
             axisFeedback.Reset(); axisPivotImage = axisInnerImage = axisGlowImage = null;
-            pool.Dispose();
+            if (ownsPool) pool.Dispose(); else pool.Clear();
             UnityEngine.Object.Destroy(axisLockBadge.gameObject);
             UnityEngine.Object.Destroy(axisLockGraphic.gameObject);
             UnityEngine.Object.Destroy(phaseBubble.gameObject);

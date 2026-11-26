@@ -33,6 +33,7 @@ namespace Rotation.Battle
         private BattleLayout activeLayout;
         public RotationAtlasSprites ItemSprites { get; set; }
         private RotationBattleController controller;
+        private RotationCellPool sharedCellPool;
         private BoardPresenter board;
         private BlockPreviewPresenter current, next;
         private bool hudReady;
@@ -90,6 +91,24 @@ namespace Rotation.Battle
                 t.UpdateMeshPadding();
             }
         }
+        private struct HudEntranceSlot
+        {
+            public RectTransform Rect;
+            public CanvasGroup Group;
+            public Vector2 BasePos;
+            public Vector2 Offset;
+            public float Delay;
+            public bool Done;
+        }
+        private CanvasGroup rootCanvasGroup;
+        private bool pendingSkipOutlineReveal;
+        private readonly HudEntranceSlot[] hudEntranceSlots = new HudEntranceSlot[4];
+        private int hudEntranceCount;
+        private bool hudEntranceSlotsCached;
+        private bool hudEntranceActive;
+        private float hudEntranceElapsed;
+        private const float HudEntranceSpatialSeconds = 0.240f;
+        private const float HudEntranceOpacitySeconds = 0.160f;
         private bool capturedHudDefaults;
         private int defaultScoreSiblingIndex;
         private RectState defaultPauseRect, defaultSliderRect, defaultSliderBgRect, defaultFillAreaRect, defaultScoreGroupRect;
@@ -163,7 +182,13 @@ namespace Rotation.Battle
             renderedStage = renderedPhase = renderedPhaseCount = -1;
             renderedAimValue = renderedCurState = -1;
             ApplyBattleHudUxLayout(owner.IsTutorial);
-            board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 5);
+            board = new BoardPresenter(boardRoot, cellTemplate, presentation, owner.Items, ItemSprites, verticalOffsetCells: 5, sharedPool: EnsureSharedCellPool());
+            if (pendingSkipOutlineReveal)
+            {
+                pendingSkipOutlineReveal = false;
+                board.SkipNextOutlineReveal();
+            }
+            CacheHudEntranceSlotsOnce();
             if (currentPreview != null) current = new BlockPreviewPresenter(currentPreview, cellTemplate, presentation, owner.Items, ItemSprites);
             if (nextPreview != null) next = new BlockPreviewPresenter(nextPreview, cellTemplate, presentation, owner.Items, ItemSprites);
             if (skyGraphic == null) skyGraphic = GetComponentInChildren<RotationSoundReactiveGraphic>(true);
@@ -651,8 +676,183 @@ namespace Rotation.Battle
                 return;
             }
         }
+        private RotationCellPool EnsureSharedCellPool()
+        {
+            if (sharedCellPool == null && cellTemplate != null && boardRoot != null)
+            {
+                cellTemplate.gameObject.SetActive(false);
+                sharedCellPool = new RotationCellPool(cellTemplate, boardRoot);
+            }
+            return sharedCellPool;
+        }
+
+        public bool WarmSharedCellPoolStep(int targetCount, int maxPerFrame)
+        {
+            var pool = EnsureSharedCellPool();
+            return pool != null && pool.WarmTowards(targetCount, maxPerFrame);
+        }
+
+        public void PrewarmStaticVisuals()
+        {
+            RotationDeadlockGlowGraphic.EnsureLutWarm();
+            CacheHudEntranceSlotsOnce();
+            if (itemReward != null) itemReward.Prewarm();
+        }
+
+        public void SetSeamlessRevealHidden(bool hidden)
+        {
+            if (rootCanvasGroup == null)
+            {
+                rootCanvasGroup = GetComponent<CanvasGroup>();
+                if (rootCanvasGroup == null) rootCanvasGroup = gameObject.AddComponent<CanvasGroup>();
+            }
+            rootCanvasGroup.alpha = hidden ? 0f : 1f;
+            rootCanvasGroup.blocksRaycasts = !hidden;
+            rootCanvasGroup.interactable = !hidden;
+        }
+
+        public void PrepareSeamlessEntry(bool skipOutlineReveal)
+        {
+            pendingSkipOutlineReveal = skipOutlineReveal;
+            if (skipOutlineReveal && board != null)
+            {
+                pendingSkipOutlineReveal = false;
+                board.SkipNextOutlineReveal();
+            }
+        }
+
+        public bool TryGetSeamlessBoardAnchor(float axisX, float axisY, out Vector3 worldPos, out float worldCellSize)
+        {
+            if (board == null || !board.HasProjection)
+            {
+                worldPos = Vector3.zero;
+                worldCellSize = 0f;
+                return false;
+            }
+            worldPos = board.CellWorldPosition(axisX, axisY);
+            worldCellSize = board.CellWorldSize;
+            return worldCellSize > 0.001f;
+        }
+
+        private void CacheHudEntranceSlotsOnce()
+        {
+            if (hudEntranceSlotsCached) return;
+            hudEntranceSlotsCached = true;
+            hudEntranceCount = 0;
+            var panel = transform.Find("Panel");
+            if (panel == null) return;
+            RegisterHudEntranceSlot(panel.Find("TopArea") as RectTransform, new Vector2(0f, 64f), 0.000f);
+            RegisterHudEntranceSlot(panel.Find("LeftArea") as RectTransform, new Vector2(-76f, 0f), 0.020f);
+            RegisterHudEntranceSlot(panel.Find("RightArea") as RectTransform, new Vector2(76f, 0f), 0.038f);
+            RegisterHudEntranceSlot(panel.Find("DownArea") as RectTransform, new Vector2(0f, -76f), 0.054f);
+        }
+
+        public void PlaySeamlessHudEntrance()
+        {
+            CancelSeamlessHudEntrance();
+            CacheHudEntranceSlotsOnce();
+            if (hudEntranceCount == 0) return;
+
+            for (int i = 0; i < hudEntranceCount; i++)
+            {
+                if (hudEntranceSlots[i].Rect != null)
+                    hudEntranceSlots[i].BasePos = hudEntranceSlots[i].Rect.anchoredPosition;
+                if (hudEntranceSlots[i].Group != null)
+                {
+                    hudEntranceSlots[i].Group.blocksRaycasts = true;
+                    hudEntranceSlots[i].Group.interactable = true;
+                }
+                hudEntranceSlots[i].Done = false;
+            }
+
+            hudEntranceActive = true;
+            hudEntranceElapsed = 0f;
+            ApplyHudEntranceFrame(0f);
+        }
+
+        private void RegisterHudEntranceSlot(RectTransform rect, Vector2 offset, float delay)
+        {
+            if (rect == null || hudEntranceCount >= hudEntranceSlots.Length) return;
+            var group = rect.GetComponent<CanvasGroup>();
+            if (group == null) group = rect.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = true;
+            group.interactable = true;
+            hudEntranceSlots[hudEntranceCount++] = new HudEntranceSlot
+            {
+                Rect = rect,
+                Group = group,
+                BasePos = rect.anchoredPosition,
+                Offset = offset,
+                Delay = delay,
+                Done = true
+            };
+        }
+
+        private void CancelSeamlessHudEntrance()
+        {
+            if (hudEntranceActive)
+            {
+                for (int i = 0; i < hudEntranceCount; i++)
+                {
+                    var slot = hudEntranceSlots[i];
+                    if (slot.Rect != null) slot.Rect.anchoredPosition = slot.BasePos;
+                    if (slot.Group != null)
+                    {
+                        slot.Group.alpha = 1f;
+                        slot.Group.blocksRaycasts = true;
+                        slot.Group.interactable = true;
+                    }
+                    hudEntranceSlots[i].Done = true;
+                }
+            }
+            hudEntranceActive = false;
+            hudEntranceElapsed = 0f;
+        }
+
+        private void ApplyHudEntranceFrame(float elapsed)
+        {
+            bool anyRunning = false;
+            for (int i = 0; i < hudEntranceCount; i++)
+            {
+                ref HudEntranceSlot slot = ref hudEntranceSlots[i];
+                if (slot.Done || slot.Rect == null || slot.Group == null) continue;
+                float local = elapsed - slot.Delay;
+                float spU = Mathf.Clamp01(local / HudEntranceSpatialSeconds);
+                float fxU = Mathf.Clamp01(local / HudEntranceOpacitySeconds);
+                if (spU >= 1f && fxU >= 1f)
+                {
+                    slot.Rect.anchoredPosition = slot.BasePos;
+                    slot.Group.alpha = 1f;
+                    slot.Done = true;
+                    continue;
+                }
+                anyRunning = true;
+
+                // /game-ui-motion: zero-wobble OutQuint spatial + separate Effects opacity (zero overshoot)
+                float invSp = 1f - spU;
+                float spEase = 1f - invSp * invSp * invSp * invSp * invSp;
+                float invFx = 1f - fxU;
+                float fxEase = 1f - invFx * invFx * invFx;
+
+                float rem = 1f - spEase;
+                slot.Rect.anchoredPosition = new Vector2(
+                    slot.BasePos.x + slot.Offset.x * rem,
+                    slot.BasePos.y + slot.Offset.y * rem);
+                slot.Group.alpha = fxEase;
+            }
+            if (!anyRunning) hudEntranceActive = false;
+        }
+
         // EventSystem gathers all pointer callbacks in Update; resolve them before this frame renders.
-        private void LateUpdate() => controller?.Tick(Time.unscaledDeltaTime);
+        private void LateUpdate()
+        {
+            if (hudEntranceActive)
+            {
+                hudEntranceElapsed += Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
+                ApplyHudEntranceFrame(hudEntranceElapsed);
+            }
+            controller?.Tick(Time.unscaledDeltaTime);
+        }
         private void OnRectTransformDimensionsChange()
         {
             UpdatePauseRightRailPosition();
@@ -663,6 +863,14 @@ namespace Rotation.Battle
         private void Release(RotationBattleCommandButton button) => controller?.Release(button);
         public void Unbind()
         {
+            CancelSeamlessHudEntrance();
+            pendingSkipOutlineReveal = false;
+            if (rootCanvasGroup != null)
+            {
+                rootCanvasGroup.alpha = 1f;
+                rootCanvasGroup.blocksRaycasts = true;
+                rootCanvasGroup.interactable = true;
+            }
             if (hudReady && dropCount != null) dropCount.color = dropNormalColor;
             ResetDropCountShake(); hudReady = false;
             renderedSkyTheme = -1; skyGraphic?.SetSkyTheme(0);
@@ -683,9 +891,11 @@ namespace Rotation.Battle
         private void OnDestroy()
         {
             Unbind();
+            sharedCellPool?.Dispose();
+            sharedCellPool = null;
             if (hudTextMaterial != null) { Destroy(hudTextMaterial); hudTextMaterial = null; }
         }
-        private void OnDisable() { rewardSlot = -1; controller?.SuspendItemHints(); }
+        private void OnDisable() { CancelSeamlessHudEntrance(); rewardSlot = -1; controller?.SuspendItemHints(); }
         private void OnApplicationFocus(bool focused) => controller?.SetApplicationFocus(focused);
         private void OnApplicationPause(bool paused) => controller?.SetApplicationPaused(paused);
     }
