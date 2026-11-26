@@ -1,3 +1,4 @@
+using System;
 using MiniGameKit;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,8 +9,10 @@ namespace Rotation
     [AddComponentMenu("")]
     public sealed class RotationSoundReactiveGraphic : MaskableGraphic
     {
-        [SerializeField] private Color skyTop = new Color(22f / 255f, 141f / 255f, 242f / 255f, 1);
-        [SerializeField] private Color skyBottom = new Color(79f / 255f, 215f / 255f, 251f / 255f, 1);
+        private static readonly Color DefaultSkyTop = new Color(22f / 255f, 141f / 255f, 242f / 255f, 1);
+        private static readonly Color DefaultSkyBottom = new Color(79f / 255f, 215f / 255f, 251f / 255f, 1);
+        [SerializeField] private Color skyTop = DefaultSkyTop;
+        [SerializeField] private Color skyBottom = DefaultSkyBottom;
         private const int Columns = 9, Rows = 14, VoiceCount = 8;
         private const float ColumnDelay = .035f;
         private static readonly int Levels0 = Shader.PropertyToID("_Levels0");
@@ -26,32 +29,62 @@ namespace Rotation
         private Material source, animated;
         private bool moving, paused, runtimeActive;
         private int activeSkyTheme;
+        private string activeSkyTopColor = string.Empty, activeSkyBottomColor = string.Empty;
         private Color? themeTop, themeBottom;
 
-        public void SetSkyTheme(int theme)
+        public void SetSkyTheme(int theme, string topColor = null, string bottomColor = null)
         {
-            if (activeSkyTheme == theme) return;
+            topColor = topColor ?? string.Empty;
+            bottomColor = bottomColor ?? string.Empty;
+            if (activeSkyTheme == theme && activeSkyTopColor == topColor && activeSkyBottomColor == bottomColor) return;
+            bool custom = topColor.Length > 0 || bottomColor.Length > 0;
+            Color top = default, bottom = default;
+            if (custom && (!ColorUtility.TryParseHtmlString(topColor, out top) || !ColorUtility.TryParseHtmlString(bottomColor, out bottom)))
+                throw new FormatException("背景渐变的上端和下端颜色无效。");
             activeSkyTheme = theme;
+            activeSkyTopColor = topColor;
+            activeSkyBottomColor = bottomColor;
+            if (custom)
+            {
+                top.a = bottom.a = 1f;
+                themeTop = top;
+                themeBottom = bottom;
+            }
+            else if (theme >= 1 && theme <= 3)
+            {
+                GetSkyThemeColors(theme, out top, out bottom);
+                themeTop = top;
+                themeBottom = bottom;
+            }
+            else
+            {
+                themeTop = null;
+                themeBottom = null;
+            }
+            SetVerticesDirty();
+        }
+
+        public static void GetSkyThemeColors(int theme, out Color top, out Color bottom)
+        {
             switch (theme)
             {
                 case 1:
-                    themeTop = new Color(11f / 255f, 148f / 255f, 144f / 255f, 1f);
-                    themeBottom = new Color(96f / 255f, 228f / 255f, 196f / 255f, 1f);
+                    top = new Color(11f / 255f, 148f / 255f, 144f / 255f, 1f);
+                    bottom = new Color(96f / 255f, 228f / 255f, 196f / 255f, 1f);
                     break;
                 case 2:
-                    themeTop = new Color(188f / 255f, 68f / 255f, 130f / 255f, 1f);
-                    themeBottom = new Color(252f / 255f, 152f / 255f, 186f / 255f, 1f);
+                    top = new Color(188f / 255f, 68f / 255f, 130f / 255f, 1f);
+                    bottom = new Color(252f / 255f, 152f / 255f, 186f / 255f, 1f);
                     break;
                 case 3:
-                    themeTop = new Color(64f / 255f, 44f / 255f, 156f / 255f, 1f);
-                    themeBottom = new Color(152f / 255f, 108f / 255f, 246f / 255f, 1f);
+                    top = new Color(64f / 255f, 44f / 255f, 156f / 255f, 1f);
+                    bottom = new Color(152f / 255f, 108f / 255f, 246f / 255f, 1f);
                     break;
                 default:
-                    themeTop = null;
-                    themeBottom = null;
+                    top = DefaultSkyTop;
+                    bottom = DefaultSkyBottom;
                     break;
             }
-            SetVerticesDirty();
         }
 
         protected override void OnEnable()

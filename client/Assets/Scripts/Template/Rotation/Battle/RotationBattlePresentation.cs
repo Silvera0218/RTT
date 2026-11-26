@@ -23,6 +23,7 @@ namespace Rotation.Battle
         [SerializeField] private Sprite crateSprite;
         [SerializeField] private Sprite pivotSprite;
         [SerializeField] private Sprite pivotInnerSprite;
+        [SerializeField] private Sprite axisLockSprite;
         [SerializeField] private Sprite waterSprite;
         [SerializeField] private Sprite ghostSprite;
         [SerializeField] private Sprite outlineSprite;
@@ -53,6 +54,7 @@ namespace Rotation.Battle
         public Sprite CrateSprite => crateSprite != null ? crateSprite : Sprite("L");
         public Sprite PivotSprite => pivotSprite != null ? pivotSprite : AxisSprite;
         public Sprite PivotInnerSprite => pivotInnerSprite;
+        public Sprite AxisLockSprite => axisLockSprite;
         public Sprite WaterSprite => waterSprite != null ? waterSprite : GhostSprite;
         public Sprite GhostSprite { get { resources.Check(ghostSprite, "ghostSprite"); return ghostSprite; } }
         public Sprite OutlineSprite { get { resources.Check(outlineSprite, "outlineSprite"); return outlineSprite; } }

@@ -12,12 +12,18 @@ namespace Rotation.Battle
         internal RotationCell[] Target;
         internal RotationCell[] ClearedTargets = Array.Empty<RotationCell>();
         internal RotationMineCell[] Mines = Array.Empty<RotationMineCell>();
+        internal RotationLaserCell[] Lasers = Array.Empty<RotationLaserCell>();
+        internal RotationLaserCell[] FiredLasers = Array.Empty<RotationLaserCell>();
         internal int LockedTorqueDrops;
+        internal int LockedTorqueDropsTotal;
+        internal bool IsTorqueLocked;
         internal bool IsCwOnly;
+        internal bool IsCcwOnly;
         internal bool ActiveIsDot;
         internal RotationCell[] Axis;
         internal RotationCell[] Enclosed = Array.Empty<RotationCell>();
         internal string LevelId;
+        internal string PhaseId;
         internal RotationBoardCell[] Active, Ghost;
         internal IReadOnlyList<RotationBoardCell> Displayed;
         internal readonly Dictionary<int, RotationBoardCell> After;
@@ -41,14 +47,20 @@ namespace Rotation.Battle
         internal void Refresh(RotationBattleSimulation model)
         {
             LevelId = model.IsTutorial ? null : model.PresentationState.levelId;
+            PhaseId = model.IsTutorial ? null : model.PresentationState.phaseId;
             SpawnHeight = model.SpawnHeight;
             PieceSerial = model.PieceSerial;
             Axis = model.PresentationAxis;
             Target = model.PresentationTarget;
             ClearedTargets = model.ClearedTargets;
             Mines = model.ActiveMines;
+            Lasers = model.ActiveLasers;
+            FiredLasers = Array.Empty<RotationLaserCell>();
             LockedTorqueDrops = model.LockedTorqueDropsRemaining;
+            LockedTorqueDropsTotal = model.LockedTorqueDropsTotal;
+            IsTorqueLocked = model.IsBoardTorqueLocked;
             IsCwOnly = model.IsBoardCwOnly;
+            IsCcwOnly = model.IsBoardCcwOnly;
             ActiveIsDot = model.PresentationState.current?.IsDot == true;
             Enclosed = model.PresentationState.status == RotationRunStatus.Lost ? model.EnclosedDeadlockCells : Array.Empty<RotationCell>();
             int count = model.PresentationState.current?.shape.Length ?? 0;
@@ -63,14 +75,20 @@ namespace Rotation.Battle
         public RotationBoardFrame(RotationBattleSimulation model, RotationBattleEvent animation = null, bool showActive = true)
         {
             LevelId = model.IsTutorial ? null : model.PresentationState.levelId;
+            PhaseId = animation != null ? animation.PhaseId : (model.IsTutorial ? null : model.PresentationState.phaseId);
             SpawnHeight = model.SpawnHeight;
             PieceSerial = model.PieceSerial;
             Animation = animation; Axis = animation?.Axis ?? model.PresentationAxis;
             Target = animation?.Target ?? model.Target;
             ClearedTargets = animation?.ClearedTargets ?? model.ClearedTargets;
             Mines = animation?.Mines ?? model.ActiveMines;
+            Lasers = animation?.Lasers ?? model.ActiveLasers;
+            FiredLasers = animation?.FiredLasers ?? Array.Empty<RotationLaserCell>();
             LockedTorqueDrops = animation?.LockedTorqueDrops ?? model.LockedTorqueDropsRemaining;
+            LockedTorqueDropsTotal = animation?.LockedTorqueDropsTotal ?? model.LockedTorqueDropsTotal;
+            IsTorqueLocked = animation != null ? animation.IsTorqueLocked : model.IsBoardTorqueLocked;
             IsCwOnly = animation?.IsCwOnly ?? model.IsBoardCwOnly;
+            IsCcwOnly = animation != null ? animation.IsCcwOnly : model.IsBoardCcwOnly;
             ActiveIsDot = animation == null && showActive && model.PresentationState.current?.IsDot == true;
             Enclosed = animation != null ? animation.EnclosedCells
                 : (model.PresentationState.status == RotationRunStatus.Lost ? model.EnclosedDeadlockCells : Array.Empty<RotationCell>());
@@ -82,7 +100,7 @@ namespace Rotation.Battle
             After = animation?.After.ToDictionary(c => c.id);
             if (animation?.Kind == RotationBattleEventKind.Spread) Spread = new RotationSpreadTimeline(animation);
             if (animation?.Kind == RotationBattleEventKind.Compact || animation?.Kind == RotationBattleEventKind.Effect
-                || animation?.Kind == RotationBattleEventKind.Spread)
+                || animation?.Kind == RotationBattleEventKind.Spread || animation?.Kind == RotationBattleEventKind.Phase)
                 Displayed = Displayed.Concat(animation.After.Where(c => !Before.Contains(c.id))).ToArray();
             UpdateBounds();
         }

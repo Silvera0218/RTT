@@ -11,15 +11,52 @@ namespace Rotation.Battle
         private readonly RectTransform root;
         private readonly List<Image> images = new List<Image>();
         private int used, visible;
+        private int targetCapacity;
+        public int Capacity => images.Count;
+        public bool HasPendingWarm => images.Count < targetCapacity;
         public RotationCellPool(Image template, RectTransform root) { this.template = template; this.root = root; }
         public void Reserve(int count)
         {
+            if (count > targetCapacity) targetCapacity = count;
             if (images.Capacity < count) images.Capacity = count;
-            while (images.Count < count)
-            {
-                var created = UnityEngine.Object.Instantiate(template, root, false);
-                created.name = "BattleCell"; created.raycastTarget = false; created.gameObject.SetActive(false); images.Add(created);
-            }
+            while (images.Count < count) AppendCell();
+        }
+        public void ReserveDeferred(int targetCount, int immediateMinCount)
+        {
+            if (targetCount > targetCapacity) targetCapacity = targetCount;
+            if (images.Capacity < targetCapacity) images.Capacity = targetCapacity;
+            int immediate = Math.Min(targetCapacity, Math.Max(0, immediateMinCount));
+            while (images.Count < immediate) AppendCell();
+        }
+        public bool WarmStep(int maxPerFrame)
+        {
+            if (images.Count >= targetCapacity || maxPerFrame <= 0) return false;
+            int stop = Math.Min(targetCapacity, images.Count + maxPerFrame);
+            while (images.Count < stop) AppendCell();
+            return images.Count < targetCapacity;
+        }
+        public bool WarmTowards(int targetCount, int maxPerFrame)
+        {
+            if (targetCount > targetCapacity) targetCapacity = targetCount;
+            if (images.Capacity < targetCapacity) images.Capacity = targetCapacity;
+            return WarmStep(maxPerFrame);
+        }
+        private void AppendCell()
+        {
+            int insertIndex = images.Count > 0 ? images[images.Count - 1].transform.GetSiblingIndex() + 1 : 0;
+            var created = UnityEngine.Object.Instantiate(template, root, false);
+            created.name = "BattleCell";
+            created.raycastTarget = false;
+            created.transform.SetSiblingIndex(insertIndex);
+            created.gameObject.SetActive(false);
+            images.Add(created);
+        }
+        public void Clear()
+        {
+            for (int i = 0; i < visible && i < images.Count; i++)
+                if (images[i] != null && images[i].gameObject.activeSelf) images[i].gameObject.SetActive(false);
+            used = 0;
+            visible = 0;
         }
         public void Begin() => used = 0;
         internal int Used => used;
@@ -34,7 +71,10 @@ namespace Rotation.Battle
         private Image Draw(Vector2 position, Vector2 size, Sprite sprite, Color color, float rotation, bool tiled, Vector2? localScale = null, Material material = null)
         {
             if (used == images.Count)
-                throw new InvalidOperationException("Battle cell pool budget exceeded. Reserve the complete frame before rendering.");
+            {
+                if (images.Count < targetCapacity) Reserve(Math.Min(targetCapacity, images.Count + 16));
+                else throw new InvalidOperationException("Battle cell pool budget exceeded. Reserve the complete frame before rendering.");
+            }
             var image = images[used++];
             if (!image.gameObject.activeSelf) image.gameObject.SetActive(true);
             image.sprite = sprite; image.color = color;

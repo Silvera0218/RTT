@@ -26,7 +26,12 @@ namespace Rotation.Battle
         private readonly DataManager data;
         private readonly EventSystem eventSystem;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
+        private static readonly string[] BattleAtlasNames = { "CommonUI", "Block", "BattleUI", "Float", "Item" };
         private readonly List<IAssetHandle<SpriteAtlas>> handles = new List<IAssetHandle<SpriteAtlas>>();
+        private readonly IAssetHandle<SpriteAtlas>[] warmAtlases = new IAssetHandle<SpriteAtlas>[5];
+        private ILoadedUIViewHandle<BattleView> warmBattle;
+        private RotationAtlasSprites warmItemSprites;
+        private CancellationTokenSource idleWarmupCts;
         private ILoadedUIViewHandle<BattleView> battle;
         private ILoadedUIViewHandle<PopupView> popup;
         private ILoadedUIViewHandle<PauseView> pause;
@@ -72,6 +77,21 @@ namespace Rotation.Battle
             var preCrateMineFixAsset = Resources.Load<TextAsset>("Config/RotationLevelsBeforeCrateMineFix20261121");
             if (preCrateMineFixAsset == null) throw new InvalidOperationException("木箱与引爆雷布局修复迁移资源缺失。");
             var preCrateMineFixLevels = RotationLevelJson.Parse(preCrateMineFixAsset.text);
+            var oldAfterHours = Resources.Load<TextAsset>("Config/RotationAfterHoursBeforeTuning");
+            if (oldAfterHours == null) throw new FormatException("续篇调难前的配置缺失。");
+            var originalAfterHours = RotationLevelJson.Parse(oldAfterHours.text);
+            var oldSingle16To40 = Resources.Load<TextAsset>("Config/RotationBeforeMultiStage16To40");
+            if (oldSingle16To40 == null) throw new FormatException("多阶段升级前的16～40关配置缺失。");
+            var originalSingle16To40 = RotationLevelJson.Parse(oldSingle16To40.text);
+            var oldMidgame1To15 = Resources.Load<TextAsset>("Config/RotationBeforeMidgameRedesign1To15");
+            if (oldMidgame1To15 == null) throw new FormatException("前中期节奏改版前的1～15关配置缺失。");
+            var originalMidgame1To15 = RotationLevelJson.Parse(oldMidgame1To15.text);
+            var oldContour40 = Resources.Load<TextAsset>("Config/RotationBeforeContourRedesign40");
+            if (oldContour40 == null) throw new FormatException("轮廓重绘前的40关配置缺失。");
+            var preContourRedesign40 = RotationLevelJson.Parse(oldContour40.text);
+            var oldMineTuning40 = Resources.Load<TextAsset>("Config/RotationBeforeMineTuning40");
+            if (oldMineTuning40 == null) throw new FormatException("雷区调整前的40关配置缺失。");
+            var preMineTuning40 = RotationLevelJson.Parse(oldMineTuning40.text);
             var constants = data.GetContainer<ConstCfgs>();
             items = new RotationItemCatalog(data.GetContainer<RotationItemConfigContainer>().GetDatas().Values,
                 data.GetContainer<RotationSpecialBlockConfigContainer>().GetDatas().Values, key => constants.GetData(key)?.value);
@@ -98,11 +118,18 @@ namespace Rotation.Battle
             saves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
-                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels);
+                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
+                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40,
+                originalMidgame1To15: originalMidgame1To15, preContourRedesign40: preContourRedesign40, preMineTuning40: preMineTuning40);
             tutorialSaves = new RotationBattleSaveService(store, accountKey, levels, rules, values, items,
                 tutorial: true, previousLevels: previousLevels, ordinary4Levels: ordinary4Levels, ordinary5Levels: ordinary5Levels,
                 preOnboardingLevels: preOnboardingLevels, preSinglePhaseLevels: preSinglePhaseLevels,
-                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels);
+                preShortOnboardingLevels: preShortOnboardingLevels, preCrateMineFixLevels: preCrateMineFixLevels,
+                originalAfterHours: originalAfterHours, originalSingle16To40: originalSingle16To40,
+                originalMidgame1To15: originalMidgame1To15, preContourRedesign40: preContourRedesign40, preMineTuning40: preMineTuning40);
+#if UNITY_EDITOR
+            CacheDevelopmentMainline(values);
+#endif
             return (slots, tutorial) => (tutorial ? tutorialSaves : saves).UpgradeSlots(slots);
         }
         public void BindMain(MainView main, SpriteAtlas mainAtlas)
@@ -110,9 +137,11 @@ namespace Rotation.Battle
             if (saves == null) PrepareSaveMigration();
             CheckpointTelemetrySession();
             this.main = main;
+            main.SetLevels(levels);
             main.Bind(Continue, Restart, mainAtlas, OpenSettings);
             main.BindProfile(LocalAccountPrefs.CurrentAccountName, telemetry.UpdateRoleName);
             RefreshMain();
+            ScheduleIdleBattlePreload(1.05f);
             // Start network preparation before an ad button is clicked. The bridge
             // shares a cached video when the two placements use the same ad unit.
             if (RotationPlatform.Current == RotationPlatformKind.Wechat)
@@ -134,16 +163,41 @@ namespace Rotation.Battle
             if (!saves.TutorialCompleted && read != RotationSaveReadResult.Valid
                 && tutorialSaves.Read(out var guide) == RotationSaveReadResult.Valid)
             { state = guide; read = RotationSaveReadResult.Valid; }
+            main.SetLevels(levels);
             main.Render(new RotationMainProgress(read == RotationSaveReadResult.Valid ? state : null));
         }
         private void Continue() => Enter(false);
-        private void Restart() => Enter(true);
+        private async void Restart()
+        {
+            if (disposed || entering || dialog || settingOpen || controller != null) return;
+            var read = saves.Read(out var existing);
+            bool hasExistingProgress = read == RotationSaveReadResult.Valid && new RotationMainProgress(existing).HasSavedRun;
+            if (hasExistingProgress)
+            {
+                dialog = true;
+                main?.SetBusy(true);
+                bool confirmed = false;
+                try
+                {
+                    confirmed = await Choice("开始新游戏？", "将清除当前关卡进度，从第 1 关重新开始失重挑战。", "确定重置", "取消", lifetime.Token);
+                }
+                catch (OperationCanceledException) { return; }
+                finally
+                {
+                    dialog = false;
+                    if (main != null && !disposed && !entering) main.SetBusy(false);
+                }
+                if (!confirmed || disposed || entering || dialog || settingOpen || controller != null) return;
+            }
+            Enter(true);
+        }
         public async Task EnterInitialTutorialAsync(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (disposed) throw new ObjectDisposedException(nameof(RotationBattleFlow));
             if (saves.TutorialCompleted || saves.Read(out _) == RotationSaveReadResult.Valid) return;
             if (entering || controller != null) throw new InvalidOperationException("Initial tutorial entry is already running.");
+            CancelIdleBattlePreload();
             entering = true; main.SetBusy(true); main.gameObject.SetActive(false);
             try
             {
@@ -190,9 +244,152 @@ namespace Rotation.Battle
                 if (main != null && !disposed) main.SetBusy(false);
             }
         }
+        private void CancelIdleBattlePreload()
+        {
+            if (idleWarmupCts == null) return;
+            try { idleWarmupCts.Cancel(); }
+            catch (ObjectDisposedException) { }
+            idleWarmupCts.Dispose();
+            idleWarmupCts = null;
+        }
+
+        private void DisposeIdleWarmup()
+        {
+            CancelIdleBattlePreload();
+            if (warmBattle != null)
+            {
+                warmBattle.View?.Effects?.StopSession();
+                warmBattle.Dispose();
+                warmBattle = null;
+            }
+            warmItemSprites?.Dispose();
+            warmItemSprites = null;
+            for (int i = 0; i < warmAtlases.Length; i++)
+            {
+                warmAtlases[i]?.Dispose();
+                warmAtlases[i] = null;
+            }
+        }
+
+        private async void ScheduleIdleBattlePreload(float delaySeconds)
+        {
+            if (disposed || entering || controller != null) return;
+            CancelIdleBattlePreload();
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            idleWarmupCts = cts;
+            var token = cts.Token;
+
+            async Task WaitForMainIdleAsync()
+            {
+                while (main != null && main.isActiveAndEnabled && main.BeadStage != null && !main.BeadStage.IsIdleSettled)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (entering || controller != null || disposed) return;
+                    await Task.Yield();
+                }
+            }
+
+            try
+            {
+                float waitUntil = Time.realtimeSinceStartup + Mathf.Max(0f, delaySeconds);
+                while (Time.realtimeSinceStartup < waitUntil)
+                {
+                    token.ThrowIfCancellationRequested();
+                    await Task.Yield();
+                }
+                await WaitForMainIdleAsync();
+
+                // Step 1: Load 5 battle atlases 1-per-frame only while MainView is completely settled
+                for (int i = 0; i < BattleAtlasNames.Length; i++)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (entering || controller != null || disposed) return;
+                    if (warmAtlases[i] != null) continue;
+                    await WaitForMainIdleAsync();
+                    if (entering || controller != null || disposed) return;
+                    var loadedAtlas = await resources.LoadRequiredAtlasAsync(atlases, BattleAtlasNames[i], token);
+                    if (token.IsCancellationRequested || entering || controller != null || disposed)
+                    {
+                        loadedAtlas.Dispose();
+                        return;
+                    }
+                    warmAtlases[i] = loadedAtlas;
+                    await Task.Yield();
+                }
+
+                if (warmItemSprites == null && warmAtlases[BattleAtlasNames.Length - 1]?.Asset != null)
+                {
+                    warmItemSprites = new RotationAtlasSprites(warmAtlases[BattleAtlasNames.Length - 1].Asset, "Item");
+                    await Task.Yield();
+                }
+
+                // Step 2: Build static DeadlockGlow LUT once per app lifetime
+                await WaitForMainIdleAsync();
+                token.ThrowIfCancellationRequested();
+                RotationDeadlockGlowGraphic.EnsureLutWarm();
+                await Task.Yield();
+
+                // Step 3: Instantiate BattleView silently while inactive (0 draw calls, 0 Canvas rebuilds!)
+                if (warmBattle == null)
+                {
+                    await WaitForMainIdleAsync();
+                    token.ThrowIfCancellationRequested();
+                    if (entering || controller != null || disposed) return;
+                    var loaded = await loader.LoadAsync<BattleView>(RotationViews.Battle, token);
+                    if (token.IsCancellationRequested || entering || controller != null || disposed)
+                    {
+                        loaded.Dispose();
+                        return;
+                    }
+                    loaded.View.SetSeamlessRevealHidden(true);
+                    loaded.View.gameObject.SetActive(false);
+                    warmBattle = loaded;
+                    await Task.Yield();
+                }
+
+                // Step 4: Pre-start Spine effect pool & cache HUD entrance slots while inactive
+                if (warmBattle != null && warmBattle.View != null)
+                {
+                    await WaitForMainIdleAsync();
+                    token.ThrowIfCancellationRequested();
+                    warmBattle.View.PrewarmStaticVisuals();
+                    if (!warmBattle.View.Effects.IsSessionStarted)
+                    {
+                        warmBattle.View.Effects.StartSession();
+                        await Task.Yield();
+                    }
+
+                    // Step 5: Warm at most 16 cells per idle frame; check interaction/cancellation before allocation.
+                    while (warmBattle != null && warmBattle.View != null)
+                    {
+                        await WaitForMainIdleAsync();
+                        token.ThrowIfCancellationRequested();
+                        if (entering || controller != null || disposed) return;
+                        if (warmBattle == null || warmBattle.View == null
+                            || !warmBattle.View.WarmSharedCellPoolStep(220, 16)) break;
+                        await Task.Yield();
+                    }
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception error)
+            {
+                Debug.LogWarning("[Rotation.Battle.Warmup] " + error.Message);
+            }
+            finally
+            {
+                if (ReferenceEquals(idleWarmupCts, cts))
+                {
+                    idleWarmupCts = null;
+                    cts.Dispose();
+                }
+            }
+        }
+
         private async void Enter(bool restartRun)
         {
             if (disposed || entering || settingOpen || controller != null) return;
+            CancelIdleBattlePreload();
             entering = true; main.SetBusy(true);
             try
             {
@@ -217,12 +414,21 @@ namespace Rotation.Battle
                 }
                 else if (!new RotationMainProgress(state).HasProgress)
                 { RefreshMain(); return; }
+                int targetLevelIndex = state != null ? state.levelIndex : 0;
+                bool canSeamless = !disposed && !tutorial && main != null && main.isActiveAndEnabled
+                    && main.BeadStage != null && !main.BeadStage.ReducedMotion;
+                bool seamlessSameLevel = canSeamless && !restartRun && main.ViewedLevelIndex == targetLevelIndex;
+                bool attemptSeamless = canSeamless;
+                if (attemptSeamless) main.BeginSeamlessBattleTransition();
+
                 while (true)
                 {
-                    try { await LoadBattleAsync(state, tutorial, token); break; }
+                    try { await LoadBattleAsync(state, tutorial, token, hideLoading: true, seamlessFromMain: attemptSeamless, seamlessSameLevel: seamlessSameLevel); break; }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception error)
                     {
+                        attemptSeamless = false;
+                        main?.BeadStage?.CancelBattleAnticipationVisuals();
                         Leave(false);
                         Debug.LogException(error);
                         await loading.WaitForRetryAsync("战斗加载失败", "游戏资源准备失败，请重试。", false, token);
@@ -238,67 +444,187 @@ namespace Rotation.Battle
             }
             finally { entering = false; if (main != null) main.SetBusy(false); }
         }
-        private async Task LoadBattleAsync(RotationRunState state, bool tutorial, CancellationToken token, bool hideLoading = true)
+        private async Task LoadBattleAsync(
+            RotationRunState state,
+            bool tutorial,
+            CancellationToken token,
+            bool hideLoading = true,
+            bool seamlessFromMain = false,
+            bool seamlessSameLevel = false)
         {
-            await loading.ShowAsync(token);
+            const float SeamlessLoadingFallbackSeconds = 0.65f;
+            float loadStartedAt = Time.realtimeSinceStartup;
+            bool loadingShown = !seamlessFromMain;
+            if (loadingShown) await loading.ShowAsync(token);
+
             // Initial tutorial occupies the final part of startup; normal battle entry owns a fresh range.
             float startProgress = hideLoading ? 0f : .8f;
-            void Report(float value, string message) => loading.SetProgress(startProgress + (.98f - startProgress) * value, message);
-            Report(0, "正在准备战斗");
-            string[] atlasNames = { "CommonUI", "Block", "BattleUI", "Float", "Item" };
-            var loadedAtlases = new IAssetHandle<SpriteAtlas>[atlasNames.Length];
-            using (var request = CancellationTokenSource.CreateLinkedTokenSource(token))
+            void Report(float value, string message)
             {
-                int next = 0, completed = 0;
-                Exception failure = null;
-                async Task LoadNextAsync()
+                if (loadingShown) loading.SetProgress(startProgress + (.98f - startProgress) * value, message);
+            }
+            async Task EnsureFallbackLoadingIfSlowAsync(float value, string message)
+            {
+                if (!loadingShown && (Time.realtimeSinceStartup - loadStartedAt) >= SeamlessLoadingFallbackSeconds)
                 {
-                    try
-                    {
-                        while (next < atlasNames.Length)
-                        {
-                            request.Token.ThrowIfCancellationRequested();
-                            int index = next++;
-                            loadedAtlases[index] = await resources.LoadRequiredAtlasAsync(atlases, atlasNames[index], request.Token);
-                            request.Token.ThrowIfCancellationRequested();
-                            Report(.65f * ++completed / atlasNames.Length, "正在加载战斗资源");
-                        }
-                    }
-                    catch (Exception error)
-                    {
-                        if (failure == null) failure = error;
-                        request.Cancel();
-                    }
+                    loadingShown = true;
+                    await loading.ShowAsync(token);
                 }
-                try
+                Report(value, message);
+            }
+
+            // Let frame 0 of MainView's scatter draw immediately (<16ms) before any synchronous bind work!
+            if (seamlessFromMain) await Task.Yield();
+            token.ThrowIfCancellationRequested();
+
+            Report(0, "正在准备战斗");
+            string[] atlasNames = BattleAtlasNames;
+            var loadedAtlases = new IAssetHandle<SpriteAtlas>[atlasNames.Length];
+            int completed = 0;
+            for (int i = 0; i < atlasNames.Length; i++)
+            {
+                if (warmAtlases[i] != null)
                 {
-                    await Task.WhenAll(LoadNextAsync(), LoadNextAsync());
-                    token.ThrowIfCancellationRequested();
-                    if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
-                    for (int i = 0; i < loadedAtlases.Length; i++)
-                    {
-                        handles.Add(loadedAtlases[i]);
-                        loadedAtlases[i] = null;
-                    }
-                    itemSprites = new RotationAtlasSprites(handles[handles.Count - 1].Asset, "Item");
-                }
-                finally
-                {
-                    foreach (var handle in loadedAtlases) handle?.Dispose();
+                    loadedAtlases[i] = warmAtlases[i];
+                    warmAtlases[i] = null;
+                    completed++;
                 }
             }
-            Report(.7f, "正在准备战斗界面");
-            battle = await LoadingOperation.RunAsync("BattleView", () => loader.LoadAsync<BattleView>(RotationViews.Battle, token));
-            token.ThrowIfCancellationRequested();
+
+            if (completed < atlasNames.Length)
+            {
+                using (var request = CancellationTokenSource.CreateLinkedTokenSource(token))
+                {
+                    int next = 0;
+                    Exception failure = null;
+                    async Task LoadNextAsync()
+                    {
+                        try
+                        {
+                            while (true)
+                            {
+                                int index = -1;
+                                while (next < atlasNames.Length)
+                                {
+                                    int candidate = next++;
+                                    if (loadedAtlases[candidate] == null) { index = candidate; break; }
+                                }
+                                if (index < 0) break;
+                                request.Token.ThrowIfCancellationRequested();
+                                loadedAtlases[index] = await resources.LoadRequiredAtlasAsync(atlases, atlasNames[index], request.Token);
+                                request.Token.ThrowIfCancellationRequested();
+                                Report(.65f * ++completed / atlasNames.Length, "正在加载战斗资源");
+                                if (seamlessFromMain) await Task.Yield();
+                            }
+                        }
+                        catch (Exception error)
+                        {
+                            if (failure == null) failure = error;
+                            request.Cancel();
+                        }
+                    }
+                    try
+                    {
+                        await Task.WhenAll(LoadNextAsync(), LoadNextAsync());
+                        token.ThrowIfCancellationRequested();
+                        if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                    }
+                    catch
+                    {
+                        foreach (var handle in loadedAtlases) handle?.Dispose();
+                        throw;
+                    }
+                }
+            }
+
+            for (int i = 0; i < loadedAtlases.Length; i++)
+            {
+                handles.Add(loadedAtlases[i]);
+                loadedAtlases[i] = null;
+            }
+            if (warmItemSprites != null)
+            {
+                itemSprites = warmItemSprites;
+                warmItemSprites = null;
+            }
+            else
+            {
+                itemSprites = new RotationAtlasSprites(handles[handles.Count - 1].Asset, "Item");
+            }
+
+            await EnsureFallbackLoadingIfSlowAsync(.7f, "正在准备战斗界面");
+            bool adoptedWarmBattle = warmBattle != null;
+            if (adoptedWarmBattle)
+            {
+                battle = warmBattle;
+                warmBattle = null;
+                if (!battle.View.gameObject.activeSelf) battle.View.gameObject.SetActive(true);
+            }
+            else
+            {
+                battle = await LoadingOperation.RunAsync("BattleView", () => loader.LoadAsync<BattleView>(RotationViews.Battle, token));
+                token.ThrowIfCancellationRequested();
+                if (seamlessFromMain)
+                {
+                    battle.View.SetSeamlessRevealHidden(true);
+                    await Task.Yield();
+                }
+            }
+
+            bool doSeamlessHandoff = seamlessFromMain && !loadingShown && main != null && main.BeadStage != null;
+            if (doSeamlessHandoff)
+            {
+                battle.View.SetSeamlessRevealHidden(true);
+                battle.View.PrepareSeamlessEntry(skipOutlineReveal: seamlessSameLevel);
+            }
+            else
+            {
+                battle.View.SetSeamlessRevealHidden(false);
+            }
+
             battle.View.ItemSprites = itemSprites;
-            battle.View.Effects.StartSession();
+            if (!battle.View.Effects.IsSessionStarted)
+            {
+                battle.View.Effects.StartSession();
+                if (seamlessFromMain) await Task.Yield();
+            }
             using (var measurement = LoadingOperation.Measure("BattleInitialize"))
             { Start(state, tutorial, waitForPresentation: true); measurement.Complete(); }
+
+            if (doSeamlessHandoff)
+            {
+                Vector2 axisCentroid = main.BeadStage.StageAxisCentroid;
+                if (battle.View.TryGetSeamlessBoardAnchor(axisCentroid.x, axisCentroid.y, out Vector3 worldPivot, out float worldCellSize))
+                {
+                    main.BeadStage.SetSeamlessBattleTarget(worldPivot, worldCellSize);
+                }
+
+                // Deactivate BattleView while MainView finishes scattering so Unity NEVER double-batches both UI trees!
+                if (!main.BeadStage.IsEnterBattleScatterComplete)
+                {
+                    battle.View.gameObject.SetActive(false);
+                    await main.BeadStage.WaitForEnterBattleScatterAsync(token);
+                }
+
+                // Disable MainView BEFORE activating BattleView so both trees are never active on the Canvas together!
+                if (main != null)
+                {
+                    main.gameObject.SetActive(false);
+                    main.BeadStage?.CancelBattleAnticipationVisuals();
+                }
+                if (!battle.View.gameObject.activeSelf) battle.View.gameObject.SetActive(true);
+                battle.View.SetSeamlessRevealHidden(false);
+                battle.View.PlaySeamlessHudEntrance();
+                CompleteLoading();
+                return;
+            }
+
             Report(1, "正在准备画面");
             main.gameObject.SetActive(false);
+            main.BeadStage?.CancelBattleAnticipationVisuals();
             if (hideLoading)
             {
-                await loading.HideAfterPresentationAsync(token);
+                if (loadingShown) await loading.HideAfterPresentationAsync(token);
                 CompleteLoading();
             }
         }
@@ -698,12 +1024,50 @@ namespace Rotation.Battle
                 else UnityEngine.Object.DestroyImmediate(fluidTransition.gameObject);
                 fluidTransition = null;
             }
-            if (battle != null) battle.View.Effects.StopSession();
-            battle?.Dispose(); battle = null;
-            itemSprites?.Dispose(); itemSprites = null;
-            foreach (var handle in handles) handle.Dispose(); handles.Clear();
+            bool recycleWarm = revealMain && !disposed && battle != null && battle.View != null
+                && handles.Count == BattleAtlasNames.Length && itemSprites != null;
+            if (recycleWarm)
+            {
+                // Keep BattleView + 5 atlases + cell pool warm across rounds so returning to MainView
+                // NEVER triggers destroy/re-instantiate hitches during the bead convergence animation!
+                battle.View.SetSeamlessRevealHidden(true);
+                battle.View.gameObject.SetActive(false);
+                if (warmBattle != null && !ReferenceEquals(warmBattle, battle))
+                {
+                    warmBattle.View?.Effects?.StopSession();
+                    warmBattle.Dispose();
+                }
+                warmBattle = battle;
+                battle = null;
+
+                if (warmItemSprites != null && !ReferenceEquals(warmItemSprites, itemSprites))
+                    warmItemSprites.Dispose();
+                warmItemSprites = itemSprites;
+                itemSprites = null;
+
+                for (int i = 0; i < BattleAtlasNames.Length; i++)
+                {
+                    if (warmAtlases[i] != null && !ReferenceEquals(warmAtlases[i], handles[i]))
+                        warmAtlases[i].Dispose();
+                    warmAtlases[i] = handles[i];
+                }
+                handles.Clear();
+            }
+            else
+            {
+                if (battle != null) battle.View.Effects.StopSession();
+                battle?.Dispose(); battle = null;
+                itemSprites?.Dispose(); itemSprites = null;
+                foreach (var handle in handles) handle.Dispose(); handles.Clear();
+            }
             if (revealMain) loading.Hide();
-            if (revealMain && main != null && !disposed) { RefreshMain(); main.gameObject.SetActive(true); }
+            if (revealMain && main != null && !disposed)
+            {
+                RefreshMain();
+                main.gameObject.SetActive(true);
+                main.PlayReturnFromBattleEntrance();
+                if (!recycleWarm) ScheduleIdleBattlePreload(1.25f);
+            }
         }
 
         private void RecordPveEnd(RotationBattleController owner)
@@ -732,7 +1096,7 @@ namespace Rotation.Battle
 #if UNITY_EDITOR
             if (DevelopmentActive == this) DevelopmentActive = null;
 #endif
-            disposed = true; lifetime.Cancel(); popup?.Dispose(); popup = null;
+            disposed = true; lifetime.Cancel(); DisposeIdleWarmup(); popup?.Dispose(); popup = null;
             Leave(); main?.Unbind(); main = null; lifetime.Dispose();
         }
     }

@@ -75,7 +75,7 @@ namespace Rotation
                                 loading.SetProgress(.55f, "正在准备界面资源");
                                 try
                                 {
-                                    foreach (string atlas in new[] { "MainUI", "CommonUI" })
+                                    foreach (string atlas in new[] { "MainUI", "CommonUI", "Block" })
                                         atlasHandles.Add(await resources.LoadRequiredAtlasAsync(atlases, atlas, token));
                                     mainAtlas = atlasHandles[0].Asset;
                                 }
@@ -143,6 +143,7 @@ namespace Rotation
                             loading.SetProgress(.75f, "正在准备游戏");
                             main = await LoadingOperation.RunAsync("MainView", () => loader.LoadAsync<MainView>(RotationViews.Main, token));
                             token.ThrowIfCancellationRequested();
+                            main.View.SetBlockAtlas(atlasHandles.Count > 2 ? atlasHandles[2].Asset : null);
                             battles.BindMain(main.View, mainAtlas);
                             main.View.SetBusy(true);
                             await battles.EnterInitialTutorialAsync(token);

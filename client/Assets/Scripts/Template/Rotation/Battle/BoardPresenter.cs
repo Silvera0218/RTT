@@ -12,6 +12,7 @@ namespace Rotation.Battle
         private readonly RectTransform root;
         private readonly RotationBattlePresentation settings;
         private readonly RotationCellPool pool;
+        private readonly bool ownsPool;
         private readonly Canvas canvas;
         private readonly RotationItemCatalog items;
         private readonly RotationAtlasSprites itemSprites;
@@ -21,7 +22,7 @@ namespace Rotation.Battle
         private readonly List<RectInt> fillRows = new List<RectInt>();
         private readonly RotationOutlineReveal outlineReveal = new RotationOutlineReveal();
         private readonly System.Random introRandom = new System.Random();
-        private string introLevel;
+        private string introLevel, introPhase;
         private Vector2 projectionOrigin;
         private float cellPitch;
         private readonly RotationProjectionMotion projection = new RotationProjectionMotion();
@@ -29,6 +30,18 @@ namespace Rotation.Battle
         private readonly RotationFallParticles fallParticles;
         private readonly RotationScoreParticleGraphic fallGraphic;
         private readonly RotationDeadlockGlowGraphic deadlockGlow;
+        private readonly RotationPhaseBubbleGraphic phaseBubble;
+        private readonly RotationAxisLockGraphic axisLockGraphic;
+        private readonly Image axisLockBadge;
+        private string lockTrackLevel;
+        private bool lockTrackLocked;
+        private int lockTrackRemaining, lockTrackTotal;
+        private readonly List<RotationPhaseBubbleItem> phaseBubbleItems = new List<RotationPhaseBubbleItem>(RotationPhaseBubbleGraphic.MaxBubbles);
+        private readonly Dictionary<int, int> phaseCellOrder = new Dictionary<int, int>();
+        private readonly List<(int kind, int key, float x, float y, float hue, float seed)> phaseSortScratch =
+            new List<(int kind, int key, float x, float y, float hue, float seed)>(24);
+        private int[] phaseLaserOrder = Array.Empty<int>();
+        private int[] phaseMineOrder = Array.Empty<int>();
         private bool renderedDeadlock;
         private readonly RotationAxisFeedback axisFeedback = new RotationAxisFeedback();
         private Image axisPivotImage, axisInnerImage, axisGlowImage;
@@ -63,13 +76,21 @@ namespace Rotation.Battle
         private float particleFrameOffset;
         private RotationBoardFrame animationFrame;
         private readonly RotationBoardFrame liveFrame = new RotationBoardFrame();
+        private bool skipNextOutlineReveal;
         public Vector3 CellWorldPosition(float x, float y) => root.TransformPoint(projectionOrigin + new Vector2(x, y) * cellPitch);
         public float CellWorldSize => cellPitch * root.lossyScale.x;
+        internal bool HasProjection => cellPitch > 0.01f;
+        internal void SkipNextOutlineReveal() => skipNextOutlineReveal = true;
         public BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items = null, RotationAtlasSprites itemSprites = null, float verticalOffsetCells = 0)
+            : this(root, template, settings, items, itemSprites, verticalOffsetCells, null) { }
+        internal BoardPresenter(RectTransform root, Image template, RotationBattlePresentation settings, RotationItemCatalog items, RotationAtlasSprites itemSprites, float verticalOffsetCells, RotationCellPool sharedPool)
         {
             this.items = items; this.itemSprites = itemSprites; this.verticalOffsetCells = verticalOffsetCells;
             this.root = root; this.settings = settings; canvas = root.GetComponentInParent<Canvas>();
-            pool = new RotationCellPool(template, root); trail = new RotationFallTrail(settings.Motion);
+            ownsPool = sharedPool == null;
+            pool = sharedPool ?? new RotationCellPool(template, root);
+            pool.Clear();
+            trail = new RotationFallTrail(settings.Motion);
             fallParticles = new RotationFallParticles(settings.Motion);
             var node = new GameObject("FallParticles", typeof(RectTransform), typeof(CanvasRenderer), typeof(RotationScoreParticleGraphic));
             var rect = (RectTransform)node.transform; rect.SetParent(root, false);
@@ -79,6 +100,19 @@ namespace Rotation.Battle
             var deadlockRect = (RectTransform)deadlockNode.transform; deadlockRect.SetParent(root, false);
             deadlockRect.anchorMin = Vector2.zero; deadlockRect.anchorMax = Vector2.one; deadlockRect.offsetMin = deadlockRect.offsetMax = Vector2.zero;
             deadlockGlow = deadlockNode.GetComponent<RotationDeadlockGlowGraphic>(); deadlockGlow.raycastTarget = false;
+            var bubbleNode = new GameObject("PhaseBubble", typeof(RectTransform), typeof(CanvasRenderer), typeof(RotationPhaseBubbleGraphic));
+            var bubbleRect = (RectTransform)bubbleNode.transform; bubbleRect.SetParent(root, false);
+            bubbleRect.anchorMin = Vector2.zero; bubbleRect.anchorMax = Vector2.one; bubbleRect.offsetMin = bubbleRect.offsetMax = Vector2.zero;
+            phaseBubble = bubbleNode.GetComponent<RotationPhaseBubbleGraphic>(); phaseBubble.raycastTarget = false;
+            var lockNode = new GameObject("AxisLockFx", typeof(RectTransform), typeof(CanvasRenderer), typeof(RotationAxisLockGraphic));
+            var lockRect = (RectTransform)lockNode.transform; lockRect.SetParent(root, false);
+            lockRect.anchorMin = Vector2.zero; lockRect.anchorMax = Vector2.one; lockRect.offsetMin = lockRect.offsetMax = Vector2.zero;
+            axisLockGraphic = lockNode.GetComponent<RotationAxisLockGraphic>(); axisLockGraphic.raycastTarget = false;
+            var lockBadgeNode = new GameObject("AxisLockBadge", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            var lockBadgeRect = (RectTransform)lockBadgeNode.transform; lockBadgeRect.SetParent(root, false);
+            lockBadgeRect.anchorMin = lockBadgeRect.anchorMax = lockBadgeRect.pivot = new Vector2(.5f, .5f);
+            axisLockBadge = lockBadgeNode.GetComponent<Image>(); axisLockBadge.raycastTarget = false; axisLockBadge.preserveAspect = true;
+            lockBadgeNode.SetActive(false);
         }
 
         public void Render(RotationBattleSimulation model, RotationBattleEvent animation = null, float progress = 1, RotationBattleVisualFrame visual = null)
@@ -101,9 +135,11 @@ namespace Rotation.Battle
             // Shaft images: a full custom 7x7 shaft plus the hollow-shaft pivot marker.
             int shaft = (2 * RotationAxisGeometry.CustomRadius + 1) * (2 * RotationAxisGeometry.CustomRadius + 1) + 1;
             int outline = model.OutlineCapacity; // Four possible edges and at most one fill span per target cell.
-            pool.Reserve(checked(2 * (model.BoardCapacity + 32) + outline + outline / 4
-                + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages + outline / 4 + 8
-                + model.MineCapacity * 2));
+            int fullBudget = checked(4 * (model.BoardCapacity + 32) + outline + outline / 4
+                + shaft + 3 * RotationShapes.MaxPieceCells + RotationFallTrail.MaxImages + HaloImages + outline / 4 + 32
+                + model.MineCapacity * 3 + model.LaserCapacity * 14);
+            int immediateMin = Math.Min(fullBudget, Math.Max(148, outline + 96));
+            pool.ReserveDeferred(fullBudget, immediateMin);
         }
 
         public void Prewarm(RotationBoardFrame frame)
@@ -111,15 +147,15 @@ namespace Rotation.Battle
             PrepareParticles();
             PrepareContour(frame.Target);
             deadlockGlow.Prewarm(Math.Max(8, contourRuns.Length));
-            int count = fillRows.Count + contourRuns.Length + frame.Axis.Length + 8 + frame.Ghost.Length
-                + frame.ClearedTargets.Length + frame.Mines.Length * 2;
+            int count = fillRows.Count + contourRuns.Length + frame.Axis.Length + 16 + frame.Ghost.Length
+                + frame.ClearedTargets.Length + frame.Mines.Length * 3 + frame.Lasers.Length * 8 + frame.FiredLasers.Length * 10;
             for (int i = 0; i < frame.Displayed.Count; i++)
             {
                 var cell = frame.Displayed[i];
-                count += HasMark(cell) || frame.After != null && frame.After.TryGetValue(cell.id, out var after) && HasMark(after) ? 2 : 1;
+                count += HasMark(cell) || frame.After != null && frame.After.TryGetValue(cell.id, out var after) && HasMark(after) ? 4 : 3;
             }
             foreach (var cell in frame.Active) count += HasMark(cell) ? 2 : 1;
-            pool.Reserve(count + RotationFallTrail.MaxImages + HaloImages + 1);
+            pool.Reserve(count + RotationFallTrail.MaxImages + HaloImages + 8);
         }
         private static bool HasMark(RotationBoardCell cell)
             => !string.IsNullOrEmpty(cell.effectId) || cell.mirror || cell.diamondMultiplier > 1;
@@ -145,8 +181,10 @@ namespace Rotation.Battle
 
         public bool TickProjection(float delta)
         {
+            if (pool.HasPendingWarm) pool.WarmStep(16);
             // Update three cached graphics only; do not invalidate the whole board.
             if (axisFeedback.Tick(delta)) ApplyAxisFeedback();
+            if (axisLockGraphic.Tick(delta)) ApplyAxisLockVisual();
             bool moving = projection.Tick(delta);
             moving = outlineReveal.Tick(delta) || moving;
             moving = trail.Tick(delta) || moving;
@@ -191,8 +229,10 @@ namespace Rotation.Battle
         {
             pool.Begin(); pool.End(); projection.Reset(); ResetFallEffects();
             particlesDirty = trackParticleFrame = false; particleFrame = null;
-            outlineReveal.Finish(); introLevel = null;
-            deadlockGlow.Clear(); renderedDeadlock = false;
+            outlineReveal.Finish(); introLevel = introPhase = null;
+            deadlockGlow.Clear(); phaseBubble.Clear(); renderedDeadlock = false;
+            axisLockGraphic.Clear(); axisLockBadge.gameObject.SetActive(false);
+            lockTrackLevel = null; lockTrackLocked = false; lockTrackRemaining = lockTrackTotal = 0;
             clearEntry = null; clearCenter = Vector2.zero; clearRadius = 0;
             spawnSerial = -1; spawnLevel = null;
         }
@@ -227,6 +267,7 @@ namespace Rotation.Battle
         }
         internal void PlayLandingParticles(RotationBattleEvent entry, int distance) => fallParticles.Impact(entry, distance);
         internal void PlayClearDots(RotationBattleEvent entry) { fallParticles.ClearBurst(entry); }
+        internal void PlayPhaseDots(RotationBattleEvent entry) { fallParticles.FrostBurst(entry); }
 
         public void Render(RotationBoardFrame frame, float progress = 1, RotationBattleVisualFrame visual = null)
         {
@@ -244,10 +285,23 @@ namespace Rotation.Battle
                     clearRadius = Mathf.Max(clearRadius, Vector2.Distance(clearCenter, new Vector2(cell.x, cell.y)) + .7f);
             }
             PrepareContour(target);
-            if (!fixedDemo && animation == null && frame.LevelId != null && frame.LevelId != introLevel)
+            if (!fixedDemo && frame.LevelId != null && (animation == null || animation.Kind == RotationBattleEventKind.Phase))
             {
-                introLevel = frame.LevelId;
-                outlineReveal.Begin(contourRuns, introRandom.Next(2) == 0);
+                string phaseKey = frame.PhaseId ?? frame.LevelId;
+                if (frame.LevelId != introLevel || phaseKey != introPhase)
+                {
+                    introLevel = frame.LevelId;
+                    introPhase = phaseKey;
+                    if (skipNextOutlineReveal)
+                    {
+                        skipNextOutlineReveal = false;
+                        outlineReveal.Finish();
+                    }
+                    else
+                    {
+                        outlineReveal.Begin(contourRuns, introRandom.Next(2) == 0);
+                    }
+                }
             }
             float activeOffset = visual?.ActiveOffsetY ?? 0;
             TrackSpawn(frame, activeOffset, fixedDemo);
@@ -287,20 +341,10 @@ namespace Rotation.Battle
             pool.Begin();
             foreach (var row in fillRows)
                 pool.Draw(Position(row.x + (row.width - 1) * .5f, row.y), new Vector2(row.width * size, size), null, settings.TargetFillColor);
-            if (!fixedDemo && frame.ClearedTargets != null && frame.ClearedTargets.Length > 0)
-                foreach (var clearedCell in frame.ClearedTargets)
-                    pool.Draw(Position(clearedCell.x, clearedCell.y), cellSize, null, new Color(.45f, .95f, 1f, .24f));
-            if (!fixedDemo && frame.Mines != null && frame.Mines.Length > 0)
-            {
-                var mineIcon = itemSprites?.Get("square_baozha");
-                foreach (var m in frame.Mines)
-                {
-                    var pos = Position(m.x, m.y);
-                    pool.DrawHalo(pos, cellSize * 1.56f, new Color(1f, .34f, .24f, .48f));
-                    if (mineIcon != null) pool.Draw(pos, cellSize * .78f, mineIcon, Color.white);
-                    else pool.Draw(pos, cellSize * .58f, null, new Color(1f, .34f, .24f, .94f));
-                }
-            }
+            float turnAngle = animation?.Kind == RotationBattleEventKind.Rotate ? (visual != null ? visual.TurnDegrees : 90 * animation.Direction * progress) : 0;
+            float turnRad = turnAngle * Mathf.Deg2Rad, turnCos = Mathf.Cos(turnRad), turnSin = Mathf.Sin(turnRad);
+            bool isPhaseAnim = !fixedDemo && animation?.Kind == RotationBattleEventKind.Phase;
+            if (isPhaseAnim) BuildPhaseBubbles(frame, displayed);
             var outlineSprite = settings.OutlineSprite;
             if (outlineSprite != null)
             {
@@ -321,6 +365,7 @@ namespace Rotation.Battle
             var shaftArmSprite = settings.ShaftArmSprite;
             var pivotSprite = settings.PivotSprite;
             var pivotInnerSprite = settings.PivotInnerSprite;
+            var axisLockSprite = settings.AxisLockSprite;
             axisPivotImage = axisInnerImage = axisGlowImage = null;
             if (shaftArmSprite != null || pivotSprite != null)
             {
@@ -329,14 +374,15 @@ namespace Rotation.Battle
                 if (!fixedDemo && pivotSprite != null && axisFeedback.HasGlow)
                     axisGlowImage = pool.DrawHalo(Position(0, 0), cellSize * 2.76f, Color.clear);
                 // The whole shaft turns rigidly about the origin together with the settled structure; the inner core counter-rotates.
-                float angle = animation?.Kind == RotationBattleEventKind.Rotate ? (visual != null ? visual.TurnDegrees : 90 * animation.Direction * progress) : 0;
-                float radians = angle * Mathf.Deg2Rad, cos = Mathf.Cos(radians), sin = Mathf.Sin(radians);
-                bool shaftLocked = !fixedDemo && frame.LockedTorqueDrops > 0;
+                float angle = turnAngle;
+                float cos = turnCos, sin = turnSin;
+                bool shaftLocked = !fixedDemo && frame.IsTorqueLocked;
                 bool shaftCw = !fixedDemo && !shaftLocked && frame.IsCwOnly;
-                Color armTint = shaftLocked ? new Color(.78f, .94f, 1f, 1f)
-                    : shaftCw ? new Color(1f, .76f, .52f, 1f) : Color.white;
-                Color pivotTint = shaftLocked ? new Color(.76f, .94f, 1f, 1f)
-                    : shaftCw ? new Color(1f, .64f, .36f, 1f) : Color.white;
+                bool shaftCcw = !fixedDemo && !shaftLocked && !shaftCw && frame.IsCcwOnly;
+                Color armTint = shaftCw ? new Color(1f, .76f, .52f, 1f)
+                    : shaftCcw ? new Color(.48f, 1f, .84f, 1f) : Color.white;
+                Color pivotTint = shaftCw ? new Color(1f, .64f, .36f, 1f)
+                    : shaftCcw ? new Color(.28f, .98f, .78f, 1f) : Color.white;
                 bool hollow = true;
                 foreach (var cell in frame.Axis)
                 {
@@ -345,8 +391,20 @@ namespace Rotation.Battle
                     var pos = Position(cell.x * cos - cell.y * sin, cell.x * sin + cell.y * cos);
                     if (center)
                     {
-                        if (shaftLocked) pool.DrawHalo(pos, cellSize * 1.78f, new Color(.40f, .88f, 1f, .58f));
-                        else if (shaftCw) pool.DrawHalo(pos, cellSize * 1.78f, new Color(1f, .54f, .24f, .52f));
+                        if (shaftLocked && axisLockSprite == null)
+                            pool.DrawHalo(pos, cellSize * 1.78f, new Color(.40f, .88f, 1f, .58f));
+                        else if (shaftCw)
+                        {
+                            pool.DrawHalo(pos, cellSize * 1.88f, new Color(1f, .54f, .24f, .54f));
+                            pool.Draw(pos + new Vector2(size * .58f, size * .18f), new Vector2(size * .34f, size * .10f), null, new Color(1f, .82f, .42f, .88f), -38f);
+                            pool.Draw(pos + new Vector2(-size * .58f, -size * .18f), new Vector2(size * .34f, size * .10f), null, new Color(1f, .82f, .42f, .88f), -38f);
+                        }
+                        else if (shaftCcw)
+                        {
+                            pool.DrawHalo(pos, cellSize * 1.88f, new Color(.16f, .96f, .76f, .56f));
+                            pool.Draw(pos + new Vector2(-size * .58f, size * .18f), new Vector2(size * .34f, size * .10f), null, new Color(.55f, 1f, .88f, .92f), 38f);
+                            pool.Draw(pos + new Vector2(size * .58f, -size * .18f), new Vector2(size * .34f, size * .10f), null, new Color(.55f, 1f, .88f, .92f), 38f);
+                        }
                         if (pivotSprite != null) axisPivotImage = pool.Draw(pos, cellSize, pivotSprite, pivotTint, angle);
                         if (pivotInnerSprite != null) axisInnerImage = pool.Draw(pos, cellSize, pivotInnerSprite, pivotTint, -angle);
                     }
@@ -366,6 +424,7 @@ namespace Rotation.Battle
                 axisGlowOpacity = hollow ? .6f : 1f;
                 if (hollow && axisGlowImage != null) axisGlowImage.rectTransform.sizeDelta = cellSize * (2.76f * .56f);
                 if (!fixedDemo) ApplyAxisFeedback();
+                UpdateAxisLockOverlay(frame, Position(0, 0), size * (1 - settings.CellGapRatio), shaftLocked, hollow, fixedDemo);
             }
             if (animation == null)
             {
@@ -388,20 +447,25 @@ namespace Rotation.Battle
             {
                 var c = displayed[i];
                 var center = new Vector2(c.x, c.y);
-                var position = Position(center.x, center.y); float scale = 1, angle = 0;
+                var position = Position(center.x, center.y); float scale = 1, angle = 0, cellAlpha = 1f;
                 Vector2 dropletScale = Vector2.one;
                 if (animation != null)
                 {
                     if (animation.Kind == RotationBattleEventKind.Spread) scale = frame.Spread.Scale(c.id, progress);
                     else if (animation.Kind == RotationBattleEventKind.Rotate)
                     {
-                        angle = visual != null ? visual.TurnDegrees : 90 * animation.Direction * progress;
-                        float radians = angle * Mathf.Deg2Rad;
-                        position = Position(center.x * Mathf.Cos(radians) - center.y * Mathf.Sin(radians), center.x * Mathf.Sin(radians) + center.y * Mathf.Cos(radians));
+                        angle = turnAngle;
+                        position = Position(center.x * turnCos - center.y * turnSin, center.x * turnSin + center.y * turnCos);
                     }
                     else if (animation.Kind == RotationBattleEventKind.Clear && !after.ContainsKey(c.id))
                         scale = fixedDemo ? 1 - progress : RotationClearFeedback.BlockScale(clearElapsed);
                     else if (animation.Kind == RotationBattleEventKind.Effect && !frame.Before.Contains(c.id)) scale = progress;
+                    else if (animation.Kind == RotationBattleEventKind.Phase && !frame.Before.Contains(c.id))
+                    {
+                        int order = phaseCellOrder.TryGetValue(c.id, out int ord) ? ord : 0;
+                        RotationPhaseBubbleGraphic.EvaluateBrickPop(order, progress, out float popY, out scale, out dropletScale, out cellAlpha);
+                        position = Position(center.x, center.y + popY);
+                    }
                     else if (animation.Kind == RotationBattleEventKind.Compact && visual?.Compact != null)
                     {
                         visual.Compact.Sample(c.id, progress, out float x, out float y, out float dropAngle, out float sx, out float sy);
@@ -410,10 +474,15 @@ namespace Rotation.Battle
                         if (!after.ContainsKey(c.id)) scale = 1 - progress;
                         else if (!frame.Before.Contains(c.id)) scale = progress;
                     }
-                    else if (after.TryGetValue(c.id, out var destination)) position = Vector2.Lerp(position, Position(destination.x + center.x - c.x, destination.y + center.y - c.y), progress);
+                    else if (after.TryGetValue(c.id, out var destination))
+                    {
+                        float slideT = animation.Kind == RotationBattleEventKind.Phase ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress / .62f)) : progress;
+                        position = Vector2.Lerp(position, Position(destination.x + center.x - c.x, destination.y + center.y - c.y), slideT);
+                    }
                 }
-                if (scale <= 0) continue;
-                var shown = animation?.Kind == RotationBattleEventKind.Effect && progress >= .5f && after.TryGetValue(c.id, out var changed) ? changed : c;
+                if (scale <= 0 || cellAlpha <= .005f) continue;
+                var shown = (animation?.Kind == RotationBattleEventKind.Effect || animation?.Kind == RotationBattleEventKind.Phase || animation?.Kind == RotationBattleEventKind.Clear)
+                    && progress >= .35f && after != null && after.TryGetValue(c.id, out var changed) ? changed : c;
                 if (visual?.Landing != null)
                 {
                     float land = visual.Landing.Scale(c.id);
@@ -424,8 +493,125 @@ namespace Rotation.Battle
                     }
                     else scale *= land;
                 }
-                DrawBlock(position, cellSize * scale, shown.color, Color.white, angle, dropletScale);
-                DrawEffect(position, cellSize * scale, shown, angle);
+                DrawBlock(position, cellSize * scale, shown.color, new Color(1f, 1f, 1f, cellAlpha), angle, dropletScale);
+                DrawEffect(position, cellSize * scale, shown, angle, cellAlpha);
+                if (shown.ice > 0) DrawIceShell(position, cellSize * scale, shown.ice, angle, cellAlpha, dropletScale);
+            }
+            if (!fixedDemo && frame.Lasers != null && frame.Lasers.Length > 0)
+            {
+                var laserCrossSprite = itemSprites?.Get("square_laser_cross");
+                var laserDirSprite = itemSprites?.Get("square_laser_h");
+                var laserFallback = itemSprites?.Get("square_zuanshi");
+                for (int li = 0; li < frame.Lasers.Length; li++)
+                {
+                    var ls = frame.Lasers[li];
+                    float popY = 0f, lScale = 1f, lAlpha = 1f;
+                    Vector2 lSquash = Vector2.one;
+                    if (isPhaseAnim)
+                    {
+                        int order = li < phaseLaserOrder.Length ? phaseLaserOrder[li] : li;
+                        RotationPhaseBubbleGraphic.EvaluateBrickPop(order, progress, out popY, out lScale, out lSquash, out lAlpha);
+                    }
+                    if (lScale <= 0f || lAlpha <= .005f) continue;
+                    var pos = Position(ls.x * turnCos - ls.y * turnSin, ls.x * turnSin + ls.y * turnCos + popY);
+                    bool isCross = ls.kind == "cross";
+                    pool.DrawHalo(pos, cellSize * (1.56f * lScale), isCross ? new Color(.58f, .54f, 1f, .46f * lAlpha) : new Color(.18f, .88f, 1f, .46f * lAlpha));
+                    var brickSprite = isCross ? laserCrossSprite : laserDirSprite;
+                    float brickAngle = ls.kind == "v" ? turnAngle + 90f : turnAngle;
+                    var tint = new Color(1f, 1f, 1f, lAlpha);
+                    if (brickSprite != null)
+                        pool.Draw(pos, cellSize * lScale, brickSprite, tint, brickAngle, lSquash);
+                    else if (laserFallback != null)
+                        pool.Draw(pos, cellSize * (.78f * lScale), laserFallback, tint, turnAngle, lSquash);
+                    else
+                        pool.Draw(pos, cellSize * (.78f * lScale), null, new Color(.25f, .92f, 1f, .92f * lAlpha), turnAngle, lSquash);
+                    if (ls.ice > 0) DrawIceShell(pos, cellSize * lScale, ls.ice, turnAngle, lAlpha, lSquash);
+                }
+            }
+            if (!fixedDemo && frame.Mines != null && frame.Mines.Length > 0)
+            {
+                var mineIcon = itemSprites?.Get("square_baozha");
+                for (int mi = 0; mi < frame.Mines.Length; mi++)
+                {
+                    var m = frame.Mines[mi];
+                    float popY = 0f, mScale = 1f, mAlpha = 1f;
+                    Vector2 mSquash = Vector2.one;
+                    if (isPhaseAnim)
+                    {
+                        int order = mi < phaseMineOrder.Length ? phaseMineOrder[mi] : mi;
+                        RotationPhaseBubbleGraphic.EvaluateBrickPop(order, progress, out popY, out mScale, out mSquash, out mAlpha);
+                    }
+                    if (mScale <= 0f || mAlpha <= .005f) continue;
+                    var pos = Position(m.x, m.y + popY);
+                    pool.DrawHalo(pos, cellSize * (1.56f * mScale), new Color(1f, .34f, .24f, .48f * mAlpha));
+                    if (mineIcon != null) pool.Draw(pos, cellSize * (.78f * mScale), mineIcon, new Color(1f, 1f, 1f, mAlpha), 0f, mSquash);
+                    else pool.Draw(pos, cellSize * (.58f * mScale), null, new Color(1f, .34f, .24f, .94f * mAlpha), 0f, mSquash);
+                }
+            }
+            if (isPhaseAnim)
+            {
+                float ringT = Mathf.Clamp01(progress / .85f);
+                if (ringT < 1f)
+                {
+                    float ringSpan = Mathf.Lerp(1.8f, 14.5f, Mathf.SmoothStep(0f, 1f, ringT)) * size;
+                    pool.DrawHalo(Position(0, 0), Vector2.one * ringSpan, new Color(.52f, .94f, 1f, .42f * (1f - ringT)));
+                }
+            }
+            if (clearing && frame.FiredLasers != null && frame.FiredLasers.Length > 0)
+            {
+                float beamIn = Mathf.Clamp01(progress / .14f);
+                float beamOut = 1f - Mathf.Clamp01((progress - .34f) / .66f);
+                float beamAlpha = beamIn * beamOut;
+                float beamThick = Mathf.Lerp(.42f, 1.35f, beamIn) * Mathf.Lerp(.70f, 1f, beamOut);
+                float firedBrickScale = Mathf.Max(0f, fixedDemo ? 1f - progress : RotationClearFeedback.BlockScale(clearElapsed));
+                var laserCrossSprite = itemSprites?.Get("square_laser_cross");
+                var laserDirSprite = itemSprites?.Get("square_laser_h");
+                foreach (var fl in frame.FiredLasers)
+                {
+                    var lpos = Position(fl.x, fl.y);
+                    if (beamAlpha > .01f)
+                    {
+                        float span = 14.4f * size;
+                        var beamSprite = itemSprites?.Get("fx_laser_beam");
+                        pool.DrawHalo(lpos, cellSize * (2.8f * beamThick), new Color(.58f, .98f, 1f, .82f * beamAlpha));
+                        if (fl.kind == "h" || fl.kind == "cross")
+                        {
+                            var rowCenter = Position(0, fl.y);
+                            if (beamSprite != null)
+                            {
+                                var img = pool.Draw(rowCenter, new Vector2(span, cellSize.y * 1.85f * beamThick), beamSprite, new Color(1f, 1f, 1f, beamAlpha));
+                                img.preserveAspect = false;
+                            }
+                            else
+                            {
+                                pool.Draw(rowCenter, new Vector2(span, cellSize.y * 1.18f * beamThick), null, new Color(.18f, .88f, 1f, .52f * beamAlpha));
+                                pool.Draw(rowCenter, new Vector2(span, cellSize.y * .42f * beamThick), null, new Color(1f, 1f, 1f, .95f * beamAlpha));
+                            }
+                        }
+                        if (fl.kind == "v" || fl.kind == "cross")
+                        {
+                            var colCenter = Position(fl.x, 0);
+                            if (beamSprite != null)
+                            {
+                                var img = pool.Draw(colCenter, new Vector2(span, cellSize.x * 1.85f * beamThick), beamSprite, new Color(1f, 1f, 1f, beamAlpha), 90f);
+                                img.preserveAspect = false;
+                            }
+                            else
+                            {
+                                pool.Draw(colCenter, new Vector2(cellSize.x * 1.18f * beamThick, span), null, new Color(.18f, .88f, 1f, .52f * beamAlpha));
+                                pool.Draw(colCenter, new Vector2(cellSize.x * .42f * beamThick, span), null, new Color(1f, 1f, 1f, .95f * beamAlpha));
+                            }
+                        }
+                    }
+                    if (firedBrickScale > .01f)
+                    {
+                        bool isCross = fl.kind == "cross";
+                        var brickSprite = isCross ? laserCrossSprite : laserDirSprite;
+                        float brickAngle = fl.kind == "v" ? 90f : 0f;
+                        if (brickSprite != null)
+                            pool.Draw(lpos, cellSize * (firedBrickScale * Mathf.Lerp(1f, 1.16f, beamAlpha)), brickSprite, Color.white, brickAngle);
+                    }
+                }
             }
             float clearAge = clearing && clearElapsed >= RotationClearFeedback.Anticipation ? RotationClearFeedback.BurstAge(clearElapsed) : -1;
             if (clearing && RotationClearFeedback.Flash(clearElapsed) > 0)
@@ -437,6 +623,20 @@ namespace Rotation.Battle
             activeFrame = frame; activeFrameOffset = activeOffset; activeFixedDemo = fixedDemo;
             RenderActive(frame, activeOffset, fixedDemo);
             pool.End();
+            if (axisLockGraphic.IsAnimating || axisLockBadge.gameObject.activeSelf)
+            {
+                axisLockGraphic.rectTransform.SetAsLastSibling();
+                axisLockBadge.rectTransform.SetAsLastSibling();
+            }
+            if (isPhaseAnim)
+            {
+                phaseBubble.Render(phaseBubbleItems, origin, size, progress);
+                phaseBubble.rectTransform.SetAsLastSibling();
+            }
+            else
+            {
+                phaseBubble.Clear();
+            }
             var enclosed = fixedDemo ? Array.Empty<RotationCell>() : frame.Enclosed;
             if (enclosed != null && enclosed.Length > 0)
             {
@@ -579,10 +779,175 @@ namespace Rotation.Battle
             var item = items?.IsVisible(id) == true ? items.Get(id) : null; var sprite = item != null ? itemSprites?.Get(item.SpriteName) : null;
             if (sprite != null) pool.Draw(position, size * .72f, sprite, new Color(1, 1, 1, alpha), angle);
         }
+        private void BuildPhaseBubbles(RotationBoardFrame frame, IReadOnlyList<RotationBoardCell> displayed)
+        {
+            phaseBubbleItems.Clear();
+            phaseCellOrder.Clear();
+            phaseSortScratch.Clear();
+            if (frame.Lasers != null && phaseLaserOrder.Length < frame.Lasers.Length)
+                phaseLaserOrder = new int[frame.Lasers.Length];
+            if (frame.Mines != null && phaseMineOrder.Length < frame.Mines.Length)
+                phaseMineOrder = new int[frame.Mines.Length];
+
+            for (int i = 0; i < displayed.Count; i++)
+            {
+                var c = displayed[i];
+                if (frame.Before != null && frame.Before.Contains(c.id)) continue;
+                float hue = c.IsCrate ? 1f : c.ice > 0 ? 0f : 1f;
+                float seed = ((c.id * 37 + 17) & 255) / 255f;
+                phaseSortScratch.Add((0, c.id, c.x, c.y, hue, seed));
+            }
+            if (frame.Lasers != null)
+            {
+                for (int i = 0; i < frame.Lasers.Length; i++)
+                {
+                    var ls = frame.Lasers[i];
+                    float hue = ls.kind == "cross" ? 2f : 0f;
+                    float seed = (((i + 5) * 73) & 255) / 255f;
+                    phaseSortScratch.Add((1, i, ls.x, ls.y, hue, seed));
+                }
+            }
+            if (frame.Mines != null)
+            {
+                for (int i = 0; i < frame.Mines.Length; i++)
+                {
+                    var m = frame.Mines[i];
+                    float seed = (((i + 13) * 53) & 255) / 255f;
+                    phaseSortScratch.Add((2, i, m.x, m.y, 3f, seed));
+                }
+            }
+
+            phaseSortScratch.Sort((a, b) =>
+            {
+                float da = a.x * a.x + a.y * a.y, db = b.x * b.x + b.y * b.y;
+                int cmp = da.CompareTo(db);
+                if (cmp != 0) return cmp;
+                cmp = b.y.CompareTo(a.y);
+                return cmp != 0 ? cmp : a.x.CompareTo(b.x);
+            });
+
+            for (int i = 0; i < phaseSortScratch.Count; i++)
+            {
+                var entry = phaseSortScratch[i];
+                if (entry.kind == 0) phaseCellOrder[entry.key] = i;
+                else if (entry.kind == 1) phaseLaserOrder[entry.key] = i;
+                else phaseMineOrder[entry.key] = i;
+                if (phaseBubbleItems.Count < RotationPhaseBubbleGraphic.MaxBubbles)
+                {
+                    phaseBubbleItems.Add(new RotationPhaseBubbleItem
+                    {
+                        X = entry.x, Y = entry.y, HueKind = entry.hue, Seed = entry.seed
+                    });
+                }
+            }
+
+            if (phaseBubbleItems.Count == 0 && frame.Target != null && frame.Target.Length > 0)
+            {
+                int samples = Mathf.Min(6, frame.Target.Length);
+                for (int i = 0; i < samples; i++)
+                {
+                    var tc = frame.Target[i * frame.Target.Length / samples];
+                    phaseBubbleItems.Add(new RotationPhaseBubbleItem
+                    {
+                        X = tc.x, Y = tc.y, HueKind = 0f, Seed = ((i * 61 + 29) & 255) / 255f
+                    });
+                }
+            }
+        }
+        private void DrawIceShell(Vector2 position, Vector2 size, int ice, float angle, float alpha = 1f, Vector2? localScale = null)
+        {
+            var shell = itemSprites?.Get(ice >= 2 ? "fx_ice_shell_2" : "fx_ice_shell_1");
+            if (shell != null)
+            {
+                pool.Draw(position, size * 1.04f, shell, new Color(1f, 1f, 1f, alpha), angle, localScale);
+                return;
+            }
+            if (ice >= 2)
+            {
+                pool.Draw(position, size * 1.03f, null, new Color(.22f, .70f, 1f, .64f * alpha), angle, localScale);
+                pool.Draw(position, size * .76f, null, new Color(.82f, .98f, 1f, .50f * alpha), angle, localScale);
+            }
+            else
+            {
+                pool.Draw(position, size * 1.01f, null, new Color(.56f, .94f, 1f, .44f * alpha), angle, localScale);
+            }
+        }
+        private void UpdateAxisLockOverlay(RotationBoardFrame frame, Vector2 centerPos, float tilePx, bool shaftLocked, bool hollow, bool fixedDemo)
+        {
+            if (fixedDemo)
+            {
+                axisLockGraphic.Clear();
+                axisLockBadge.gameObject.SetActive(false);
+                return;
+            }
+            int remaining = shaftLocked ? frame.LockedTorqueDrops : 0;
+            int total = shaftLocked ? frame.LockedTorqueDropsTotal : 0;
+            bool sameLevel = lockTrackLevel != null && lockTrackLevel == frame.LevelId;
+            bool triggerUnlock = false;
+            bool triggerStepBreak = false;
+            int brokenSeg = -1;
+
+            if (sameLevel)
+            {
+                if (lockTrackLocked && !shaftLocked)
+                {
+                    triggerUnlock = true;
+                    RotationAudioService.Play(RotationSound.Collect, 0.72f, 1.18f);
+                }
+                else if (shaftLocked && lockTrackLocked && total > 0 && remaining > 0 && remaining < lockTrackRemaining)
+                {
+                    triggerStepBreak = true;
+                    brokenSeg = remaining;
+                    RotationAudioService.Play(RotationSound.Click, 0.48f, 1.12f);
+                }
+            }
+            else
+            {
+                axisLockGraphic.Clear();
+            }
+
+            lockTrackLevel = frame.LevelId;
+            lockTrackLocked = shaftLocked;
+            lockTrackRemaining = remaining;
+            lockTrackTotal = total;
+
+            axisLockGraphic.SyncState(centerPos, tilePx, shaftLocked, hollow, total, remaining, triggerStepBreak, brokenSeg, triggerUnlock);
+            ApplyAxisLockVisual();
+        }
+
+        private void ApplyAxisLockVisual()
+        {
+            var lockSprite = settings.AxisLockSprite;
+            if (lockSprite == null)
+            {
+                if (axisLockBadge.gameObject.activeSelf) axisLockBadge.gameObject.SetActive(false);
+                return;
+            }
+            axisLockGraphic.EvaluateLockImageTransform(out Vector2 pos, out float sz, out float angleDeg, out float alpha);
+            if (alpha <= 0.01f || sz <= 1f)
+            {
+                if (axisLockBadge.gameObject.activeSelf) axisLockBadge.gameObject.SetActive(false);
+                return;
+            }
+            if (!axisLockBadge.gameObject.activeSelf) axisLockBadge.gameObject.SetActive(true);
+            axisLockBadge.sprite = lockSprite;
+            axisLockBadge.color = new Color(1f, 1f, 1f, alpha);
+            var rt = axisLockBadge.rectTransform;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = new Vector2(sz, sz);
+            rt.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+            rt.localScale = Vector3.one;
+        }
+
         public void Dispose()
         {
             axisFeedback.Reset(); axisPivotImage = axisInnerImage = axisGlowImage = null;
-            pool.Dispose(); UnityEngine.Object.Destroy(deadlockGlow.gameObject); UnityEngine.Object.Destroy(fallGraphic.gameObject);
+            if (ownsPool) pool.Dispose(); else pool.Clear();
+            UnityEngine.Object.Destroy(axisLockBadge.gameObject);
+            UnityEngine.Object.Destroy(axisLockGraphic.gameObject);
+            UnityEngine.Object.Destroy(phaseBubble.gameObject);
+            UnityEngine.Object.Destroy(deadlockGlow.gameObject);
+            UnityEngine.Object.Destroy(fallGraphic.gameObject);
         }
     }
 }

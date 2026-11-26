@@ -73,6 +73,38 @@ Rotation 保存完整续局：棋盘、当前块、预告、随机状态、关�
 
 ## 5. 已登记的迁移
 
+### 2026-11-26 雷区调整兼容补全
+
+- 保留上一版全40关轮廓配置 `ac1fc6c07cde41536515f476daabb3cf6a0473e2cc40d0def38ab97bb5b1a982`，冻结资源为 `Resources/Config/RotationBeforeMineTuning40.json`。雷区调整后的目标仍为 `ff342ef85a76a50a44bcd1dac6e54428de055bf41d2bc3f101f647f43cdb462d`。不得只替换目标摘要而丢弃旧版来源。
+- 沿用精确摘要链式迁移：更早历史版本先升级到轮廓改版，再进入雷区调整版。每关完整玩法定义相同则原样保留续局；定义改变则在同关第一阶段重建，保留库存、累计分数和整轮广告计数，不额外发入关奖励。已完成关卡按原规则推进一次，最终胜利保留；独立教程不改动。
+- 修正前五关、单阶段、木箱雷区三条旧迁移路径的累计分数保留，避免重建同关时清零。其余迁移规则及本地双槽、state v2、云端 schema 4、JSON 对象传输契约不变。
+
+### 2026-11-25 全40关轮廓美学重塑与三态拼豆大厅升级迁移
+
+- 存档结构完全不变（`RotationRunState.version = 2`、本地双槽 `Envelope.version = 1`、云端 `schema_version = 4`、`ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、存储 key 均不变；上行 `game_data`、`state`、`level_config_archive` 继续严格使用原生 JSON 对象/数组）。仅因第 2～40 关目标轮廓、预置板面及机关坐标重塑后关卡文档摘要改变，登记精确链式配置转换。
+- 冻结源：`Assets/Resources/Config/RotationBeforeContourRedesign40.json`（保留重塑前实际拼接的完整 40 关文档），`RotationLevelJson.SerializeForGameplay` 摘要为 `07bb4f80c9162d4e2549c63349937d28cf8fd637fb749bdf2648d52aaa03ec94`（`MidgameRedesignFortyLevelHash`），不得随后续关卡编辑覆盖。
+- 目标文档：由新版 `Assets/Resources/Config/RotationOnboardingLevels.json`（第 1～5 关：初星方印/甜心/切割蓝钻/迷你皇冠/四叶幸运草）与新版 `Assets/YooAssets/DefaultPackage/Config/Json/RotationLevelCfgs.json`（第 1～40 关，与 `Schemes/MultiStage16To40.json` 同步）拼接，`SerializeForGameplay` 摘要为 `ff342ef85a76a50a44bcd1dac6e54428de055bf41d2bc3f101f647f43cdb462d`（`ContourRedesignFortyLevelHash`）。主页拼豆配色目录 `Assets/Resources/Config/RotationMainBeadPalettes.json` 仅用于大厅纯表现层，不参与 `configHash` 或战斗状态序列化。
+- 迁移规则：
+  - 独立第 0 关引导档与正式第 1 关（`levelIndex == 0`，5×5 初星方印 24 格未改动）完整原样保留续局（含已落棋盘、已用步数与结算状态）。
+  - 第 2～40 关（`levelIndex >= 1`）的 `Playing` / `Lost` 按 `BuildLevelStart` 重建为**同关**新版第一阶段开局，保留合法剩余库存、确定性随机流、`totalScore` 及整轮广告计数，不重复发入关奖励、不退回第 1 关。
+  - 第 2～39 关 `LevelComplete` 承认已通关，推进至下一关并发放一次入关奖励；第 40 关 `LevelComplete` 或原 `Won` 保留全通关状态并标记 `legacyVictory = true`。
+- 大厅交互与单轮续局契约一致：已通关关卡在大厅仅开放左右滑动回看满色拼豆成品与点击旋切把玩，不开放重玩历史已通关关卡；浏览非当前关时点击“继续游戏”直接旋切回当前待挑战关卡舞台，处于当前关时点击才进入对局；点击“新游戏”在存在有效续局或已通关记录时先弹出确认框，确认后才从第 1 关重新开局。
+
+### 2026-11-25 第1关解锁旋转、第6～14关前中期节奏改版与水玻璃局部流动修复
+
+- 存档结构完全不变（`RotationRunState.version = 2`、本地双槽 `Envelope.version = 1`、云端 `schema_version = 4`、`ConstCfgs.json`、存储 key 均不变）。仅因关卡表 `configHash` 包含关卡布局摘要，冻结改版前第 1～15 关前缀于 `Assets/Resources/Config/RotationBeforeMidgameRedesign1To15.json`，新 40 关拼接文档 `SerializeForGameplay` 摘要为 `07bb4f80c9162d4e2549c63349937d28cf8fd637fb749bdf2648d52aaa03ec94`（`MidgameRedesignFortyLevelHash`）。
+- 关卡与规则调整：第 1 关解除转盘锁定并改为 5×5 对称 24 格环；第 6～14 关平滑步数并适度前移单雷木箱（第 8 关）、水雷联动（第 10 关）、连环雷接力（第 13 关）与单向横竖激光砖（第 14 关），保留二阶段、水泥、单向风车、三阶段冰封与十字激光砖作为中后期钩子；水玻璃落地仅让本次落下的水玻璃及途经接触的未冰封水玻璃滑入缝隙，不再触发全盘普通方块收拢；铲除道具（10006）按实际移除的框外方块数量等量推进当前阶段剩余目标进度（优先记入已占格的未完成目标，满额时正常推进阶段或通关）。
+- 续局兼容：未改动关卡（第 2～5 关、第 15～40 关）及独立第 0 关完整保留原续局；布局改动的第 1 关与第 6～14 关 `Playing` / `Lost` 重建为同关开局（保留库存、随机流、广告计数），`LevelComplete` 承认通关推进至下一关。
+
+### 2026-11-24 第21～40关续篇扩容与第16～40关多阶段四机关并入主线迁移
+
+- 第 1～15 关保持不变；在 20 关木箱/引爆雷修复版（`CrateMineFixLevelHash`）之后依次登记 21～40 关续篇扩容（`FortyLevelHash` `9e2dbd77aa050c6f4bc756f5e7be1250266efca639248fe0e953a8477c1dbb3a`）、续篇调难（`TunedFortyLevelHash` `8666224e4a3014d6771b6d1656ab7226ccb388e267c54ba401d3ae4c719f2acd`，冻结前版于 `Assets/Resources/Config/RotationAfterHoursBeforeTuning.json`），最终将正式主线第 16～20 关升级为二阶段（连环雷接力）、第 21～40 关升级为三阶段（冰封壳 `ice`、实体碰撞十字激光砖 `lasers`、正反变向风车 `ccwOnly` 与阶段级 `deck/spawnBoard/torqueMode` 覆写）。不修改 `ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、`RotationOnboardingLevels.json`、state v2、schema 4 或存档 key。
+- 冻结源：`Assets/Resources/Config/RotationBeforeMultiStage16To40.json`（保留升级前第 16～40 关的 25 关单阶段配置，与前 15 关拼接后 `SerializeForGameplay` 摘要仍为 `8666224e4a3014d6771b6d1656ab7226ccb388e267c54ba401d3ae4c719f2acd` `TunedFortyLevelHash`）。新主线拼接文档摘要为 `db8cdb7c19e00421d738c99ffb8a16a271b037edaf86f3981cd6f16521ef0b6a`（`MultiStageFortyLevelHash`），当前常量下完整 `configHash` 为 `5d4416bfa6bdc7b9fd9340896126076c57e5a1954fd3f0bacd5f86899675c10b`。
+- 迁移规则：
+  - 独立引导档及第 1～15 关（`levelIndex < 15`）配置未变，100% 原样保留续局（含失败/通关状态）。
+  - 第 16～40 关（`levelIndex >= 15`）中，`Playing` / `Lost` 按 `BuildLevelStart` 重建为同关新版第一阶段开局（保留库存、随机流、旧 `totalScore` 及广告计数，不重复发入关奖励）；`LevelComplete` 承认已通关，推进到下一关并发放一次入关奖励；`Won` 保留全通关状态并标记 `legacyVictory = true`。
+- 新增运行状态字段 `RotationBoardCell.ice`、`RotationRunState.activeLasers` 与 `phaseStartDrops` 在旧槽缺失时按零与空列表解码，在云端 `schema 4` 上行时均直接序列化为原生 JSON 数值与对象数组（不含字符串嵌套 JSON）；全部已登记历史来源继续经原链依次通过 `FortyLevelHash` → `TunedFortyLevelHash` 后转换至当前配置。
+
 ### 2026-11-21 第13～16、19～20关木箱与引爆雷布局修复迁移
 
 - 调整第 13、14、15、16、19 关预置木箱坐标并补齐第 20 关四向对称核心引爆雷，使所有带木箱关卡在初始角度均 100% 处于至少一颗引爆雷的爆炸范围内且保持引爆入口畅通；同步在 `RotationLevelValidator` 中补充木箱未落入雷区与预置块压雷警告。不改第 1～12、17、18 关配置，不改 `ConstCfgs.json`、`ItemCfgs.json`、`SpecialBlockCfgs.json`、`RotationOnboardingLevels.json`、state v2、schema 3 或存档 key。
@@ -210,7 +242,13 @@ revision 不是配置版本清单。相同 `v5-ordinary-5` 下出现过多套关
 
 | 关卡来源 | 接受的状态与 revision | 配置摘要（当前常量下，前 12 位仅供查阅；代码比较完整摘要） |
 | --- | --- | --- |
-| 当前 `b13a0518…` 木箱/引爆雷修复文档 | state v2 / targets-v2，直接续局 | `75b288154bb9` |
+| 当前 `ff342ef8…` 全40关雷区调整主线文档 | state v2 / targets-v2，直接续局 | 运行时按常量精确计算 |
+| `ac1fc6c0…` 全40关轮廓改版、雷区调整前文档 | state v2 / targets-v2，未改关卡原样续局，改动关卡按同关迁移 | 经雷区调整迁移链升级 |
+| `07bb4f80…` 前中期节奏改版40关冻结文档 | state v2 / targets-v2，第1关原样保留，第2～40关按新版同关迁移 | 经 `ContourRedesignFortyLevelHash` 链式升级 |
+| `db8cdb7c…` 第16～40关多阶段冻结前缀（`RotationBeforeMidgameRedesign1To15`） | state v2 / targets-v2，2～5及15～40关保留后继续链式升级 | `5d4416bfa6bd` |
+| `8666224e…` 续篇调难单阶段冻结文档 | state v2 / targets-v2，1～15关保留，16～40关按多阶段迁移 | `6ab3b51ca1ce` |
+| `9e2dbd77…` 40关初版续篇冻结文档 | state v2 / targets-v2，1～20关保留，21～40关经调难与多阶段迁移 | `c014358f745f` |
+| `b13a0518…` 木箱/引爆雷修复20关文档 | state v2 / targets-v2，20关通关衔接第21关，其余保留 | `75b288154bb9` |
 | `5db255ac…` 教学精简冻结文档（2026-11-21 前） | state v2 / targets-v2，第13～16、19～20关按新版布局迁移，其余保留 | `cc647f0ab8f4` |
 | `79378fde…` 单阶段改版冻结文档 | state v2 / targets-v2，第3～5关已进入第二阶段的局转换为同关通关，其余保留 | `ff9cdf2f78d0` |
 | `6f8d4730…` 冻结源文档（2026-11-20 前） | state v2 / targets-v2，1～5关原样保留，6～20关单阶段迁移 | `c050284c9502` |

@@ -11,17 +11,22 @@ using static Rotation.LevelEditor.RotationLevelEditorStorage;
 
 namespace Rotation.LevelEditor
 {
-    internal enum RotationCanvasTool { Outline, Axis, InitialBoard, Mine }
+    internal enum RotationCanvasTool { Outline, Axis, InitialBoard, Mine, Laser }
 
     internal struct RotationGridSprites
     {
         public Sprite OutlineFill;
         public Sprite AxisArm;
         public Sprite Pivot;
+        public Sprite AxisLock;
         public Sprite Water;
         public Sprite Cement;
         public Sprite Crate;
         public Sprite Mine;
+        public Sprite Laser;
+        public Sprite LaserHorizontal;
+        public Sprite Ice1;
+        public Sprite Ice2;
         public Dictionary<string, Sprite> ColorSprites;
 
         public Sprite ResolveInitial(RotationInitialBoardCell cell)
@@ -35,9 +40,13 @@ namespace Rotation.LevelEditor
         }
     }
 
-    public sealed class RotationLevelEditorWindow : EditorWindow
+    public sealed partial class RotationLevelEditorWindow : EditorWindow
     {
         [SerializeField] private RotationLevelWorkspace workspace;
+        [SerializeField] private RotationEditorScheme scheme;
+        public static readonly string[] SchemeLabels = { "当前主线", "续篇副本 · 21～40", "多阶段方案 · 16～40" };
+        private static string SchemePreference => "RotationLevelEditor.SelectedScheme." + Application.dataPath;
+        internal RotationEditorScheme SelectedScheme => scheme;
         [SerializeField] private string savedState, diskText, appliedState;
         [SerializeField] private bool draftStorageInitialized;
         [SerializeField] private int levelIndex, phaseIndex, brushSize = 1, generatorSource, previewColor;
@@ -49,16 +58,26 @@ namespace Rotation.LevelEditor
         [SerializeField] private int axisPreviewTurn;
         [SerializeField] private bool showMechanics = true;
         [SerializeField] private int initialBrushIndex;
+        [SerializeField] private int initialIceLayers;
+        [SerializeField] private bool editPhaseSpawnBoard;
         [SerializeField] private bool initialErase;
         [SerializeField] private int mineRadius = 1;
         [SerializeField] private bool mineErase;
-        [SerializeField] private bool foldMechanics = true, foldDeck = true, foldBoardItems = true, foldGeneration;
+        [SerializeField] private int laserKindIndex;
+        [SerializeField] private int laserIceLayers;
+        [SerializeField] private bool laserErase;
+        [SerializeField] private bool foldMechanics = true, foldDeck = true, foldPhaseDeck, foldBoardItems = true, foldGeneration;
 
-        private bool axisPaintAdd, initialPaintRemove, minePaintRemove;
-        private static readonly string[] ToolNames = { "轮廓", "转轴", "预置块", "引爆雷" };
+        private bool axisPaintAdd, initialPaintRemove, minePaintRemove, laserPaintRemove;
+        private static readonly string[] ToolNames = { "轮廓", "转轴", "预置块", "引爆雷", "激光砖" };
         private static readonly string[] TurnNames = { "0°", "逆时针90°", "180°", "逆时针270°" };
-        private static readonly string[] SkyThemeNames = { "0 · 晨光海蓝", "1 · 琥珀暮霞", "2 · 极光暮紫", "3 · 星渊深蓝" };
-        private static readonly string[] TorqueModeNames = { "双向自由旋转（默认）", "单向顺时针（cwOnly）" };
+        private static readonly string[] TorqueModeValues = { "", "cwOnly", "ccwOnly" };
+        private static readonly string[] TorqueModeNames = { "双向自由旋转（默认）", "单向顺时针（cwOnly）", "单向逆时针（ccwOnly）" };
+        private static readonly string[] PhaseTorqueValues = { "", "normal", "cwOnly", "ccwOnly", "locked" };
+        private static readonly string[] PhaseTorqueNames = { "继承整关设置", "双向自由（normal）", "单向顺时针（cwOnly）", "单向逆时针（ccwOnly）", "本阶段全程锁轴（locked）" };
+        private static readonly string[] IceLayerLabels = { "无冰", "1层薄冰", "2层厚冰" };
+        private static readonly string[] LaserKindValues = { "cross", "h", "v" };
+        private static readonly string[] LaserKindLabels = { "十字 (cross)", "横向 (h)", "纵向 (v)" };
         private static readonly string[] PieceTypes = { "I", "O", "T", "L", "J", "S", "Z" };
         private static readonly string[] PieceLabels = { "I 青", "O 黄", "T 紫", "L 橙", "J 蓝", "S 绿", "Z 粉" };
         private static readonly string[] InitialBrushLabels = { "木箱", "水玻璃", "水泥", "I 青", "O 黄", "T 紫", "L 橙", "J 蓝", "S 绿", "Z 粉" };
@@ -71,7 +90,7 @@ namespace Rotation.LevelEditor
         private RotationContourTemplate[] templates;
         private Sprite[] sprites;
         private Dictionary<string, Sprite> colorSpriteMap;
-        private Sprite axis, pivot, waterSprite, cementSprite, crateSprite, mineSprite;
+        private Sprite axis, pivot, axisLockSprite, waterSprite, cementSprite, crateSprite, mineSprite, laserSprite, laserHorizontalSprite, ice1Sprite, ice2Sprite;
         private bool phaseFocused, painting;
         private int paintControl;
         private int paintUndoGroup;
@@ -103,7 +122,7 @@ namespace Rotation.LevelEditor
         private void OnEnable()
         {
             minSize = new Vector2(1100, 720);
-            saveChangesMessage = "关卡草稿有未保存的修改，是否保存草稿？保存草稿不会应用到正式游戏。";
+            saveChangesMessage = "当前方案有未保存的修改，是否保存草稿？";
             Undo.undoRedoPerformed += OnUndo;
             try
             {
@@ -111,7 +130,14 @@ namespace Rotation.LevelEditor
                 rangeLast = Mathf.Max(FirstEditableNumber, rangeLast);
                 templates = RotationLevelEditorStorage.LoadTemplates();
                 LoadBlockSprites();
-                if (workspace == null || (!draftStorageInitialized && File.Exists(RotationLevelEditorStorage.DraftPath))) Reload();
+                if (workspace == null)
+                {
+                    int pref = Mathf.Clamp(EditorPrefs.GetInt(SchemePreference, 0), 0, SchemeLabels.Length - 1);
+                    var remembered = (RotationEditorScheme)pref;
+                    if (!File.Exists(SourcePathFor(remembered))) remembered = RotationEditorScheme.Main;
+                    ReloadScheme(remembered, true);
+                }
+                else if (!draftStorageInitialized && File.Exists(DraftPathFor(scheme))) Reload();
                 else
                 {
                     NormalizeDocument(workspace.document);
@@ -143,10 +169,16 @@ namespace Rotation.LevelEditor
             axis = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_axis.png")
                 ?? AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_center.png");
             pivot = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_gear.png");
+            axisLockSprite = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_axis_lock.png");
             waterSprite = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_water.png");
             cementSprite = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_cement.png");
             crateSprite = AssetDatabase.LoadAssetAtPath<Sprite>(blockRoot + "sq_crate.png");
             mineSprite = AssetDatabase.LoadAssetAtPath<Sprite>(itemRoot + "square_baozha.png");
+            laserSprite = AssetDatabase.LoadAssetAtPath<Sprite>(itemRoot + "square_laser_cross.png")
+                ?? AssetDatabase.LoadAssetAtPath<Sprite>(itemRoot + "square_zuanshi.png");
+            laserHorizontalSprite = AssetDatabase.LoadAssetAtPath<Sprite>(itemRoot + "square_laser_h.png") ?? laserSprite;
+            ice1Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(itemRoot + "fx_ice_shell_1.png");
+            ice2Sprite = AssetDatabase.LoadAssetAtPath<Sprite>(itemRoot + "fx_ice_shell_2.png");
         }
 
         private RotationGridSprites BuildGridSprites(Sprite outlineFill) => new RotationGridSprites
@@ -154,10 +186,15 @@ namespace Rotation.LevelEditor
             OutlineFill = outlineFill,
             AxisArm = axis,
             Pivot = pivot,
+            AxisLock = axisLockSprite,
             Water = waterSprite,
             Cement = cementSprite,
             Crate = crateSprite,
             Mine = mineSprite,
+            Laser = laserSprite,
+            LaserHorizontal = laserHorizontalSprite,
+            Ice1 = ice1Sprite,
+            Ice2 = ice2Sprite,
             ColorSprites = colorSpriteMap,
         };
 
@@ -165,16 +202,21 @@ namespace Rotation.LevelEditor
         /// Ensures optional nested objects exist with explicit -1 default sentinels so Unity's ScriptableObject
         /// Undo/domain-reload serializer never zero-initializes a null deck into waterPercent=0 / cementPercent=0.
         /// </summary>
+        private static void NormalizeDeck(ref RotationLevelDeckConfig deck)
+        {
+            if (deck == null) deck = new RotationLevelDeckConfig();
+            if (deck.colors == null) deck.colors = Array.Empty<string>();
+            if (deck.excludeShapes == null) deck.excludeShapes = Array.Empty<string>();
+            if (deck.firstPieceColor == null) deck.firstPieceColor = string.Empty;
+        }
+
         private static void NormalizeDocument(RotationLevelDocument doc)
         {
             if (doc?.levels == null) return;
             foreach (var lv in doc.levels)
             {
                 if (lv == null) continue;
-                if (lv.deck == null) lv.deck = new RotationLevelDeckConfig();
-                if (lv.deck.colors == null) lv.deck.colors = Array.Empty<string>();
-                if (lv.deck.excludeShapes == null) lv.deck.excludeShapes = Array.Empty<string>();
-                if (lv.deck.firstPieceColor == null) lv.deck.firstPieceColor = string.Empty;
+                NormalizeDeck(ref lv.deck);
                 if (lv.torqueMode == null) lv.torqueMode = string.Empty;
                 if (lv.axisCells == null) lv.axisCells = Array.Empty<RotationCell>();
                 if (lv.initialBoard == null) lv.initialBoard = Array.Empty<RotationInitialBoardCell>();
@@ -182,8 +224,12 @@ namespace Rotation.LevelEditor
                 foreach (var p in lv.phases)
                 {
                     if (p == null) continue;
+                    NormalizeDeck(ref p.deck);
+                    if (p.torqueMode == null) p.torqueMode = string.Empty;
+                    if (p.spawnBoard == null) p.spawnBoard = Array.Empty<RotationInitialBoardCell>();
                     if (p.cells == null) p.cells = Array.Empty<RotationCell>();
                     if (p.mines == null) p.mines = Array.Empty<RotationMineCell>();
+                    if (p.lasers == null) p.lasers = Array.Empty<RotationLaserCell>();
                 }
             }
         }
@@ -219,29 +265,56 @@ namespace Rotation.LevelEditor
             Undo.RecordObject(workspace, name); action(); NormalizeDocument(workspace.document); EditorUtility.SetDirty(workspace);
             previewDocument = null; previewPhases = null; Changed();
         }
-        private void Reload()
+        private void Reload() => ReloadScheme(scheme, false);
+
+        private void ReloadScheme(RotationEditorScheme target, bool selectStart)
         {
-            string source = File.ReadAllText(RotationLevelEditorStorage.AbsolutePath, Encoding.UTF8);
+            string source = File.ReadAllText(SourcePathFor(target), Encoding.UTF8);
             var applied = RotationLevelJson.Parse(source);
             RotationLevelValidator.Validate(applied).ThrowIfInvalid();
-            bool hasDraft = File.Exists(RotationLevelEditorStorage.DraftPath);
-            var loaded = MergeEditableLevels(applied, hasDraft ? RotationLevelEditorStorage.LoadDraft() : applied);
+            bool hasDraft = File.Exists(DraftPathFor(target));
+            var loaded = MergeEditableLevels(applied, hasDraft ? LoadDraft(target) : applied);
             NormalizeDocument(loaded);
             if (workspace == null) { workspace = CreateInstance<RotationLevelWorkspace>(); workspace.hideFlags = HideFlags.HideAndDontSave; }
             Undo.ClearUndo(workspace); workspace.document = loaded;
+            scheme = target;
+            if (selectStart)
+            {
+                levelIndex = target == RotationEditorScheme.AfterHours ? Math.Min(20, loaded.levels.Length - 1)
+                    : target == RotationEditorScheme.MultiStage16To40 ? Math.Min(15, loaded.levels.Length - 1)
+                    : FirstEditableIndex;
+                phaseIndex = 0; phaseFocused = false;
+                levelScroll = new Vector2(0, (levelIndex - FirstEditableIndex) * 28);
+                propertiesScroll = phaseScroll = validationScroll = Vector2.zero;
+                rangeFirst = rangeLast = levelIndex + 1;
+            }
             diskText = source;
             savedState = RotationLevelJson.SerializeDraft(loaded);
             appliedState = RotationLevelJson.SerializeDraft(applied);
-            error = null; status = hasDraft ? "已载入编辑草稿；应用此关 / 全部应用才会更新正式游戏。" : "已从正式配置建立工作副本；可保存草稿后继续编辑。";
+            error = null; status = SchemeLabels[(int)scheme] + (hasDraft ? " · 已载入本机草稿。" : " · 已载入方案。");
             previewDocument = null; previewPhases = null; Changed();
+        }
+        private void SwitchScheme(RotationEditorScheme target)
+        {
+            if (hasUnsavedChanges)
+            {
+                int choice = EditorUtility.DisplayDialogComplex("切换关卡方案", "当前方案有未保存的修改。", "保存草稿并切换", "取消", "放弃修改并切换");
+                if (choice == 1 || choice == 0 && !Save()) return;
+            }
+            Try(() =>
+            {
+                ReloadScheme(target, true);
+                EditorPrefs.SetInt(SchemePreference, (int)target);
+                GUI.FocusControl(null);
+            });
         }
         private bool Save()
         {
             try
             {
-                RotationLevelEditorStorage.SaveDraft(Document);
+                RotationLevelEditorStorage.SaveDraft(Document, scheme);
                 savedState = RotationLevelJson.SerializeDraft(Document); hasUnsavedChanges = false; error = null;
-                status = "草稿已保存，关闭或重开编辑器可继续编辑；正式游戏配置未改变。"; return true;
+                status = SchemeLabels[(int)scheme] + " · 本机草稿已保存。"; return true;
             }
             catch (Exception e) { error = e.Message; return false; }
         }
@@ -253,10 +326,10 @@ namespace Rotation.LevelEditor
                 var applied = all ? MergeEditableLevels(baseline, Document) : RotationLevelEditorStorage.MergeLevel(baseline, Level);
                 RotationLevelValidator.Validate(applied).ThrowIfInvalid();
                 if (!Save()) return;
-                RotationLevelEditorStorage.Save(applied, diskText);
-                diskText = File.ReadAllText(RotationLevelEditorStorage.AbsolutePath, Encoding.UTF8);
+                RotationLevelEditorStorage.Save(applied, diskText, scheme);
+                diskText = File.ReadAllText(SourcePathFor(scheme), Encoding.UTF8);
                 appliedState = RotationLevelJson.SerializeDraft(applied); Changed(); error = null;
-                status = all ? "全部关卡已应用到正式配置，下次加载生效。" : Level.name + "已应用，其他关卡的正式配置保持原样；下次加载生效。";
+                status = (all ? "整套关卡" : Level.name) + "已写入" + SchemeLabels[(int)scheme] + "。";
             }
             catch (Exception e) { error = e.Message; }
         }
@@ -267,11 +340,14 @@ namespace Rotation.LevelEditor
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
+                var selected = (RotationEditorScheme)EditorGUILayout.Popup((int)scheme, SchemeLabels, EditorStyles.toolbarPopup, GUILayout.Width(158));
+                if (selected != scheme) SwitchScheme(selected);
                 using (new EditorGUI.DisabledScope(!HasEditableLevels))
                 {
-                    if (GUILayout.Button(new GUIContent("保存草稿", "保存编辑草稿；不会更新正式游戏配置"), EditorStyles.toolbarButton)) Save();
-                    if (GUILayout.Button(new GUIContent("应用此关", "按关卡ID更新正式配置中的此关；新关追加到末尾，其他关卡与顺序不变"), EditorStyles.toolbarButton)) Apply(false);
-                    if (GUILayout.Button(new GUIContent("全部应用", "将第六关起的修改应用到正式配置，包括排序、增加和删除"), EditorStyles.toolbarButton)) Apply(true);
+                    bool isCopy = scheme != RotationEditorScheme.Main;
+                    if (GUILayout.Button(new GUIContent("保存草稿", "保存当前方案的本机编辑草稿"), EditorStyles.toolbarButton)) Save();
+                    if (GUILayout.Button(new GUIContent(isCopy ? "此关存入副本" : "应用此关", "按关卡 ID 更新所选方案，新关追加到末尾"), EditorStyles.toolbarButton)) Apply(false);
+                    if (GUILayout.Button(new GUIContent(isCopy ? "整套存入副本" : "全部应用", "将第六关起的修改、排序、增加和删除写入所选方案"), EditorStyles.toolbarButton)) Apply(true);
                 }
                 if (GUILayout.Button("重新载入", EditorStyles.toolbarButton) && (!hasUnsavedChanges || EditorUtility.DisplayDialog("重新载入草稿", "放弃窗口中未保存的修改并重新载入草稿？", "重新载入", "取消"))) Try(Reload);
                 if (GUILayout.Button("导入 JSON / JS", EditorStyles.toolbarButton)) Import();
@@ -300,7 +376,7 @@ namespace Rotation.LevelEditor
             Try(() =>
             {
                 var imported = RotationLevelJson.Parse(File.ReadAllText(path, Encoding.UTF8), true);
-                string source = diskText ?? File.ReadAllText(RotationLevelEditorStorage.AbsolutePath, Encoding.UTF8);
+                string source = diskText ?? File.ReadAllText(SourcePathFor(scheme), Encoding.UTF8);
                 imported = MergeEditableLevels(RotationLevelJson.Parse(source), imported);
                 RotationLevelValidator.Validate(imported).ThrowIfInvalid();
                 NormalizeDocument(imported);
@@ -310,7 +386,7 @@ namespace Rotation.LevelEditor
                     diskText = source;
                 }
                 Edit("导入关卡", () => { workspace.document = imported; levelIndex = FirstEditableIndex; phaseIndex = 0; });
-                status = "已导入工作副本；保存草稿后可继续编辑，应用此关 / 全部应用后才更新正式游戏。";
+                status = "数据已导入" + SchemeLabels[(int)scheme] + "的工作草稿。";
             });
         }
         private void BuildLists()
@@ -341,7 +417,8 @@ namespace Rotation.LevelEditor
                 {
                     var ph = Level.phases[i];
                     string mineTag = ph.mines != null && ph.mines.Length > 0 ? " · 雷" + ph.mines.Length : "";
-                    GUI.Label(r, (i + 1) + ". " + ph.name + " / " + ph.cells.Length + "格" + mineTag);
+                    string laserTag = ph.lasers != null && ph.lasers.Length > 0 ? " · 光" + ph.lasers.Length : "";
+                    GUI.Label(r, (i + 1) + ". " + ph.name + " / " + ph.cells.Length + "格" + mineTag + laserTag);
                 };
                 phaseList.onSelectCallback = l => { phaseIndex = l.index; phaseFocused = true; previewPhases = null; previewSingle = false; Repaint(); };
                 phaseList.onReorderCallbackWithDetails = (l, from, to) => Edit("阶段排序", () => { Level.phases = ((List<RotationPhaseConfig>)l.list).ToArray(); phaseIndex = to; });
@@ -351,8 +428,12 @@ namespace Rotation.LevelEditor
         {
             var sb = new StringBuilder();
             if (lv.IsCwOnly) sb.Append(" 顺");
-            if (lv.lockTorqueDrops > 0) sb.Append(" 锁" + lv.lockTorqueDrops);
+            else if (lv.IsCcwOnly) sb.Append(" 逆");
+            else if (lv.phases != null && lv.phases.Any(p => p?.torqueMode == "cwOnly" || p?.torqueMode == "ccwOnly")) sb.Append(" 变");
+            if (lv.lockTorqueDrops > 0 || (lv.phases != null && lv.phases.Any(p => p?.lockTorqueDrops > 0 || p?.torqueMode == "locked"))) sb.Append(" 锁");
+            if (lv.HasIce) sb.Append(" 冰");
             if (lv.HasCrates) sb.Append(" 箱");
+            if (lv.phases != null && lv.phases.Any(p => p?.lasers != null && p.lasers.Length > 0)) sb.Append(" 光");
             if (lv.phases != null && lv.phases.Any(p => p?.mines != null && p.mines.Length > 0)) sb.Append(" 雷");
             if (lv.AllowsDot) sb.Append(" 豆");
             return sb.ToString();
@@ -421,14 +502,20 @@ namespace Rotation.LevelEditor
             using (new EditorGUILayout.HorizontalScope())
             {
                 int nextTool = GUILayout.Toolbar(canvasTool, ToolNames);
-                if (nextTool != canvasTool) { canvasTool = nextTool; if (ActiveTool == RotationCanvasTool.InitialBoard || ActiveTool == RotationCanvasTool.Mine) showMechanics = true; }
+                if (nextTool != canvasTool)
+                {
+                    canvasTool = nextTool;
+                    if (ActiveTool == RotationCanvasTool.InitialBoard || ActiveTool == RotationCanvasTool.Mine || ActiveTool == RotationCanvasTool.Laser)
+                        showMechanics = true;
+                }
                 GUILayout.Space(6);
                 GUILayout.Label("预览", GUILayout.Width(28));
                 axisPreviewTurn = EditorGUILayout.Popup(axisPreviewTurn, TurnNames, GUILayout.Width(82));
-                showMechanics = GUILayout.Toggle(showMechanics, new GUIContent("机制层", "叠加显示预置方块、引爆雷及爆炸范围"), "Button", GUILayout.Width(54));
+                showMechanics = GUILayout.Toggle(showMechanics, new GUIContent("机制层", "叠加显示预置方块、冰封、引爆雷与激光砖"), "Button", GUILayout.Width(54));
             }
 
             int totalConflicts = TotalConflicts();
+            bool targetPhaseSpawn = phaseIndex > 0 || editPhaseSpawnBoard;
             using (new EditorGUILayout.HorizontalScope())
             {
                 switch (ActiveTool)
@@ -444,12 +531,15 @@ namespace Rotation.LevelEditor
                         GUILayout.Label("点击格子增删转轴（范围 -3～3）", EditorStyles.miniLabel);
                         break;
                     case RotationCanvasTool.InitialBoard:
-                        GUILayout.Label("预置类型", GUILayout.Width(54));
-                        initialBrushIndex = EditorGUILayout.Popup(initialBrushIndex, InitialBrushLabels, GUILayout.Width(86));
-                        initialErase = GUILayout.Toggle(initialErase, "擦除", "Button", GUILayout.Width(46));
-                        using (new EditorGUI.DisabledScope(Level.initialBoard == null || Level.initialBoard.Length == 0))
-                            if (GUILayout.Button("清空预置", GUILayout.Width(68)))
-                                Edit("清空预置方块", () => Level.initialBoard = Array.Empty<RotationInitialBoardCell>());
+                        if (phaseIndex == 0 && Level.phases.Length > 1)
+                            editPhaseSpawnBoard = GUILayout.Toggle(editPhaseSpawnBoard, new GUIContent("阶段刷入", "开启后写入阶段1的spawnBoard，关闭则写入关卡initialBoard"), "Button", GUILayout.Width(62));
+                        initialBrushIndex = EditorGUILayout.Popup(initialBrushIndex, InitialBrushLabels, GUILayout.Width(72));
+                        initialIceLayers = EditorGUILayout.Popup(initialIceLayers, IceLayerLabels, GUILayout.Width(68));
+                        initialErase = GUILayout.Toggle(initialErase, "擦除", "Button", GUILayout.Width(44));
+                        var activeSeed = targetPhaseSpawn ? Phase.spawnBoard : Level.initialBoard;
+                        using (new EditorGUI.DisabledScope(activeSeed == null || activeSeed.Length == 0))
+                            if (GUILayout.Button("清空", GUILayout.Width(44)))
+                                Edit("清空预置方块", () => { if (targetPhaseSpawn) Phase.spawnBoard = Array.Empty<RotationInitialBoardCell>(); else Level.initialBoard = Array.Empty<RotationInitialBoardCell>(); });
                         break;
                     case RotationCanvasTool.Mine:
                         GUILayout.Label("爆炸范围", GUILayout.Width(54));
@@ -459,11 +549,19 @@ namespace Rotation.LevelEditor
                             if (GUILayout.Button("清空引爆雷", GUILayout.Width(76)))
                                 Edit("清空引爆雷", () => Phase.mines = Array.Empty<RotationMineCell>());
                         break;
+                    case RotationCanvasTool.Laser:
+                        laserKindIndex = EditorGUILayout.Popup(laserKindIndex, LaserKindLabels, GUILayout.Width(86));
+                        laserIceLayers = EditorGUILayout.Popup(laserIceLayers, IceLayerLabels, GUILayout.Width(68));
+                        laserErase = GUILayout.Toggle(laserErase, "擦除", "Button", GUILayout.Width(44));
+                        using (new EditorGUI.DisabledScope(Phase.lasers == null || Phase.lasers.Length == 0))
+                            if (GUILayout.Button("清空激光", GUILayout.Width(64)))
+                                Edit("清空激光砖", () => Phase.lasers = Array.Empty<RotationLaserCell>());
+                        break;
                 }
                 GUILayout.FlexibleSpace();
                 using (new EditorGUI.DisabledScope(totalConflicts == 0))
                     if (GUILayout.Button(new GUIContent("清理冲突" + (totalConflicts > 0 ? "（" + totalConflicts + "）" : ""),
-                        "移除与初始转轴重叠的轮廓格/预置方块，以及轮廓外的引爆雷")))
+                        "移除与初始转轴重叠的轮廓格/预置块/激光砖，以及轮廓外的引爆雷")))
                         CleanAllConflicts("清理冲突项");
             }
 
@@ -471,19 +569,22 @@ namespace Rotation.LevelEditor
             Rect area = GUILayoutUtility.GetRect(side, side, GUILayout.ExpandWidth(true));
             Rect rect = new Rect(area.center.x - side / 2, area.y, side, side);
             RotationGridPreview.Draw(rect, Phase.cells, BuildGridSprites(sprites?[previewColor]), Level, axisPreviewTurn,
-                ActiveTool, showMechanics || ActiveTool == RotationCanvasTool.InitialBoard || ActiveTool == RotationCanvasTool.Mine, Phase.mines);
+                ActiveTool, showMechanics || ActiveTool == RotationCanvasTool.InitialBoard || ActiveTool == RotationCanvasTool.Mine || ActiveTool == RotationCanvasTool.Laser,
+                Phase.mines, phaseIndex, Phase.spawnBoard, Phase.lasers);
             Paint(rect);
 
             var m = RotationContourGenerator.ComputeMetrics(Phase.cells);
-            int initCount = Level.initialBoard?.Length ?? 0;
-            int crateCount = Level.initialBoard?.Count(c => c.crate) ?? 0;
+            int initCount = (phaseIndex == 0 ? Level.initialBoard?.Length ?? 0 : 0) + (Phase.spawnBoard?.Length ?? 0);
+            int crateCount = (phaseIndex == 0 ? Level.initialBoard?.Count(c => c.crate) ?? 0 : 0) + (Phase.spawnBoard?.Count(c => c.crate) ?? 0);
             int mineCount = Phase.mines?.Length ?? 0;
+            int laserCount = Phase.lasers?.Length ?? 0;
             int uncovered = UncoveredCrateCount();
             GUILayout.Label(m.CellCount + "格 · 转轴 " + RotationLevelEditorStorage.AxisLabel(Level)
-                + " · 预置 " + initCount + (crateCount > 0 ? "(木箱" + crateCount + ")" : "")
+                + " · 预置 " + initCount + (crateCount > 0 ? "(箱" + crateCount + ")" : "")
                 + " · 雷 " + mineCount
+                + (laserCount > 0 ? " · 激光 " + laserCount : "")
                 + (totalConflicts > 0 ? " · 红底=冲突" : "")
-                + (uncovered > 0 ? " · 红框=炸不到的木箱(" + uncovered + ")" : ""), EditorStyles.miniLabel);
+                + (uncovered > 0 ? " · 红框=未覆盖木箱(" + uncovered + ")" : ""), EditorStyles.miniLabel);
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -534,7 +635,8 @@ namespace Rotation.LevelEditor
                 Undo.IncrementCurrentGroup(); paintUndoGroup = Undo.GetCurrentGroup();
                 string undoName = ActiveTool == RotationCanvasTool.Axis ? "绘制转轴"
                     : ActiveTool == RotationCanvasTool.InitialBoard ? "绘制预置方块"
-                    : ActiveTool == RotationCanvasTool.Mine ? "绘制引爆雷" : "绘制轮廓";
+                    : ActiveTool == RotationCanvasTool.Mine ? "绘制引爆雷"
+                    : ActiveTool == RotationCanvasTool.Laser ? "绘制激光砖" : "绘制轮廓";
                 Undo.RegisterCompleteObjectUndo(workspace, undoName);
             }
             if (painting && (e.type == EventType.MouseDown || e.type == EventType.MouseDrag) && rect.Contains(e.mousePosition))
@@ -550,6 +652,7 @@ namespace Rotation.LevelEditor
                         case RotationCanvasTool.Axis: PaintAxis(c, start); break;
                         case RotationCanvasTool.InitialBoard: PaintInitialBoard(c, start); break;
                         case RotationCanvasTool.Mine: PaintMine(c, start); break;
+                        case RotationCanvasTool.Laser: PaintLaser(c, start); break;
                         default: PaintOutline(c); break;
                     }
                     lastPaint = c;
@@ -607,20 +710,23 @@ namespace Rotation.LevelEditor
 
         private RotationInitialBoardCell BuildInitialCell(RotationCell cell)
         {
-            if (initialBrushIndex == 0) return new RotationInitialBoardCell(cell.x, cell.y, "crate", true);
-            if (initialBrushIndex == 1) return new RotationInitialBoardCell(cell.x, cell.y, "water", false);
-            if (initialBrushIndex == 2) return new RotationInitialBoardCell(cell.x, cell.y, "cement", false);
+            int ice = Mathf.Clamp(initialIceLayers, 0, 2);
+            if (initialBrushIndex == 0) return new RotationInitialBoardCell(cell.x, cell.y, "crate", true, ice);
+            if (initialBrushIndex == 1) return new RotationInitialBoardCell(cell.x, cell.y, "water", false, ice);
+            if (initialBrushIndex == 2) return new RotationInitialBoardCell(cell.x, cell.y, "cement", false, 0);
             int typeIdx = Mathf.Clamp(initialBrushIndex - 3, 0, PieceTypes.Length - 1);
-            return new RotationInitialBoardCell(cell.x, cell.y, PieceTypes[typeIdx], false);
+            return new RotationInitialBoardCell(cell.x, cell.y, PieceTypes[typeIdx], false, ice);
         }
 
-        /// <summary>Places, updates, or erases one initialBoard cell (stored in initial orientation).</summary>
+        /// <summary>Places, updates, or erases one initialBoard / phase.spawnBoard cell (stored in initial orientation).</summary>
         private void PaintInitialBoard(RotationCell shown, bool strokeStart)
         {
             var cell = InversePreviewCell(shown);
             if (Math.Abs(cell.x) > 6 || Math.Abs(cell.y) > 6) return;
             var blocked = new HashSet<RotationCell>(Level.AxisCells(0)) { new RotationCell(0, 0) };
-            var list = new List<RotationInitialBoardCell>(Level.initialBoard ?? Array.Empty<RotationInitialBoardCell>());
+            bool targetPhaseSpawn = phaseIndex > 0 || editPhaseSpawnBoard;
+            var source = targetPhaseSpawn ? Phase.spawnBoard : Level.initialBoard;
+            var list = new List<RotationInitialBoardCell>(source ?? Array.Empty<RotationInitialBoardCell>());
             int existing = list.FindIndex(b => b.x == cell.x && b.y == cell.y);
             var desired = BuildInitialCell(cell);
             if (strokeStart)
@@ -636,7 +742,9 @@ namespace Rotation.LevelEditor
                 if (existing >= 0) list[existing] = desired;
                 else list.Add(desired);
             }
-            Level.initialBoard = list.OrderByDescending(b => b.y).ThenBy(b => b.x).ToArray();
+            var updated = list.OrderByDescending(b => b.y).ThenBy(b => b.x).ToArray();
+            if (targetPhaseSpawn) Phase.spawnBoard = updated;
+            else Level.initialBoard = updated;
             previewPhases = null; previewDocument = null; EditorUtility.SetDirty(workspace); Changed();
         }
 
@@ -665,6 +773,34 @@ namespace Rotation.LevelEditor
             previewPhases = null; previewDocument = null; EditorUtility.SetDirty(workspace); Changed();
         }
 
+        /// <summary>Places, updates kind/ice, or erases one laser brick on the board (stored in initial orientation).</summary>
+        private void PaintLaser(RotationCell shown, bool strokeStart)
+        {
+            var cell = InversePreviewCell(shown);
+            if (Math.Abs(cell.x) > 6 || Math.Abs(cell.y) > 6) return;
+            var blocked = new HashSet<RotationCell>(Level.AxisCells(0)) { new RotationCell(0, 0) };
+            string baseKind = LaserKindValues[Mathf.Clamp(laserKindIndex, 0, LaserKindValues.Length - 1)];
+            string storedKind = RotationLaserCell.RotateKind(baseKind, -axisPreviewTurn);
+            var desired = new RotationLaserCell(cell.x, cell.y, storedKind, Mathf.Clamp(laserIceLayers, 0, 2));
+            var list = new List<RotationLaserCell>(Phase.lasers ?? Array.Empty<RotationLaserCell>());
+            int existing = list.FindIndex(l => l.x == cell.x && l.y == cell.y);
+            if (strokeStart)
+                laserPaintRemove = laserErase || (existing >= 0 && list[existing].Equals(desired));
+            if (laserPaintRemove)
+            {
+                if (existing < 0) return;
+                list.RemoveAt(existing);
+            }
+            else
+            {
+                if (blocked.Contains(cell)) { status = "激光砖不能占用转轴格或轴心。"; return; }
+                if (existing >= 0) list[existing] = desired;
+                else list.Add(desired);
+            }
+            Phase.lasers = list.OrderByDescending(l => l.y).ThenBy(l => l.x).ToArray();
+            previewPhases = null; previewDocument = null; EditorUtility.SetDirty(workspace); Changed();
+        }
+
         private int AxisConflicts()
         {
             var blocked = new HashSet<RotationCell>(Level.AxisCells(0)) { new RotationCell(0, 0) };
@@ -673,7 +809,14 @@ namespace Rotation.LevelEditor
         private int InitialBoardAxisConflicts()
         {
             var blocked = new HashSet<RotationCell>(Level.AxisCells(0)) { new RotationCell(0, 0) };
-            return Level.initialBoard?.Count(c => blocked.Contains(c.Position)) ?? 0;
+            int init = Level.initialBoard?.Count(c => blocked.Contains(c.Position)) ?? 0;
+            int spawn = Level.phases.Sum(p => p.spawnBoard?.Count(c => blocked.Contains(c.Position)) ?? 0);
+            return init + spawn;
+        }
+        private int LaserAxisConflicts()
+        {
+            var blocked = new HashSet<RotationCell>(Level.AxisCells(0)) { new RotationCell(0, 0) };
+            return Level.phases.Sum(p => p.lasers?.Count(l => blocked.Contains(l.Position)) ?? 0);
         }
         private int OutOfBoundsMineConflicts()
         {
@@ -686,31 +829,42 @@ namespace Rotation.LevelEditor
             }
             return count;
         }
-        private int TotalConflicts() => AxisConflicts() + InitialBoardAxisConflicts() + OutOfBoundsMineConflicts();
+        private int TotalConflicts() => AxisConflicts() + InitialBoardAxisConflicts() + OutOfBoundsMineConflicts() + LaserAxisConflicts();
         private int UncoveredCrateCount()
         {
-            if (Level.initialBoard == null || Level.initialBoard.Length == 0) return 0;
-            var crates = Level.initialBoard.Where(c => c.crate).ToArray();
+            var crates = (Level.initialBoard ?? Array.Empty<RotationInitialBoardCell>())
+                .Concat(Level.phases.SelectMany(p => p.spawnBoard ?? Array.Empty<RotationInitialBoardCell>()))
+                .Where(c => c.crate)
+                .ToArray();
             if (crates.Length == 0) return 0;
             var mines = Level.phases.SelectMany(p => p.mines ?? Array.Empty<RotationMineCell>()).ToArray();
-            if (mines.Length == 0) return crates.Length;
-            return crates.Count(c => !mines.Any(m => Math.Max(Math.Abs(c.x - m.x), Math.Abs(c.y - m.y)) <= m.radius));
+            var lasers = Level.phases.SelectMany(p => p.lasers ?? Array.Empty<RotationLaserCell>()).ToArray();
+            if (mines.Length == 0 && lasers.Length == 0) return crates.Length;
+            return crates.Count(c =>
+                !mines.Any(m => Math.Max(Math.Abs(c.x - m.x), Math.Abs(c.y - m.y)) <= m.radius)
+                && !lasers.Any(ls => ((ls.kind == "h" || ls.kind == "cross") && ls.y == c.y)
+                    || ((ls.kind == "v" || ls.kind == "cross") && ls.x == c.x)));
         }
 
         private void CleanAllConflicts(string undoName) => Edit(undoName, () =>
         {
-            int removedCells = 0, removedMines = 0;
+            int removedCells = 0, removedMines = 0, removedSpawn = 0, removedLasers = 0;
             foreach (var phase in Level.phases)
             {
                 var kept = RotationLevelEditorStorage.StripAxis(phase.cells, Level);
                 removedCells += phase.cells.Length - kept.Length; phase.cells = kept;
                 var keptMines = RotationLevelEditorStorage.StripOutOfBoundsMines(phase.mines, phase.cells);
                 removedMines += (phase.mines?.Length ?? 0) - keptMines.Length; phase.mines = keptMines;
+                var keptSpawn = RotationLevelEditorStorage.StripInitialBoardAxis(phase.spawnBoard, Level);
+                removedSpawn += (phase.spawnBoard?.Length ?? 0) - keptSpawn.Length; phase.spawnBoard = keptSpawn;
+                var keptLasers = RotationLevelEditorStorage.StripLasersAxis(phase.lasers, Level);
+                removedLasers += (phase.lasers?.Length ?? 0) - keptLasers.Length; phase.lasers = keptLasers;
             }
             var keptInit = RotationLevelEditorStorage.StripInitialBoardAxis(Level.initialBoard, Level);
             int removedInit = (Level.initialBoard?.Length ?? 0) - keptInit.Length;
             Level.initialBoard = keptInit;
-            status = "已清理冲突项：轮廓格 " + removedCells + "、预置块 " + removedInit + "、轮廓外引爆雷 " + removedMines + "（可撤销）";
+            status = "已清理冲突项：轮廓格 " + removedCells + "、预置块 " + (removedInit + removedSpawn)
+                + "、轮廓外引爆雷 " + removedMines + "、激光砖 " + removedLasers + "（可撤销）";
         });
 
         private void TransformAxis(string undoName, Func<RotationCell, RotationCell> transform) => Edit(undoName, () =>
@@ -756,15 +910,15 @@ namespace Rotation.LevelEditor
                 EditorGUILayout.LabelField("转轴格数 / 关卡ID", Level.AxisCells(0).Length + " 格 · " + Level.id, EditorStyles.miniLabel);
 
                 EditorGUILayout.Space();
-                foldMechanics = EditorGUILayout.Foldout(foldMechanics, "关卡机制与天空主题", true, EditorStyles.foldoutHeader);
+                foldMechanics = EditorGUILayout.Foldout(foldMechanics, "关卡与阶段旋转机制 / 背景", true, EditorStyles.foldoutHeader);
                 if (foldMechanics) DrawLevelMechanicsProperties();
 
                 EditorGUILayout.Space();
-                foldDeck = EditorGUILayout.Foldout(foldDeck, "发牌与特殊块规则 (deck)" + (Level.HasCustomDeck ? " ●" : ""), true, EditorStyles.foldoutHeader);
+                foldDeck = EditorGUILayout.Foldout(foldDeck, "发牌与特殊块规则 (deck)" + (Level.HasCustomDeck || Phase.HasCustomDeck ? " ●" : ""), true, EditorStyles.foldoutHeader);
                 if (foldDeck) DrawDeckProperties();
 
                 EditorGUILayout.Space();
-                foldBoardItems = EditorGUILayout.Foldout(foldBoardItems, "预置残局与引爆雷", true, EditorStyles.foldoutHeader);
+                foldBoardItems = EditorGUILayout.Foldout(foldBoardItems, "预置残局、冰封、地雷与激光砖", true, EditorStyles.foldoutHeader);
                 if (foldBoardItems) DrawBoardItemsSummary();
 
                 EditorGUILayout.Space();
@@ -773,7 +927,9 @@ namespace Rotation.LevelEditor
 
                 if (previewPhases != null || previewDocument != null) DrawGenerationPreview();
                 EditorGUILayout.Space();
-                EditorGUILayout.HelpBox("保存草稿不会修改正式游戏；应用此关 / 全部应用才写入 RotationLevelCfgs.json。若修改正式关卡，请注意同步存档校验哈希。", MessageType.Info);
+                EditorGUILayout.HelpBox(scheme != RotationEditorScheme.Main
+                    ? "此关存入副本 / 整套存入副本会写入独立方案副本（不改动正式主线）。"
+                    : "应用此关 / 全部应用会写入正式主线。修改玩法配置时需同步存档校验。", MessageType.Info);
             }
         }
 
@@ -781,17 +937,23 @@ namespace Rotation.LevelEditor
         {
             using (new EditorGUI.IndentLevelScope())
             {
+                DrawBackgroundProperties();
+                EditorGUILayout.Space();
+                int curTorque = Mathf.Max(0, Array.IndexOf(TorqueModeValues, Level.torqueMode ?? string.Empty));
+                int curPhaseTorque = Mathf.Max(0, Array.IndexOf(PhaseTorqueValues, Phase.torqueMode ?? string.Empty));
                 EditorGUI.BeginChangeCheck();
-                int nextSky = EditorGUILayout.Popup("天空主题", Mathf.Clamp(Level.skyTheme, 0, SkyThemeNames.Length - 1), SkyThemeNames);
-                int nextTorque = EditorGUILayout.Popup("旋转模式", Level.IsCwOnly ? 1 : 0, TorqueModeNames);
-                int nextLock = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("开局锁轴步数", "0=不锁轴；N>0=前N次有效投放锁死力矩旋转"), Level.lockTorqueDrops));
+                int nextTorque = EditorGUILayout.Popup("整关旋转模式", curTorque, TorqueModeNames);
+                int nextLock = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("整关锁轴步数", "0=不锁轴；N>0=开局前N次有效投放锁死力矩旋转"), Level.lockTorqueDrops));
+                int nextPhaseTorque = EditorGUILayout.Popup("当前阶段旋转覆写", curPhaseTorque, PhaseTorqueNames);
+                int nextPhaseLock = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("当前阶段锁轴步数", "0=不额外锁轴；N>0=进入本阶段后前N次投放锁轴"), Phase.lockTorqueDrops));
                 if (EditorGUI.EndChangeCheck())
                 {
-                    Edit("修改关卡机制", () =>
+                    Edit("修改关卡与阶段机制", () =>
                     {
-                        Level.skyTheme = nextSky;
-                        Level.torqueMode = nextTorque == 1 ? "cwOnly" : string.Empty;
+                        Level.torqueMode = TorqueModeValues[Mathf.Clamp(nextTorque, 0, TorqueModeValues.Length - 1)];
                         Level.lockTorqueDrops = nextLock;
+                        Phase.torqueMode = PhaseTorqueValues[Mathf.Clamp(nextPhaseTorque, 0, PhaseTorqueValues.Length - 1)];
+                        Phase.lockTorqueDrops = nextPhaseLock;
                     });
                 }
             }
@@ -799,89 +961,102 @@ namespace Rotation.LevelEditor
 
         private void DrawDeckProperties()
         {
-            var deck = Level.deck ?? new RotationLevelDeckConfig();
             using (new EditorGUI.IndentLevelScope())
             {
-                // Water percentage
-                bool customWater = deck.waterPercent >= 0;
-                int nextWater = deck.waterPercent;
-                using (new EditorGUILayout.HorizontalScope())
+                GUILayout.Label("整关默认发牌规则 (level.deck)", EditorStyles.boldLabel);
+                DrawDeckEditor(Level.deck ?? new RotationLevelDeckConfig(), Level.HasCustomDeck, () => Level.deck = new RotationLevelDeckConfig());
+                if (Level.phases.Length > 1 || Phase.HasCustomDeck)
                 {
-                    bool toggleWater = EditorGUILayout.ToggleLeft("自定义水玻璃%", customWater, GUILayout.Width(115));
-                    if (toggleWater != customWater) nextWater = toggleWater ? 20 : -1;
-                    using (new EditorGUI.DisabledScope(!toggleWater))
-                        nextWater = toggleWater ? EditorGUILayout.IntSlider(Mathf.Clamp(nextWater, 0, 100), 0, 100) : -1;
+                    EditorGUILayout.Space(4);
+                    foldPhaseDeck = EditorGUILayout.Foldout(foldPhaseDeck,
+                        "当前阶段独立覆写 (phase.deck)" + (Phase.HasCustomDeck ? " ● 已启用" : "（未覆写，继承整关）"), true);
+                    if (foldPhaseDeck)
+                        DrawDeckEditor(Phase.deck ?? new RotationLevelDeckConfig(), Phase.HasCustomDeck, () => Phase.deck = new RotationLevelDeckConfig());
                 }
-                if (nextWater != deck.waterPercent)
-                    Edit("修改水玻璃概率", () => { Level.deck.waterPercent = nextWater; });
-
-                // Cement percentage
-                bool customCement = deck.cementPercent >= 0;
-                int nextCement = deck.cementPercent;
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    bool toggleCement = EditorGUILayout.ToggleLeft("自定义水泥%", customCement, GUILayout.Width(115));
-                    if (toggleCement != customCement) nextCement = toggleCement ? 10 : -1;
-                    using (new EditorGUI.DisabledScope(!toggleCement))
-                        nextCement = toggleCement ? EditorGUILayout.IntSlider(Mathf.Clamp(nextCement, 0, 100), 0, 100) : -1;
-                }
-                if (nextCement != deck.cementPercent)
-                    Edit("修改水泥概率", () => { Level.deck.cementPercent = nextCement; });
-
-                if (Level.deck.waterPercent >= 0 && Level.deck.cementPercent >= 0 && Level.deck.waterPercent + Level.deck.cementPercent > 100)
-                    EditorGUILayout.HelpBox("水玻璃与水泥概率之和不能超过 100%。", MessageType.Error);
-
-                // First piece color
-                int firstIdx = Mathf.Max(0, Array.IndexOf(FirstPieceValues, deck.firstPieceColor ?? string.Empty));
-                int nextFirst = EditorGUILayout.Popup("首块固定色", firstIdx, FirstPieceLabels);
-                if (nextFirst != firstIdx)
-                    Edit("修改首块颜色", () => { Level.deck.firstPieceColor = FirstPieceValues[nextFirst]; });
-
-                // Restricted colors
-                GUILayout.Label("限定颜色池（全不选=默认7色）", EditorStyles.miniLabel);
-                var currentColors = new HashSet<string>(deck.colors ?? Array.Empty<string>(), StringComparer.Ordinal);
-                bool colorsChanged = false;
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    GUILayout.Space(12);
-                    for (int i = 0; i < PieceTypes.Length; i++)
-                    {
-                        bool on = currentColors.Contains(PieceTypes[i]);
-                        bool nextOn = GUILayout.Toggle(on, PieceTypes[i], "Button", GUILayout.Height(20));
-                        if (nextOn != on) { if (nextOn) currentColors.Add(PieceTypes[i]); else currentColors.Remove(PieceTypes[i]); colorsChanged = true; }
-                    }
-                }
-                if (colorsChanged)
-                    Edit("修改发牌颜色池", () => { Level.deck.colors = PieceTypes.Where(currentColors.Contains).ToArray(); });
-
-                // Excluded shapes
-                GUILayout.Label("排除基础形状（全不选=标准7-bag）", EditorStyles.miniLabel);
-                var currentExcl = new HashSet<string>(deck.excludeShapes ?? Array.Empty<string>(), StringComparer.Ordinal);
-                bool exclChanged = false;
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    GUILayout.Space(12);
-                    for (int i = 0; i < PieceTypes.Length; i++)
-                    {
-                        bool on = currentExcl.Contains(PieceTypes[i]);
-                        bool nextOn = GUILayout.Toggle(on, PieceTypes[i], "Button", GUILayout.Height(20));
-                        if (nextOn != on) { if (nextOn) currentExcl.Add(PieceTypes[i]); else currentExcl.Remove(PieceTypes[i]); exclChanged = true; }
-                    }
-                }
-                if (exclChanged)
-                    Edit("修改排除形状", () => { Level.deck.excludeShapes = PieceTypes.Where(currentExcl.Contains).ToArray(); });
-
-                // 1x1 Dot settings
-                EditorGUI.BeginChangeCheck();
-                int nextDotInterval = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("小豆固定间隔", "0=关闭；每N块必出1颗1×1补洞小豆"), deck.dotInterval));
-                int nextEndgameDot = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("终局小豆阈值", "0=关闭；轮廓未占空位≤N时55%概率出1×1小豆"), deck.endgameDotThreshold));
-                if (EditorGUI.EndChangeCheck())
-                    Edit("修改小豆发牌参数", () => { Level.deck.dotInterval = nextDotInterval; Level.deck.endgameDotThreshold = nextEndgameDot; });
-
-                using (new EditorGUI.DisabledScope(!Level.HasCustomDeck))
-                    if (GUILayout.Button("重置发牌规则为默认"))
-                        Edit("重置发牌规则", () => { Level.deck = new RotationLevelDeckConfig(); });
             }
+        }
+
+        private void DrawDeckEditor(RotationLevelDeckConfig deck, bool hasCustom, Action resetDeck)
+        {
+            // Water percentage
+            bool customWater = deck.waterPercent >= 0;
+            int nextWater = deck.waterPercent;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                bool toggleWater = EditorGUILayout.ToggleLeft("自定义水玻璃%", customWater, GUILayout.Width(115));
+                if (toggleWater != customWater) nextWater = toggleWater ? 20 : -1;
+                using (new EditorGUI.DisabledScope(!toggleWater))
+                    nextWater = toggleWater ? EditorGUILayout.IntSlider(Mathf.Clamp(nextWater, 0, 100), 0, 100) : -1;
+            }
+            if (nextWater != deck.waterPercent)
+                Edit("修改水玻璃概率", () => { deck.waterPercent = nextWater; });
+
+            // Cement percentage
+            bool customCement = deck.cementPercent >= 0;
+            int nextCement = deck.cementPercent;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                bool toggleCement = EditorGUILayout.ToggleLeft("自定义水泥%", customCement, GUILayout.Width(115));
+                if (toggleCement != customCement) nextCement = toggleCement ? 10 : -1;
+                using (new EditorGUI.DisabledScope(!toggleCement))
+                    nextCement = toggleCement ? EditorGUILayout.IntSlider(Mathf.Clamp(nextCement, 0, 100), 0, 100) : -1;
+            }
+            if (nextCement != deck.cementPercent)
+                Edit("修改水泥概率", () => { deck.cementPercent = nextCement; });
+
+            if (deck.waterPercent >= 0 && deck.cementPercent >= 0 && deck.waterPercent + deck.cementPercent > 100)
+                EditorGUILayout.HelpBox("水玻璃与水泥概率之和不能超过 100%。", MessageType.Error);
+
+            // First piece color
+            int firstIdx = Mathf.Max(0, Array.IndexOf(FirstPieceValues, deck.firstPieceColor ?? string.Empty));
+            int nextFirst = EditorGUILayout.Popup("首块固定色", firstIdx, FirstPieceLabels);
+            if (nextFirst != firstIdx)
+                Edit("修改首块颜色", () => { deck.firstPieceColor = FirstPieceValues[nextFirst]; });
+
+            // Restricted colors
+            GUILayout.Label("限定颜色池（全不选=默认7色）", EditorStyles.miniLabel);
+            var currentColors = new HashSet<string>(deck.colors ?? Array.Empty<string>(), StringComparer.Ordinal);
+            bool colorsChanged = false;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(12);
+                for (int i = 0; i < PieceTypes.Length; i++)
+                {
+                    bool on = currentColors.Contains(PieceTypes[i]);
+                    bool nextOn = GUILayout.Toggle(on, PieceTypes[i], "Button", GUILayout.Height(20));
+                    if (nextOn != on) { if (nextOn) currentColors.Add(PieceTypes[i]); else currentColors.Remove(PieceTypes[i]); colorsChanged = true; }
+                }
+            }
+            if (colorsChanged)
+                Edit("修改发牌颜色池", () => { deck.colors = PieceTypes.Where(currentColors.Contains).ToArray(); });
+
+            // Excluded shapes
+            GUILayout.Label("排除基础形状（全不选=标准7-bag）", EditorStyles.miniLabel);
+            var currentExcl = new HashSet<string>(deck.excludeShapes ?? Array.Empty<string>(), StringComparer.Ordinal);
+            bool exclChanged = false;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                GUILayout.Space(12);
+                for (int i = 0; i < PieceTypes.Length; i++)
+                {
+                    bool on = currentExcl.Contains(PieceTypes[i]);
+                    bool nextOn = GUILayout.Toggle(on, PieceTypes[i], "Button", GUILayout.Height(20));
+                    if (nextOn != on) { if (nextOn) currentExcl.Add(PieceTypes[i]); else currentExcl.Remove(PieceTypes[i]); exclChanged = true; }
+                }
+            }
+            if (exclChanged)
+                Edit("修改排除形状", () => { deck.excludeShapes = PieceTypes.Where(currentExcl.Contains).ToArray(); });
+
+            // 1x1 Dot settings
+            EditorGUI.BeginChangeCheck();
+            int nextDotInterval = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("小豆固定间隔", "0=关闭；每N块必出1颗1×1补洞小豆"), deck.dotInterval));
+            int nextEndgameDot = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("终局小豆阈值", "0=关闭；轮廓未占空位≤N时55%概率出1×1小豆"), deck.endgameDotThreshold));
+            if (EditorGUI.EndChangeCheck())
+                Edit("修改小豆发牌参数", () => { deck.dotInterval = nextDotInterval; deck.endgameDotThreshold = nextEndgameDot; });
+
+            using (new EditorGUI.DisabledScope(!hasCustom))
+                if (GUILayout.Button("重置此发牌规则为默认"))
+                    Edit("重置发牌规则", resetDeck);
         }
 
         private void DrawBoardItemsSummary()
@@ -889,17 +1064,25 @@ namespace Rotation.LevelEditor
             using (new EditorGUI.IndentLevelScope())
             {
                 int initCount = Level.initialBoard?.Length ?? 0;
-                int crateCount = Level.initialBoard?.Count(c => c.crate) ?? 0;
+                int initCrate = Level.initialBoard?.Count(c => c.crate) ?? 0;
+                int initIce = Level.initialBoard?.Count(c => c.ice > 0) ?? 0;
+                int spawnCount = Phase.spawnBoard?.Length ?? 0;
+                int spawnCrate = Phase.spawnBoard?.Count(c => c.crate) ?? 0;
+                int spawnIce = Phase.spawnBoard?.Count(c => c.ice > 0) ?? 0;
                 int mineCount = Phase.mines?.Length ?? 0;
+                int laserCount = Phase.lasers?.Length ?? 0;
                 int uncovered = UncoveredCrateCount();
-                EditorGUILayout.LabelField("预置方块", initCount + " 格（木箱 " + crateCount + " / 其他 " + (initCount - crateCount) + "）");
-                EditorGUILayout.LabelField("当前阶段引爆雷", mineCount + " 颗");
+                EditorGUILayout.LabelField("开局预置块", initCount + " 格（木箱 " + initCrate + " / 冰封 " + initIce + "）");
+                if (Level.phases.Length > 1 || spawnCount > 0)
+                    EditorGUILayout.LabelField("本阶段增量刷入", spawnCount + " 格（木箱 " + spawnCrate + " / 冰封 " + spawnIce + "）");
+                EditorGUILayout.LabelField("当前阶段引爆雷 / 激光砖", "地雷 " + mineCount + " 颗 · 激光砖 " + laserCount + " 块");
                 if (uncovered > 0)
-                    EditorGUILayout.HelpBox("有 " + uncovered + " 个木箱在初始角度未落入任何引爆雷的爆炸范围内（画布已红框标出），请调整木箱或引爆雷位置。", MessageType.Warning);
+                    EditorGUILayout.HelpBox("有 " + uncovered + " 个木箱在初始角度未落入任何引爆雷或激光覆盖范围内（画布已红框标出），请调整木箱、引爆雷或激光砖位置。", MessageType.Warning);
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    if (GUILayout.Button("去画布编辑预置块")) { ActiveTool = RotationCanvasTool.InitialBoard; showMechanics = true; }
-                    if (GUILayout.Button("去画布编辑引爆雷")) { ActiveTool = RotationCanvasTool.Mine; showMechanics = true; }
+                    if (GUILayout.Button("编辑预置块")) { ActiveTool = RotationCanvasTool.InitialBoard; showMechanics = true; }
+                    if (GUILayout.Button("编辑引爆雷")) { ActiveTool = RotationCanvasTool.Mine; showMechanics = true; }
+                    if (GUILayout.Button("编辑激光砖")) { ActiveTool = RotationCanvasTool.Laser; showMechanics = true; }
                 }
             }
         }
@@ -947,20 +1130,24 @@ namespace Rotation.LevelEditor
 
         private void SetAxisShape(string shape) => Edit("修改转轴形状", () =>
         {
-            Level.axisShape = shape; Level.axisCells = Array.Empty<RotationCell>(); int removedCells = 0, removedMines = 0;
+            Level.axisShape = shape; Level.axisCells = Array.Empty<RotationCell>(); int removedCells = 0, removedMines = 0, removedSpawn = 0, removedLasers = 0;
             foreach (var phase in Level.phases)
             {
                 var kept = RotationLevelEditorStorage.StripAxis(phase.cells, Level);
                 removedCells += phase.cells.Length - kept.Length; phase.cells = kept;
                 var keptMines = RotationLevelEditorStorage.StripOutOfBoundsMines(phase.mines, phase.cells);
                 removedMines += (phase.mines?.Length ?? 0) - keptMines.Length; phase.mines = keptMines;
+                var keptSpawn = RotationLevelEditorStorage.StripInitialBoardAxis(phase.spawnBoard, Level);
+                removedSpawn += (phase.spawnBoard?.Length ?? 0) - keptSpawn.Length; phase.spawnBoard = keptSpawn;
+                var keptLasers = RotationLevelEditorStorage.StripLasersAxis(phase.lasers, Level);
+                removedLasers += (phase.lasers?.Length ?? 0) - keptLasers.Length; phase.lasers = keptLasers;
             }
             var keptInit = RotationLevelEditorStorage.StripInitialBoardAxis(Level.initialBoard, Level);
             int removedInit = (Level.initialBoard?.Length ?? 0) - keptInit.Length;
             Level.initialBoard = keptInit;
             status = "转轴改为" + RotationAxisGeometry.DisplayName(shape)
-                + (removedCells + removedInit + removedMines > 0
-                    ? "，已移除冲突轮廓格 " + removedCells + "、预置块 " + removedInit + "、引爆雷 " + removedMines + "（可撤销）" : "");
+                + (removedCells + removedInit + removedSpawn + removedMines + removedLasers > 0
+                    ? "，已移除冲突轮廓格 " + removedCells + "、预置块 " + (removedInit + removedSpawn) + "、引爆雷 " + removedMines + "、激光砖 " + removedLasers + "（可撤销）" : "");
         });
 
         private void GenerateCurrent()
@@ -1027,7 +1214,7 @@ namespace Rotation.LevelEditor
             }
             var area = GUILayoutUtility.GetRect(245, 245); var rect = new Rect(area.x, area.y, 245, 245);
             RotationGridPreview.Draw(rect, phases[index].cells, BuildGridSprites(sprites?[previewColor]), previewAxis, 0,
-                RotationCanvasTool.Outline, true, phases[index].mines);
+                RotationCanvasTool.Outline, true, phases[index].mines, index, phases[index].spawnBoard, phases[index].lasers);
             var original = previewDocument != null ? Document.levels.FirstOrDefault(l => l.id == previewDocument.levels[previewLevelIndex].id) : Level;
             GUILayout.Label(previewSingle ? "替换当前阶段轮廓" : "原" + (original?.phases.Length ?? 0) + "阶段 → 新" + phases.Length + "阶段");
             var oldCells = previewSingle ? Phase.cells : original?.phases.LastOrDefault()?.cells;
@@ -1037,7 +1224,7 @@ namespace Rotation.LevelEditor
             GUILayout.Label(string.Join(" → ", phases.Select(p => p.cells.Length + "格")), EditorStyles.wordWrappedMiniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
-                if (GUILayout.Button(new GUIContent("采用预览", "只更新工作草稿；正式生效请点击应用此关或全部应用")))
+                if (GUILayout.Button(new GUIContent("采用预览", "将预览放入当前方案的工作草稿")))
                 {
                     if (previewBaseState != RotationLevelJson.SerializeDraft(Document) || (previewDocument == null &&
                         (previewLevelId != Level.id || previewSingle && previewPhaseId != Phase.id)))
@@ -1046,7 +1233,7 @@ namespace Rotation.LevelEditor
                     {
                         var doc = previewDocument; int selected = previewLevelIndex;
                         Edit("批量生成关卡", () => { workspace.document = doc; levelIndex = selected; phaseIndex = 0; });
-                        error = null; status = "批量预览已采用到草稿；请点击“全部应用”使整批修改生效。";
+                        error = null; status = "批量预览已采用到当前方案的草稿。";
                     }
                     else if (previewLevelId == Level.id)
                     {
@@ -1065,7 +1252,7 @@ namespace Rotation.LevelEditor
         internal bool MatchesImageTarget(string expectedLevelId, string expectedPhaseId) =>
             HasEditableLevels && Level.id == expectedLevelId && Phase.id == expectedPhaseId;
 
-        internal string ImageTargetLabel => Level.name + " · " + Phase.name;
+        internal string ImageTargetLabel => SchemeLabels[(int)scheme] + " · " + Level.name + " · " + Phase.name;
         internal RotationLevelConfig SelectedLevelConfig => HasEditableLevels ? Level : null;
 
         public bool ApplyImage(RotationCell[] cells, int mode, string expectedLevelId, string expectedPhaseId, out string applyError)
@@ -1116,11 +1303,12 @@ namespace Rotation.LevelEditor
         }
 
         public static void Draw(Rect rect, RotationCell[] cells, RotationGridSprites sprites, RotationLevelConfig level,
-            int axisTurn, RotationCanvasTool activeTool, bool showMechanics, RotationMineCell[] phaseMines)
+            int axisTurn, RotationCanvasTool activeTool, bool showMechanics, RotationMineCell[] phaseMines,
+            int phaseIndex = 0, RotationInitialBoardCell[] phaseSpawnBoard = null, RotationLaserCell[] phaseLasers = null)
         {
             float side = Mathf.Min(rect.width, rect.height);
             rect = new Rect(rect.x + (rect.width - side) / 2, rect.y, side, side);
-            EditorGUI.DrawRect(rect, SkyBackdropColor(level?.skyTheme ?? 0));
+            RotationLevelBackgroundPreview.Draw(rect, level);
             float size = rect.width / 13f;
 
             var set = new HashSet<RotationCell>(cells ?? Array.Empty<RotationCell>());
@@ -1139,23 +1327,49 @@ namespace Rotation.LevelEditor
                         blastSet.Add(new RotationCell(m.x + dx, m.y + dy));
             }
 
+            var lasers = showMechanics && phaseLasers != null ? phaseLasers : Array.Empty<RotationLaserCell>();
+            var laserMap = new Dictionary<RotationCell, RotationLaserCell>();
+            var laserBeamSet = new HashSet<RotationCell>();
+            var conflictLaserDisplay = new HashSet<RotationCell>();
+            foreach (var ls in lasers)
+            {
+                var disp = RotateCell(ls.Position, axisTurn);
+                string rotatedKind = RotationLaserCell.RotateKind(ls.kind, axisTurn);
+                laserMap[disp] = new RotationLaserCell(disp.x, disp.y, rotatedKind, ls.ice);
+                if (initialShaft.Contains(ls.Position)) conflictLaserDisplay.Add(disp);
+                if (rotatedKind == "h" || rotatedKind == "cross")
+                    for (int x = -6; x <= 6; x++) laserBeamSet.Add(new RotationCell(x, disp.y));
+                if (rotatedKind == "v" || rotatedKind == "cross")
+                    for (int y = -6; y <= 6; y++) laserBeamSet.Add(new RotationCell(disp.x, y));
+            }
+
+            var allLevelMines = level?.phases != null ? level.phases.SelectMany(p => p?.mines ?? Array.Empty<RotationMineCell>()).ToArray() : mines;
+            var allLevelLasers = level?.phases != null ? level.phases.SelectMany(p => p?.lasers ?? Array.Empty<RotationLaserCell>()).ToArray() : lasers;
+
             var initMap = new Dictionary<RotationCell, RotationInitialBoardCell>();
             var uncoveredCrateDisplay = new HashSet<RotationCell>();
             var conflictInitDisplay = new HashSet<RotationCell>();
-            if (showMechanics && level?.initialBoard != null)
+            if (showMechanics)
             {
-                foreach (var b in level.initialBoard)
+                var seeded = Enumerable.Empty<RotationInitialBoardCell>();
+                if (phaseIndex == 0 && level?.initialBoard != null) seeded = seeded.Concat(level.initialBoard);
+                if (phaseSpawnBoard != null) seeded = seeded.Concat(phaseSpawnBoard);
+                foreach (var b in seeded)
                 {
                     var disp = RotateCell(b.Position, axisTurn);
                     initMap[disp] = b;
                     if (initialShaft.Contains(b.Position)) conflictInitDisplay.Add(disp);
-                    if (b.crate && mines.Length > 0 && !mines.Any(m => Math.Max(Math.Abs(b.x - m.x), Math.Abs(b.y - m.y)) <= m.radius))
+                    if (b.crate
+                        && !allLevelMines.Any(m => Math.Max(Math.Abs(b.x - m.x), Math.Abs(b.y - m.y)) <= m.radius)
+                        && !allLevelLasers.Any(ls => ((ls.kind == "h" || ls.kind == "cross") && ls.y == b.y)
+                            || ((ls.kind == "v" || ls.kind == "cross") && ls.x == b.x)))
                         uncoveredCrateDisplay.Add(disp);
                 }
             }
 
             bool axisEditing = activeTool == RotationCanvasTool.Axis;
             bool mineEditing = activeTool == RotationCanvasTool.Mine;
+            bool laserEditing = activeTool == RotationCanvasTool.Laser;
 
             for (int row = 0; row < 13; row++) for (int col = 0; col < 13; col++)
             {
@@ -1180,21 +1394,30 @@ namespace Rotation.LevelEditor
                         EditorGUI.DrawRect(new Rect(tile.x + 2, tile.y + 2, size - 4, size - 4), new Color(1, .15f, .15f, .55f));
                 }
 
-                // 2. Mine blast zone tint
+                // 2. Mine blast zone & laser beam line tints
                 if (blastSet.Contains(c))
                     EditorGUI.DrawRect(new Rect(tile.x + 1, tile.y + 1, size - 2, size - 2),
                         new Color(1f, .52f, .10f, mineEditing ? .26f : .14f));
+                if (laserBeamSet.Contains(c))
+                    EditorGUI.DrawRect(new Rect(tile.x + 1, tile.y + 1, size - 2, size - 2),
+                        new Color(.35f, .92f, 1f, laserEditing ? .24f : .12f));
 
                 // 3. Shaft cell
                 if (center)
                 {
                     var sp = c.x == 0 && c.y == 0 && sprites.Pivot != null ? sprites.Pivot : sprites.AxisArm;
                     DrawTileSprite(tile, sp, new Color(.88f, .74f, .44f), 2f, 1f);
+                    if (c.x == 0 && c.y == 0 && showMechanics && sprites.AxisLock != null && level != null)
+                    {
+                        var curPh = phaseIndex >= 0 && phaseIndex < (level.phases?.Length ?? 0) ? level.phases[phaseIndex] : null;
+                        bool lockedPreview = level.lockTorqueDrops > 0 || curPh != null && (curPh.torqueMode == "locked" || curPh.lockTorqueDrops > 0);
+                        if (lockedPreview) DrawTileSprite(tile, sprites.AxisLock, Color.white, size * .08f, 1f);
+                    }
                     if (inOutline && initialShaft.Contains(c))
                         EditorGUI.DrawRect(new Rect(tile.x + 2, tile.y + 2, size - 4, size - 4), new Color(1, .15f, .15f, .55f));
                 }
 
-                // 4. Pre-placed initialBoard blocks (rotated with axisTurn)
+                // 4. Pre-placed initialBoard / spawnBoard blocks (rotated with axisTurn)
                 if (initMap.TryGetValue(c, out var initCell))
                 {
                     var sp = sprites.ResolveInitial(initCell);
@@ -1203,13 +1426,44 @@ namespace Rotation.LevelEditor
                         : initCell.color == "cement" ? new Color(.48f, .53f, .60f)
                         : new Color(.95f, .75f, .25f);
                     DrawTileSprite(tile, sp, fallback, 2.5f, 1f);
+                    if (initCell.ice > 0)
+                    {
+                        var iceSp = initCell.ice >= 2 ? sprites.Ice2 : sprites.Ice1;
+                        if (iceSp != null) DrawTileSprite(tile, iceSp, new Color(.62f, .93f, 1f, .4f), 1.5f, 1f);
+                        else
+                        {
+                            EditorGUI.DrawRect(new Rect(tile.x + 2, tile.y + 2, size - 4, size - 4),
+                                new Color(.62f, .93f, 1f, initCell.ice >= 2 ? .42f : .26f));
+                            DrawBorder(new Rect(tile.x + 1.5f, tile.y + 1.5f, size - 3f, size - 3f),
+                                new Color(.72f, .96f, 1f, .95f), initCell.ice >= 2 ? 2.2f : 1.4f);
+                        }
+                        GUI.Label(new Rect(tile.x, tile.y, tile.width - 2, tile.height - 1), "冰" + initCell.ice, BadgeStyle);
+                    }
                     if (conflictInitDisplay.Contains(c))
                         EditorGUI.DrawRect(new Rect(tile.x + 2, tile.y + 2, size - 4, size - 4), new Color(1, .12f, .12f, .55f));
                     if (uncoveredCrateDisplay.Contains(c))
                         DrawBorder(tile, new Color(1f, .2f, .2f, .98f), 2.5f);
                 }
 
-                // 5. Mine badge on top
+                // 5. Laser brick badge
+                if (laserMap.TryGetValue(c, out var laser))
+                {
+                    var lsSp = laser.kind == "cross" ? sprites.Laser : sprites.LaserHorizontal ?? sprites.Laser;
+                    DrawTileSprite(tile, lsSp, new Color(.25f, .95f, 1f), 2f, 1f);
+                    if (laser.ice > 0)
+                    {
+                        var iceSp = laser.ice >= 2 ? sprites.Ice2 : sprites.Ice1;
+                        if (iceSp != null) DrawTileSprite(tile, iceSp, new Color(.62f, .93f, 1f, .4f), 1.5f, 1f);
+                        else DrawBorder(new Rect(tile.x + 1.5f, tile.y + 1.5f, size - 3f, size - 3f), new Color(.72f, .96f, 1f, .95f), 1.8f);
+                    }
+                    if (conflictLaserDisplay.Contains(c))
+                        EditorGUI.DrawRect(new Rect(tile.x + 2, tile.y + 2, size - 4, size - 4), new Color(1, .12f, .12f, .55f));
+                    string kindTag = laser.kind == "h" ? "横" : laser.kind == "v" ? "竖" : "十";
+                    if (laser.ice > 0) kindTag += "·冰" + laser.ice;
+                    GUI.Label(new Rect(tile.x, tile.y, tile.width - 2, tile.height - 1), kindTag, BadgeStyle);
+                }
+
+                // 6. Mine badge on top
                 if (mineMap.TryGetValue(c, out var mine))
                 {
                     DrawTileSprite(tile, sprites.Mine, new Color(1f, .32f, .18f), 3f, 1f);
@@ -1219,7 +1473,7 @@ namespace Rotation.LevelEditor
                     GUI.Label(new Rect(tile.x, tile.y, tile.width - 2, tile.height - 1), span + "×" + span, BadgeStyle);
                 }
 
-                // 6. Outline border lines on top so silhouette stays crisp
+                // 7. Outline border lines on top so silhouette stays crisp
                 if (inOutline && !center)
                 {
                     Color line = new Color(.7f, .95f, 1f);
@@ -1255,17 +1509,6 @@ namespace Rotation.LevelEditor
             var r = c;
             for (int i = 0; i < (turns % 4 + 4) % 4; i++) r = new RotationCell(-r.y, r.x);
             return r;
-        }
-
-        private static Color SkyBackdropColor(int skyTheme)
-        {
-            switch (skyTheme)
-            {
-                case 1: return new Color(.18f, .11f, .10f);
-                case 2: return new Color(.13f, .09f, .19f);
-                case 3: return new Color(.06f, .08f, .15f);
-                default: return new Color(.08f, .12f, .17f);
-            }
         }
 
         private static void DrawTileSprite(Rect tile, Sprite sprite, Color fallback, float pad, float alpha)

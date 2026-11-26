@@ -193,12 +193,49 @@ namespace Rotation.Battle
         public bool IsOnboardingProtected => UsesOnboardingLevels && !IsTutorial && !itemDemonstration && !deadlockProbe
             && state.levelIndex >= 0 && state.levelIndex < OnboardingLevelCount;
 
-        public bool IsBoardTorqueLocked => (UsesOnboardingLevels && !IsTutorial && !itemDemonstration && state.levelIndex == 0)
-            || (!IsTutorial && !itemDemonstration && CurrentLevel.lockTorqueDrops > 0 && state.dropsUsed < CurrentLevel.lockTorqueDrops);
-        public int LockedTorqueDropsRemaining => !IsTutorial && !itemDemonstration && CurrentLevel.lockTorqueDrops > 0
-            ? Math.Max(0, CurrentLevel.lockTorqueDrops - state.dropsUsed) : 0;
-        public bool IsBoardCwOnly => !IsTutorial && !itemDemonstration && CurrentLevel.IsCwOnly;
+        private string EffectivePhaseTorqueMode => IsTutorial || itemDemonstration ? string.Empty : CurrentLevel.EffectiveTorqueMode(state.phaseIndex);
+
+        public int LockedTorqueDropsRemaining
+        {
+            get
+            {
+                if (IsTutorial || itemDemonstration) return 0;
+                int levelLeft = CurrentLevel.lockTorqueDrops > 0 ? Math.Max(0, CurrentLevel.lockTorqueDrops - state.dropsUsed) : 0;
+                int phaseDrops = Math.Max(0, state.dropsUsed - state.phaseStartDrops);
+                int phaseLeft = CurrentPhase.lockTorqueDrops > 0 ? Math.Max(0, CurrentPhase.lockTorqueDrops - phaseDrops) : 0;
+                return Math.Max(levelLeft, phaseLeft);
+            }
+        }
+
+        public int LockedTorqueDropsTotal
+        {
+            get
+            {
+                if (IsTutorial || itemDemonstration) return 0;
+                int levelLeft = CurrentLevel.lockTorqueDrops > 0 ? Math.Max(0, CurrentLevel.lockTorqueDrops - state.dropsUsed) : 0;
+                int phaseDrops = Math.Max(0, state.dropsUsed - state.phaseStartDrops);
+                int phaseLeft = CurrentPhase.lockTorqueDrops > 0 ? Math.Max(0, CurrentPhase.lockTorqueDrops - phaseDrops) : 0;
+                if (levelLeft <= 0 && phaseLeft <= 0) return 0;
+                return levelLeft >= phaseLeft ? CurrentLevel.lockTorqueDrops : CurrentPhase.lockTorqueDrops;
+            }
+        }
+
+        public bool IsBoardTorqueLocked => EffectivePhaseTorqueMode == "locked"
+            || LockedTorqueDropsRemaining > 0;
+        public bool IsBoardCwOnly => EffectivePhaseTorqueMode == "cwOnly";
+        public bool IsBoardCcwOnly => EffectivePhaseTorqueMode == "ccwOnly";
+
+        internal int ResolveTorqueDirection(double meanX)
+        {
+            if (Math.Abs(meanX) < rules.TorqueThreshold) return 0;
+            if (IsBoardCwOnly) return -1;
+            if (IsBoardCcwOnly) return 1;
+            return meanX >= rules.TorqueThreshold ? -1 : 1;
+        }
+
         public int LevelSkyTheme => IsTutorial ? 0 : CurrentLevel.skyTheme;
+        public string LevelSkyTopColor => IsTutorial ? string.Empty : CurrentLevel.skyTopColor;
+        public string LevelSkyBottomColor => IsTutorial ? string.Empty : CurrentLevel.skyBottomColor;
         public string LevelDisplayName => IsTutorial ? TutorialLevel.name : CurrentLevel.name;
         public string DebutBannerMessage
         {
@@ -209,13 +246,19 @@ namespace Rotation.Battle
                 {
                     case "sp-06-bar": return "金色横杆会跟着一起旋转，放两侧试试转动它！";
                     case "sp-07-l-hook": return "左侧已预置残局，借偏心旋转或3色连消快速清场！";
-                    case "sp-08-wings": return "宽桥配T型轴：注意两侧力矩，稳住平衡逐段填满！";
-                    case "sp-09-bowl-water": return "新方块【水玻璃】：落地会自动滑进缝隙填平空位！";
-                    case "sp-12-duck": return "本关去掉S/Z方块，每5步赠送一颗【1×1补洞小豆】！";
-                    case "sp-13-mines": return "方块贴近【引爆雷】，立刻3×3炸碎周围障碍并点亮进度！";
+                    case "sp-08-wings": return "新机关【引爆雷】：方块贴近立刻3×3炸碎木箱并点亮进度！";
+                    case "sp-09-bowl-water": return "新方块【水玻璃】：落地自动滑进缝隙，途经水玻璃一并带动！";
+                    case "sp-10-ring": return "【水雷联动】：旋转或让水玻璃顺缝滑入，引爆深处地雷！";
+                    case "sp-12-duck": return "本关去掉S/Z方块，每5步送【1×1补洞小豆】，配双雷爽消！";
+                    case "sp-13-mines": return "【连环引爆雷】：左右双雷各自接力连爆，分批轰开木箱！";
+                    case "sp-14-water-mines": return "新机关【单向激光砖】：紧贴射出横竖光束，随旋转改变朝向！";
                     case "sp-15-lock-torque": return "轴心已上锁：前5步稳稳打底，第6步自动破锁旋转！";
+                    case "sp-16-rocket" when CurrentLevel.phases.Length > 1: return "【二阶段开启】：打穿底座展开箭体，迎接多阶段挑战！";
                     case "sp-17-cement-water": return "【水泥块】不可消除但可占格，巧用【水玻璃】绕过它！";
                     case "sp-18-windmill": return "【单向风车轴】：无论偏左或偏右，一律顺时针转90°！";
+                    case "after-hours-21-mushroom" when CurrentLevel.phases.Length > 1: return "【三阶段 · 冰封破壳】：过阶段冲击波直接震碎外圈冰壳解冻彩块！";
+                    case "after-hours-26-butterfly" when CurrentLevel.phases.Length > 1: return "【十字激光砖】：升级十字双向光束，紧贴瞬间横扫全盘！";
+                    case "after-hours-31-paper-plane" when CurrentLevel.phases.Length > 1: return "【正反变向风车】：留意各阶段转轴光晕，顺时针与逆时针交替切换！";
                     default: return string.Empty;
                 }
             }
@@ -278,7 +321,7 @@ namespace Rotation.Battle
                 var hint = GetPlacementHint();
                 if (state.levelIndex == 0 && state.dropsUsed < 2 && hint.Valid)
                     return hint.NeedsRotation ? RotationOnboardingCoach.RotatePiece
-                        : state.dropsUsed == 0 && !hint.IsAligned ? RotationOnboardingCoach.AlignBestSpot
+                        : !hint.IsAligned ? RotationOnboardingCoach.AlignBestSpot
                         : RotationOnboardingCoach.None;
                 if (state.levelIndex == 1 && onboardingTurnedLevel != 1 && state.dropsUsed < 2 && hint.Valid && !hint.IsAligned)
                     return hint.NeedsRotation ? RotationOnboardingCoach.RotatePiece : RotationOnboardingCoach.TorqueTurn;
@@ -544,63 +587,102 @@ namespace Rotation.Battle
             switch (state.levelIndex)
             {
                 case 0:
-                    // Level 1: Learn manual piece rotation. Pre-seed 7 bottom/side shelf cells;
-                    // Piece 1 ("I") & Piece 2 ("I") rotate vertical onto x=-2 and x=2 shelves, Piece 3 ("T") caps top!
-                    foreach (var p in new[] {
-                        new RotationCell(-2, -1), new RotationCell(-1, -1), new RotationCell(0, -1),
-                        new RotationCell(1, -1), new RotationCell(2, -1),
-                        new RotationCell(-1, 0), new RotationCell(1, 0) })
+                    // Level 1: Unlock eccentric board rotation while teaching manual piece rotation.
+                    // Pre-seed 16 cells of the 5x5 ring, leaving symmetric 1x4 side slots (-2,-1..2) and (2,-1..2):
+                    // rotating Piece 1 ("I") vertical into a side slot spins the board 90° and brings the other
+                    // 1x4 slot flat onto y=2 so Piece 2 ("I") clears all 24 targets smoothly.
+                    foreach (var c in CurrentPhase.cells)
                     {
-                        if (target.Contains(p)) AddBoardCell(p.x, p.y, p.x <= 0 ? "L" : "J");
+                        if ((c.x == -2 || c.x == 2) && c.y >= -1 && c.y <= 2) continue;
+                        AddBoardCell(c.x, c.y, (c.x + c.y + 4) % 2 == 0 ? "L" : "J");
                     }
                     SetActivePiece("I", "I");
                     state.next = "I";
                     state.nextColor = null;
                     state.bag.Clear();
-                    state.bag.AddRange(new[] { "T", "O", "L", "J" });
+                    state.bag.AddRange(new[] { "O", "T", "L", "J" });
                     break;
 
                 case 1:
-                    // Level 2: Learn eccentric board torque spin! Pre-seed 5x5 except open right column
-                    // (2,-1..2) and roofed left column (-2,-2..1 under (-2,2)).
-                    var rightOpen = new HashSet<RotationCell>
-                        { new RotationCell(2, -1), new RotationCell(2, 0), new RotationCell(2, 1), new RotationCell(2, 2) };
-                    var leftRoofed = new HashSet<RotationCell>
-                        { new RotationCell(-2, -2), new RotationCell(-2, -1), new RotationCell(-2, 0), new RotationCell(-2, 1) };
-                    if (rightOpen.IsSubsetOf(target) && leftRoofed.IsSubsetOf(target))
+                    // Level 2: Learn eccentric board torque spin!
+                    if (target.Contains(new RotationCell(-2, 3)) && target.Contains(new RotationCell(0, -2)))
                     {
+                        // Heart (26 cells): pre-seed the pre-image (under 90° CW turn) of Heart minus top-left 2x2 lobe
+                        // (-2..-1, 2..3), plus floor support (2, -1) -> (1, -2), leaving right 2x2 slot (1..2, 0..1) open.
+                        // Dropping Piece 1 ("O") at x=1 gives meanX = 1.5 >= TorqueThreshold (1.0), spinning 90° CW so
+                        // Piece 2 ("O") at x=-2 completes all 26 Heart cells cleanly in 2 drops!
+                        var topLeftLobe = new HashSet<RotationCell>
+                            { new RotationCell(-2, 2), new RotationCell(-1, 2), new RotationCell(-2, 3), new RotationCell(-1, 3) };
+                        var rightSlot = new HashSet<RotationCell>
+                            { new RotationCell(1, 0), new RotationCell(2, 0), new RotationCell(1, 1), new RotationCell(2, 1) };
                         foreach (var c in CurrentPhase.cells)
                         {
-                            if (rightOpen.Contains(c) || leftRoofed.Contains(c)) continue;
-                            AddBoardCell(c.x, c.y, (c.x + c.y) % 2 == 0 ? "L" : "T");
+                            if (topLeftLobe.Contains(c)) continue;
+                            var pre = new RotationCell(-c.y, c.x);
+                            if (rightSlot.Contains(pre)) continue;
+                            string col = (c.x >= 0 && c.y <= 0) ? "L" : ((c.x + c.y + 8) % 2 == 0 ? "T" : "J");
+                            AddBoardCell(pre.x, pre.y, col);
                         }
-                        SetActivePiece("I", "I");
-                        state.next = "I";
+                        AddBoardCell(2, -1, "L");
+                        SetActivePiece("O", "O");
+                        state.next = "O";
                         state.nextColor = null;
                         state.bag.Clear();
-                        state.bag.AddRange(new[] { "O", "T", "L", "J" });
+                        state.bag.AddRange(new[] { "I", "T", "L", "J" });
+                    }
+                    else
+                    {
+                        var rightOpen = new HashSet<RotationCell>
+                            { new RotationCell(2, -1), new RotationCell(2, 0), new RotationCell(2, 1), new RotationCell(2, 2) };
+                        var leftRoofed = new HashSet<RotationCell>
+                            { new RotationCell(-2, -2), new RotationCell(-2, -1), new RotationCell(-2, 0), new RotationCell(-2, 1) };
+                        if (rightOpen.IsSubsetOf(target) && leftRoofed.IsSubsetOf(target))
+                        {
+                            foreach (var c in CurrentPhase.cells)
+                            {
+                                if (rightOpen.Contains(c) || leftRoofed.Contains(c)) continue;
+                                AddBoardCell(c.x, c.y, (c.x + c.y) % 2 == 0 ? "L" : "T");
+                            }
+                            SetActivePiece("I", "I");
+                            state.next = "I";
+                            state.nextColor = null;
+                            state.bag.Clear();
+                            state.bag.AddRange(new[] { "O", "T", "L", "J" });
+                        }
                     }
                     break;
 
                 case 2:
                     // Level 3: Bomb clears eight yellow blocks outside the outline without crediting targets.
-                    // Leave one reachable 2x2 gap so the next O placement visibly fills all 24 targets.
+                    // On Cut Gem (27 cells), leave upper-right facet {(1,2),(2,2),(2,1),(3,1)} open so all 23 inner
+                    // cells stay stationary during Bomb compaction, then one "Z" drop at x=2 clears all 27/27!
+                    bool isGem = target.Contains(new RotationCell(0, -3));
                     string[] l3Colors = { "L", "J", "T", "I" };
                     int l3Idx = 0;
                     foreach (var p in CurrentPhase.cells)
                     {
-                        if (p.x >= 1 && p.x <= 2 && p.y >= 1 && p.y <= 2) continue;
+                        bool leaveEmpty = isGem
+                            ? ((p.y == 2 && p.x >= 1 && p.x <= 2) || (p.y == 1 && p.x >= 2 && p.x <= 3))
+                            : (p.x >= 1 && p.x <= 2 && p.y >= 1 && p.y <= 2);
+                        if (leaveEmpty) continue;
                         AddBoardCell(p.x, p.y, l3Colors[l3Idx++ % l3Colors.Length]);
                     }
-                    foreach (var p in new[] {
-                        new RotationCell(-3, -1), new RotationCell(-3, 0),
-                        new RotationCell(-3, 1), new RotationCell(-3, 2),
-                        new RotationCell(3, -1), new RotationCell(3, 0),
-                        new RotationCell(3, 1), new RotationCell(3, 2) })
+                    var l3Outside = isGem
+                        ? new[] {
+                            new RotationCell(-4, 0), new RotationCell(-4, 1),
+                            new RotationCell(-3, 2), new RotationCell(-3, -1),
+                            new RotationCell(4, 0), new RotationCell(4, 1),
+                            new RotationCell(3, 2), new RotationCell(3, -1) }
+                        : new[] {
+                            new RotationCell(-3, -1), new RotationCell(-3, 0),
+                            new RotationCell(-3, 1), new RotationCell(-3, 2),
+                            new RotationCell(3, -1), new RotationCell(3, 0),
+                            new RotationCell(3, 1), new RotationCell(3, 2) };
+                    foreach (var p in l3Outside)
                     {
-                        AddBoardCell(p.x, p.y, "O");
+                        if (!target.Contains(p)) AddBoardCell(p.x, p.y, "O");
                     }
-                    SetActivePiece("O", "O");
+                    SetActivePiece(isGem ? "Z" : "O", "O");
                     state.next = "L";
                     state.nextColor = null;
                     state.bag.Clear();
@@ -609,51 +691,74 @@ namespace Rotation.Battle
                     break;
 
                 case 3:
-                    // Level 4: Debut of [Trim / 铲除] (10006). Seed a 17-cell compact cradle inside the 5x5
-                    // contour plus 8 obvious overhang blocks outside the dashed contour!
+                    // Level 4: Debut of [Trim / 铲除] (10006). Seed 18 lower/middle cells of Mini Crown (26 cells)
+                    // plus 8 obvious overhang blocks strictly outside the dashed contour!
                     string[] l4InnerColors = { "T", "J", "L", "I" };
                     int l4Idx = 0;
-                    for (int y = -2; y <= 0; y++)
-                        for (int x = -2; x <= 2; x++)
-                        {
-                            if (x == 0 && y == 0) continue;
-                            if (target.Contains(new RotationCell(x, y)))
-                                AddBoardCell(x, y, l4InnerColors[l4Idx++ % l4InnerColors.Length]);
-                        }
-                    foreach (var p in new[] { new RotationCell(-1, 1), new RotationCell(0, 1), new RotationCell(1, 1) })
-                    {
-                        if (target.Contains(p)) AddBoardCell(p.x, p.y, l4InnerColors[l4Idx++ % l4InnerColors.Length]);
-                    }
-                    int addedOutside = 0;
                     string[] trimColors = { "S", "L", "Z", "O" };
-                    for (int r = 3; r <= 4 && addedOutside < 8; r++)
+                    if (target.Contains(new RotationCell(-3, 3)))
                     {
-                        foreach (var p in new[] {
-                            new RotationCell(-r, 0), new RotationCell(r, 0),
-                            new RotationCell(-r, 1), new RotationCell(r, 1),
-                            new RotationCell(-r, -1), new RotationCell(r, -1),
-                            new RotationCell(0, -r), new RotationCell(1, -r) })
+                        foreach (var c in CurrentPhase.cells)
                         {
-                            if (addedOutside >= 8) break;
+                            if (c.y <= 1)
+                                AddBoardCell(c.x, c.y, l4InnerColors[l4Idx++ % l4InnerColors.Length]);
+                        }
+                        int addedCrownOut = 0;
+                        foreach (var p in new[] {
+                            new RotationCell(-4, 0), new RotationCell(4, 0),
+                            new RotationCell(-4, 1), new RotationCell(4, 1),
+                            new RotationCell(-3, -1), new RotationCell(3, -1),
+                            new RotationCell(-1, -2), new RotationCell(1, -2) })
+                        {
                             if (!target.Contains(p))
                             {
-                                AddBoardCell(p.x, p.y, trimColors[addedOutside % trimColors.Length]);
-                                addedOutside++;
+                                AddBoardCell(p.x, p.y, trimColors[addedCrownOut % trimColors.Length]);
+                                addedCrownOut++;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        for (int y = -2; y <= 0; y++)
+                            for (int x = -2; x <= 2; x++)
+                            {
+                                if (x == 0 && y == 0) continue;
+                                if (target.Contains(new RotationCell(x, y)))
+                                    AddBoardCell(x, y, l4InnerColors[l4Idx++ % l4InnerColors.Length]);
+                            }
+                        foreach (var p in new[] { new RotationCell(-1, 1), new RotationCell(0, 1), new RotationCell(1, 1) })
+                        {
+                            if (target.Contains(p)) AddBoardCell(p.x, p.y, l4InnerColors[l4Idx++ % l4InnerColors.Length]);
+                        }
+                        int addedOutside = 0;
+                        for (int r = 3; r <= 4 && addedOutside < 8; r++)
+                        {
+                            foreach (var p in new[] {
+                                new RotationCell(-r, 0), new RotationCell(r, 0),
+                                new RotationCell(-r, 1), new RotationCell(r, 1),
+                                new RotationCell(-r, -1), new RotationCell(r, -1),
+                                new RotationCell(0, -r), new RotationCell(1, -r) })
+                            {
+                                if (addedOutside >= 8) break;
+                                if (!target.Contains(p))
+                                {
+                                    AddBoardCell(p.x, p.y, trimColors[addedOutside % trimColors.Length]);
+                                    addedOutside++;
+                                }
                             }
                         }
                     }
                     SetActivePiece("L", "L");
-                    state.next = "L";
+                    state.next = "J";
                     state.nextColor = null;
                     state.bag.Clear();
-                    state.bag.AddRange(new[] { "J", "I", "O", "T" });
+                    state.bag.AddRange(new[] { "L", "I", "O", "T" });
                     EnsureCurrentFitsAfterSeed();
                     break;
 
                 case 4:
-                    // Level 5: Debut of [Spread / 补充] (10008). Seed 5 inner core cells around the pivot so
-                    // tapping Spread visibly blooms 14 new blocks outward (filling 19/24 of the 5x5 contour)
-                    // and leaves just the flat top row y=2 for a 2-drop full clear!
+                    // Level 5: Debut of [Spread / 补充] (10008). Seed 5 inner core cells around the pivot inside
+                    // Four-Leaf Clover (26 cells) so tapping Spread blooms 14 new blocks outward cleanly!
                     string[] coreColors = { "I", "O", "T", "L", "J" };
                     int coreIdx = 0;
                     foreach (var p in new[] {

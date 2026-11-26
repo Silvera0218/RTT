@@ -51,7 +51,7 @@ namespace Rotation.Battle
         {
             get
             {
-                if (IsTutorial || state.levelIndex < OnboardingLevelCount || CurrentLevel.phases.Length != 1
+                if (IsTutorial || state.levelIndex < OnboardingLevelCount
                     || state.clearedTargetIndices == null || state.clearedTargetIndices.Count == 0)
                     return Array.Empty<RotationCell>();
                 EnsureTargets();
@@ -89,14 +89,30 @@ namespace Rotation.Battle
             if (!IsTutorial && state.clearedTargetIndices.Count == CurrentPhase.cells.Length
                 && state.phaseIndex + 1 < CurrentLevel.phases.Length) pendingPhase = state.phaseIndex + 1;
         }
-        private void ApplyTargetPhase()
+        private bool ApplyTargetPhase()
         {
-            if (pendingPhase < 0 || IsTutorial || state.status != RotationRunStatus.Playing) return;
+            if (pendingPhase < 0 || IsTutorial || state.status != RotationRunStatus.Playing) return false;
+            var previousDeck = CurrentLevel.EffectiveDeck(state.phaseIndex);
+            var before = state.board.Select(c => c.Clone()).ToArray();
             state.phaseIndex = pendingPhase; pendingPhase = -1;
+            state.phaseStartDrops = state.dropsUsed;
             state.clearedTargetIndices.Clear();
             state.triggeredMines?.Clear();
-            InvalidateTargets(); UpdateIds();
-            Emit(RotationBattleEventKind.Phase, state.board);
+            bool needsSettle = false;
+            for (int i = 0; i < state.board.Count; i++)
+            {
+                var c = state.board[i];
+                if (c.ice > 0)
+                {
+                    c.ice--;
+                    if (c.ice == 0 && !c.IsCement && !c.IsCrate) needsSettle = true;
+                }
+            }
+            SeedPhaseLasersAndBoard(CurrentPhase, ref needsSettle);
+            RefreshDeckOnPhaseTransition(previousDeck, CurrentLevel.EffectiveDeck(state.phaseIndex));
+            InvalidateTargets(); InvalidateLasers(); UpdateIds();
+            Emit(RotationBattleEventKind.Phase, before);
+            return needsSettle;
         }
         private static bool TargetsFinished(RotationRunState saved, RotationLevelConfig level)
             => saved.legacyVictory || saved.phaseIndex == level.phases.Length - 1
@@ -130,6 +146,20 @@ namespace Rotation.Battle
             return BuildLevelStart(state, state.levelIndex, false);
         }
         // Pure candidate construction: same input produces the same state, including rewards/random stream.
+        internal RotationRunState MigrateAppendedLevels(RotationRunState source)
+        {
+            var result = source.Clone();
+            if (result.tutorialStep == RotationTutorialStep.None && result.status == RotationRunStatus.Won)
+            {
+                var worker = new RotationBattleSimulation(levels, rules, catalog) { state = result };
+                result.status = RotationRunStatus.LevelComplete;
+                result.legacyVictory = false;
+                worker.AdvanceLevel();
+            }
+            ValidateState(result);
+            return result;
+        }
+
         internal RotationRunState BuildLevelStart(RotationRunState origin, int index, bool grantEntryReward)
         {
             var worker = new RotationBattleSimulation(levels, rules, catalog);

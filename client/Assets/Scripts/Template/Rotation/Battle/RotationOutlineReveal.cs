@@ -159,6 +159,8 @@ namespace Rotation.Battle
                 (byte)Mathf.RoundToInt(Mathf.Clamp01(ring) * 255f));
         }
 
+        internal static void EnsureLutWarm() => _ = LutTexture;
+
         internal void Prewarm(int maxOutlineRuns)
         {
             _ = LutTexture;

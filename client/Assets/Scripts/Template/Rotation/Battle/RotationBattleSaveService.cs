@@ -100,6 +100,7 @@ namespace Rotation.Battle
         private readonly RotationBattleSimulation validator;
         private readonly RotationBattleSimulation previousValidator;
         private readonly RotationLevelDocument previousLevels, currentLevels;
+        private readonly RotationLevelDocument migrationLevels;
         private readonly string previousConfigHash, previousV1Hash, previousV1OlderHash;
         private readonly RotationBattleSimulation ordinary4Validator;
         private readonly RotationLevelDocument ordinary4Levels;
@@ -112,7 +113,7 @@ namespace Rotation.Battle
         private const string Ordinary5LevelHash = "7bf2dea6835d097a3ad72813a2582ade75605866d83dda8ec87490ae2cf81145";
         private const string Ordinary5ConfigHash = "91c26c113e8d29c9e04cfce4e79bc28591ffcf3cef1e111a92a3841cb3c3ddef";
         // Exact source/destination documents for the reviewed 2026-11-18 level update.
-        // Hash RotationLevelJson.Serialize: Unity JsonUtility pretty JSON plus the trailing LF.
+        // Hash gameplay JSON with historical formatting and no custom background colors.
         // Compact/escaped JSON from a test serializer is not the persisted configHash format.
         private const string PreviousLevelHash = "e4abb76995e91a3da3a06fe4ea46a6f35d4373862c7250156b7481506aeb0550";
         private const string UpdatedLevelHash = "6685752ef43b4fcfdcaa9a762fe92a545b05f3dd8ba4b1bde0ff659aaf299c14";
@@ -120,6 +121,18 @@ namespace Rotation.Battle
         private const string SinglePhaseLevelHash = "79378fde61c0c0150326fd3e32ac932a1e6f81f10f2338ee8e66ead019b5bf1c";
         private const string ShortOnboardingLevelHash = "5db255ac225a83ef28aa60f669d1cde53eb9360d6351db79c492eb33b51f5e43";
         private const string CrateMineFixLevelHash = "b13a0518b5ac96d9cb90f32701c75049b5f035078b4185bbd837fb62eea06806";
+        private const string FortyLevelHash = "9e2dbd77aa050c6f4bc756f5e7be1250266efca639248fe0e953a8477c1dbb3a";
+        private const string TunedFortyLevelHash = "8666224e4a3014d6771b6d1656ab7226ccb388e267c54ba401d3ae4c719f2acd";
+        private const string MultiStageFortyLevelHash = "db8cdb7c19e00421d738c99ffb8a16a271b037edaf86f3981cd6f16521ef0b6a";
+        private const string MidgameRedesignFortyLevelHash = "07bb4f80c9162d4e2549c63349937d28cf8fd637fb749bdf2648d52aaa03ec94";
+        private const string ContourRedesignFortyLevelHash = "ff342ef85a76a50a44bcd1dac6e54428de055bf41d2bc3f101f647f43cdb462d";
+        private const string BeforeMineTuningLevelHash = "ac1fc6c07cde41536515f476daabb3cf6a0473e2cc40d0def38ab97bb5b1a982";
+        private readonly RotationBattleSaveService beforeMineTuning;
+        private readonly RotationBattleSaveService beforeContourRedesign;
+        private readonly RotationBattleSaveService beforeMidgameRedesign;
+        private readonly RotationBattleSaveService beforeMultiStage;
+        private readonly RotationBattleSaveService beforeTuning;
+        private readonly RotationBattleSaveService twentyLevelSource;
         private readonly RotationBattleSaveService preCrateMineFixSource;
         private readonly RotationBattleSaveService preShortOnboardingSource;
         private readonly RotationBattleSaveService preSinglePhaseSource;
@@ -139,7 +152,9 @@ namespace Rotation.Battle
             RotationLevelDocument previousLevels = null, RotationLevelDocument ordinary4Levels = null,
             RotationLevelDocument ordinary5Levels = null, RotationLevelDocument preOnboardingLevels = null,
             RotationLevelDocument preSinglePhaseLevels = null, RotationLevelDocument preShortOnboardingLevels = null,
-            RotationLevelDocument preCrateMineFixLevels = null)
+            RotationLevelDocument preCrateMineFixLevels = null, RotationLevelDocument originalAfterHours = null,
+            RotationLevelDocument originalSingle16To40 = null, RotationLevelDocument originalMidgame1To15 = null,
+            RotationLevelDocument preContourRedesign40 = null, RotationLevelDocument preMineTuning40 = null)
         {
             this.store = store ?? throw new ArgumentNullException(nameof(store));
             metadataRoot = fixedAccountKey + ".Rotation.1003.Battle.v1.";
@@ -147,15 +162,82 @@ namespace Rotation.Battle
             tutorialCompletedKey = key + "TutorialCompletedV1";
             this.tutorial = tutorial;
             key += tutorial ? "TutorialV1." : "TargetsV2.";
-            validator = RotationBattleSimulation.CreateSaveValidator(levels.Clone(), rules, catalog);
-            string levelValues = RotationLevelJson.Serialize(levels);
+            migrationLevels = levels.Clone();
+            validator = RotationBattleSimulation.CreateSaveValidator(migrationLevels, rules, catalog);
+            string levelValues = RotationLevelJson.SerializeForGameplay(levels);
             legacyHash = Hash(levelValues + "\n" + "v5-ordinary-6" + "\n" + ruleValues);
             previousLegacyHash = Hash(levelValues + "\n" + "v5-ordinary-5" + "\n" + ruleValues);
             configHash = Hash(levelValues + "\n" + RotationBattleRules.Revision + "\n" + ruleValues);
-            if (preCrateMineFixLevels != null)
+            if (preMineTuning40 != null)
+            {
+                if (Hash(levelValues) != ContourRedesignFortyLevelHash
+                    || Hash(RotationLevelJson.SerializeForGameplay(preMineTuning40)) != BeforeMineTuningLevelHash)
+                    throw new FormatException("雷区调整配置与登记版本不符。");
+                beforeMineTuning = new RotationBattleSaveService(store, fixedAccountKey, preMineTuning40, rules, ruleValues,
+                    catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels, preOnboardingLevels,
+                    preSinglePhaseLevels, preShortOnboardingLevels, preCrateMineFixLevels, originalAfterHours,
+                    originalSingle16To40, originalMidgame1To15, preContourRedesign40);
+            }
+            else if (preContourRedesign40 != null)
+            {
+                if (Hash(levelValues) != ContourRedesignFortyLevelHash && Hash(levelValues) != BeforeMineTuningLevelHash
+                    || preContourRedesign40.levels == null
+                    || preContourRedesign40.levels.Length != 40
+                    || Hash(RotationLevelJson.SerializeForGameplay(preContourRedesign40)) != MidgameRedesignFortyLevelHash)
+                    throw new FormatException("全40关轮廓焕新配置与登记版本不符。");
+                beforeContourRedesign = new RotationBattleSaveService(store, fixedAccountKey, preContourRedesign40, rules, ruleValues,
+                    catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels, preOnboardingLevels,
+                    preSinglePhaseLevels, preShortOnboardingLevels, preCrateMineFixLevels, originalAfterHours,
+                    originalSingle16To40, originalMidgame1To15);
+            }
+            else if (originalMidgame1To15 != null)
+            {
+                if (Hash(levelValues) != MidgameRedesignFortyLevelHash || originalMidgame1To15.levels.Length != 15)
+                    throw new FormatException("前中期节奏改版1～15关配置与登记版本不符。");
+                var previous = new RotationLevelDocument
+                {
+                    version = levels.version,
+                    levels = originalMidgame1To15.levels.Concat(levels.levels.Skip(15)).ToArray()
+                };
+                beforeMidgameRedesign = new RotationBattleSaveService(store, fixedAccountKey, previous, rules, ruleValues,
+                    catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels, preOnboardingLevels,
+                    preSinglePhaseLevels, preShortOnboardingLevels, preCrateMineFixLevels, originalAfterHours, originalSingle16To40);
+            }
+            else if (originalSingle16To40 != null)
+            {
+                if (Hash(levelValues) != MultiStageFortyLevelHash || originalSingle16To40.levels.Length != 25)
+                    throw new FormatException("多阶段16～40关配置与登记版本不符。");
+                var previous = new RotationLevelDocument
+                {
+                    version = levels.version,
+                    levels = levels.levels.Take(15).Concat(originalSingle16To40.levels).ToArray()
+                };
+                beforeMultiStage = new RotationBattleSaveService(store, fixedAccountKey, previous, rules, ruleValues,
+                    catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels, preOnboardingLevels,
+                    preSinglePhaseLevels, preShortOnboardingLevels, preCrateMineFixLevels, originalAfterHours);
+            }
+            else if (originalAfterHours != null)
+            {
+                if (Hash(levelValues) != TunedFortyLevelHash || originalAfterHours.levels.Length != 20)
+                    throw new FormatException("续篇调难配置与登记版本不符。");
+                var previous = new RotationLevelDocument { version = levels.version,
+                    levels = levels.levels.Take(20).Concat(originalAfterHours.levels).ToArray() };
+                beforeTuning = new RotationBattleSaveService(store, fixedAccountKey, previous, rules, ruleValues,
+                    catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels, preOnboardingLevels,
+                    preSinglePhaseLevels, preShortOnboardingLevels, preCrateMineFixLevels);
+            }
+            else if (preCrateMineFixLevels != null && Hash(levelValues) == FortyLevelHash)
+            {
+                // The first twenty levels are the previous release. Its constructor checks their registered hash.
+                var prefix = new RotationLevelDocument { version = levels.version, levels = levels.levels.Take(20).ToArray() };
+                twentyLevelSource = new RotationBattleSaveService(store, fixedAccountKey, prefix, rules, ruleValues,
+                    catalog, tutorial, previousLevels, ordinary4Levels, ordinary5Levels, preOnboardingLevels,
+                    preSinglePhaseLevels, preShortOnboardingLevels, preCrateMineFixLevels);
+            }
+            else if (preCrateMineFixLevels != null)
             {
                 if (Hash(levelValues) != CrateMineFixLevelHash
-                    || Hash(RotationLevelJson.Serialize(preCrateMineFixLevels)) != ShortOnboardingLevelHash)
+                    || Hash(RotationLevelJson.SerializeForGameplay(preCrateMineFixLevels)) != ShortOnboardingLevelHash)
                     throw new FormatException("木箱与引爆雷布局修复迁移的源或目标配置未登记，原存档保留。");
                 currentLevels = levels.Clone();
                 preCrateMineFixSource = new RotationBattleSaveService(store, fixedAccountKey, preCrateMineFixLevels,
@@ -165,7 +247,7 @@ namespace Rotation.Battle
             else if (preShortOnboardingLevels != null)
             {
                 if (Hash(levelValues) != ShortOnboardingLevelHash
-                    || Hash(RotationLevelJson.Serialize(preShortOnboardingLevels)) != SinglePhaseLevelHash)
+                    || Hash(RotationLevelJson.SerializeForGameplay(preShortOnboardingLevels)) != SinglePhaseLevelHash)
                     throw new FormatException("教学关卡精简迁移的源或目标配置未登记，原存档保留。");
                 currentLevels = levels.Clone();
                 preShortOnboardingSource = new RotationBattleSaveService(store, fixedAccountKey, preShortOnboardingLevels,
@@ -175,7 +257,7 @@ namespace Rotation.Battle
             else if (preSinglePhaseLevels != null)
             {
                 if (Hash(levelValues) != SinglePhaseLevelHash
-                    || Hash(RotationLevelJson.Serialize(preSinglePhaseLevels)) != OnboardingLevelHash)
+                    || Hash(RotationLevelJson.SerializeForGameplay(preSinglePhaseLevels)) != OnboardingLevelHash)
                     throw new FormatException("单阶段关卡迁移的源或目标配置未登记，原存档保留。");
                 currentLevels = levels.Clone();
                 preSinglePhaseSource = new RotationBattleSaveService(store, fixedAccountKey, preSinglePhaseLevels,
@@ -184,7 +266,7 @@ namespace Rotation.Battle
             else if (preOnboardingLevels != null)
             {
                 if (Hash(levelValues) != OnboardingLevelHash
-                    || Hash(RotationLevelJson.Serialize(preOnboardingLevels)) != UpdatedLevelHash)
+                    || Hash(RotationLevelJson.SerializeForGameplay(preOnboardingLevels)) != UpdatedLevelHash)
                     throw new FormatException("前五关迁移的源或目标配置未登记，原存档保留。");
                 currentLevels = levels.Clone();
                 // Historical v1/v2 sources keep their existing validators and conversion rules.
@@ -194,7 +276,7 @@ namespace Rotation.Battle
             }
             if (previousLevels != null && Hash(levelValues) == UpdatedLevelHash)
             {
-                string previousValues = RotationLevelJson.Serialize(previousLevels);
+                string previousValues = RotationLevelJson.SerializeForGameplay(previousLevels);
                 if (Hash(previousValues) != PreviousLevelHash) throw new FormatException("历史关卡迁移资源不匹配。");
                 this.previousLevels = previousLevels.Clone(); currentLevels = levels.Clone();
                 previousValidator = RotationBattleSimulation.CreateSaveValidator(this.previousLevels, rules, catalog);
@@ -204,7 +286,7 @@ namespace Rotation.Battle
             }
             if (ordinary4Levels != null && Hash(levelValues) == UpdatedLevelHash)
             {
-                string ordinary4Values = RotationLevelJson.Serialize(ordinary4Levels);
+                string ordinary4Values = RotationLevelJson.SerializeForGameplay(ordinary4Levels);
                 if (Hash(ordinary4Values) != Ordinary4LevelHash) throw new FormatException("v4 历史关卡迁移资源不匹配。");
                 // Reuse today's rules/catalog only for the reviewed, identical historical constants.
                 if (Hash(ordinary4Values + "\nv5-ordinary-4\n" + ruleValues) == Ordinary4ConfigHash)
@@ -215,7 +297,7 @@ namespace Rotation.Battle
             }
             if (ordinary5Levels != null && Hash(levelValues) == UpdatedLevelHash)
             {
-                string ordinary5Values = RotationLevelJson.Serialize(ordinary5Levels);
+                string ordinary5Values = RotationLevelJson.SerializeForGameplay(ordinary5Levels);
                 if (Hash(ordinary5Values) != Ordinary5LevelHash) throw new FormatException("cfab925 历史关卡迁移资源不匹配。");
                 if (Hash(ordinary5Values + "\nv5-ordinary-5\n" + ruleValues) == Ordinary5ConfigHash)
                 {
@@ -226,7 +308,13 @@ namespace Rotation.Battle
         }
         // Called on immutable decoded snapshots, including acknowledged baselines. No store writes here.
         internal CloudSlot[] UpgradeSlots(CloudSlot[] slots)
-            => preCrateMineFixSource != null ? UpgradeChainedSlots(slots, preCrateMineFixSource, MigrateCrateMineFixState)
+            => beforeMineTuning != null ? UpgradeChainedSlots(slots, beforeMineTuning, MigrateMineTuningState)
+                : beforeContourRedesign != null ? UpgradeChainedSlots(slots, beforeContourRedesign, MigrateContourRedesignState)
+                : beforeMidgameRedesign != null ? UpgradeChainedSlots(slots, beforeMidgameRedesign, MigrateMidgameRedesignState)
+                : beforeMultiStage != null ? UpgradeChainedSlots(slots, beforeMultiStage, MigrateMultiStageState)
+                : beforeTuning != null ? UpgradeChainedSlots(slots, beforeTuning, MigrateTunedAfterHours)
+                : twentyLevelSource != null ? UpgradeChainedSlots(slots, twentyLevelSource, validator.MigrateAppendedLevels)
+                : preCrateMineFixSource != null ? UpgradeChainedSlots(slots, preCrateMineFixSource, MigrateCrateMineFixState)
                 : preShortOnboardingSource != null ? UpgradeChainedSlots(slots, preShortOnboardingSource, MigrateShortOnboardingState)
                 : preSinglePhaseSource != null ? UpgradeChainedSlots(slots, preSinglePhaseSource, MigrateSinglePhaseState)
                 : preOnboardingSource == null ? UpgradeSlotsCore(slots) : UpgradeOnboardingSlots(slots);
@@ -263,6 +351,116 @@ namespace Rotation.Battle
             };
         }
 
+        private RotationRunState MigrateMineTuningState(RotationRunState source)
+        {
+            if (tutorial) return source.Clone();
+            var previous = beforeMineTuning.migrationLevels.levels[source.levelIndex];
+            var current = migrationLevels.levels[source.levelIndex];
+            // Compare complete gameplay definitions, never infer compatibility from level numbers.
+            string Definition(RotationLevelConfig level) => RotationLevelJson.SerializeForGameplay(
+                new RotationLevelDocument { version = 1, levels = new[] { level } });
+            if (Definition(previous) == Definition(current))
+            {
+                var unchanged = source.Clone();
+                validator.ValidateState(unchanged);
+                return unchanged;
+            }
+            return MigrateContourRedesignState(source);
+        }
+
+        private RotationRunState MigrateContourRedesignState(RotationRunState source)
+        {
+            var result = source.Clone();
+            if (!tutorial && source.levelIndex >= 1)
+            {
+                if (source.status == RotationRunStatus.Won
+                    || (source.status == RotationRunStatus.LevelComplete && source.levelIndex + 1 >= 40))
+                {
+                    result = validator.BuildLevelStart(source, Math.Min(source.levelIndex, 39), false);
+                    result.totalScore = source.totalScore;
+                    result.status = RotationRunStatus.Won;
+                    result.current = null;
+                    result.legacyVictory = true;
+                }
+                else
+                {
+                    bool advance = source.status == RotationRunStatus.LevelComplete;
+                    result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+                    result.totalScore = source.totalScore;
+                }
+            }
+            validator.ValidateState(result);
+            return result;
+        }
+
+        private RotationRunState MigrateMidgameRedesignState(RotationRunState source)
+        {
+            var result = source.Clone();
+            bool modifiedLevel = !tutorial && (source.levelIndex == 0 || source.levelIndex >= 5 && source.levelIndex <= 13);
+            if (modifiedLevel)
+            {
+                if (source.status == RotationRunStatus.Won)
+                {
+                    result = validator.BuildLevelStart(source, source.levelIndex, false);
+                    result.totalScore = source.totalScore;
+                    result.status = RotationRunStatus.Won;
+                    result.current = null;
+                    result.legacyVictory = true;
+                }
+                else
+                {
+                    bool advance = source.status == RotationRunStatus.LevelComplete;
+                    result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+                    result.totalScore = source.totalScore;
+                }
+            }
+            validator.ValidateState(result);
+            return result;
+        }
+
+        private RotationRunState MigrateMultiStageState(RotationRunState source)
+        {
+            var result = source.Clone();
+            if (!tutorial && source.levelIndex >= 15)
+            {
+                if (source.status == RotationRunStatus.Won)
+                {
+                    result = validator.BuildLevelStart(source, source.levelIndex, false);
+                    result.totalScore = source.totalScore;
+                    result.status = RotationRunStatus.Won;
+                    result.current = null;
+                    result.legacyVictory = true;
+                }
+                else
+                {
+                    bool advance = source.status == RotationRunStatus.LevelComplete;
+                    result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+                    result.totalScore = source.totalScore;
+                }
+            }
+            validator.ValidateState(result);
+            return result;
+        }
+
+        private RotationRunState MigrateTunedAfterHours(RotationRunState source)
+        {
+            var result = source.Clone();
+            if (!tutorial && source.levelIndex >= 20)
+            {
+                bool advance = source.status == RotationRunStatus.LevelComplete;
+                result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
+                result.totalScore = source.totalScore;
+                if (source.status == RotationRunStatus.Won)
+                {
+                    result.status = RotationRunStatus.Won;
+                    result.current = null;
+                    result.legacyVictory = true;
+                }
+            }
+            validator.ValidateState(result);
+            return result;
+        }
+
         private RotationRunState MigrateCrateMineFixState(RotationRunState source)
         {
             var result = source.Clone();
@@ -284,6 +482,7 @@ namespace Rotation.Battle
                     result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
                 }
             }
+            result.totalScore = source.totalScore;
             validator.ValidateState(result);
             return result;
         }
@@ -301,7 +500,7 @@ namespace Rotation.Battle
                 result.targetProgress = phase.cells.Length;
                 result.status = RotationRunStatus.LevelComplete;
                 result.current = result.failedPiece = null;
-                result.board.Clear(); result.triggeredMines.Clear(); result.reason = null;
+                result.board.Clear(); result.triggeredMines.Clear(); result.activeLasers?.Clear(); result.phaseStartDrops = 0; result.reason = null;
             }
             validator.ValidateState(result);
             return result;
@@ -325,6 +524,7 @@ namespace Rotation.Battle
                     result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
                 }
             }
+            result.totalScore = source.totalScore;
             validator.ValidateState(result);
             return result;
         }
@@ -368,6 +568,7 @@ namespace Rotation.Battle
                 result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
             }
             // Level 6 onward and the separate level-zero tutorial retain their complete state.
+            result.totalScore = source.totalScore;
             validator.ValidateState(result);
             return result;
         }
@@ -458,8 +659,8 @@ namespace Rotation.Battle
             var oldLevel = sourceLevels.levels[source.levelIndex];
             var level = currentLevels.levels[source.levelIndex];
             if (oldLevel.id != level.id) throw new FormatException("关卡身份未登记迁移。");
-            bool unchanged = RotationLevelJson.Serialize(new RotationLevelDocument { levels = new[] { oldLevel } })
-                == RotationLevelJson.Serialize(new RotationLevelDocument { levels = new[] { level } });
+            bool unchanged = RotationLevelJson.SerializeForGameplay(new RotationLevelDocument { levels = new[] { oldLevel } })
+                == RotationLevelJson.SerializeForGameplay(new RotationLevelDocument { levels = new[] { level } });
             if (tutorial || unchanged) { validator.ValidateState(source); return source; }
             bool advance = source.status == RotationRunStatus.LevelComplete;
             var result = validator.BuildLevelStart(source, source.levelIndex + (advance ? 1 : 0), advance);
