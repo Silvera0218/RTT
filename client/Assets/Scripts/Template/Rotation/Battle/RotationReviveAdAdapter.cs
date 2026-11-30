@@ -15,7 +15,7 @@ namespace Rotation.Battle
 
         public void Preload()
         {
-            if (!supportsRealAds) return;
+            if (!supportsRealAds || RotationPlatform.IsWechatDirectPlay()) return;
             // Best effort only: a platform/load failure must not interrupt page entry.
             try { service.PreloadRewardedAd(placement); }
             catch (Exception error) { UnityEngine.Debug.LogWarning("[Rotation.Ad.Preload] " + placement + ": " + error.Message); }
@@ -26,7 +26,10 @@ namespace Rotation.Battle
             token.ThrowIfCancellationRequested();
             // A real WeChat ad must complete before gameplay grants a reward.
             if (supportsRealAds)
+            {
+                if (RotationPlatform.IsWechatDirectPlay()) return RewardedAdResult.Unavailable;
                 return await service.ShowRewardedAdAsync(placement, token);
+            }
 
             // Preserve the two-second preview while gameplay is paused. Unity owns the
             // clock and continuations; WebGL must not depend on managed thread timers.

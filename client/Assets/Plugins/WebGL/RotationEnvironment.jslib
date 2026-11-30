@@ -37,6 +37,22 @@ mergeInto(LibraryManager.library, {
     return stringToNewUTF8(JSON.stringify(result));
   },
 
+  RotationIsWechatDirectPlay: function (allowLaunchSceneFallback) {
+    try {
+      if (typeof wx === 'undefined' || typeof qq !== 'undefined') return 0;
+      var info = wx.getAppBaseInfo ? wx.getAppBaseInfo() : wx.getSystemInfoSync();
+      if (!info || (info.host && info.host.appId)) return 0;
+      var options = wx.getLaunchOptionsSync();
+      if (!options || Number(options.scene) !== 1387) return 0;
+      if (wx.getDirectAdStatusSync) {
+        var status = wx.getDirectAdStatusSync();
+        return status && status.isInDirectGameAd === true ? 1 : 0;
+      }
+      // A launch scene can select the initial page, but outlives the ad itself.
+      return allowLaunchSceneFallback ? 1 : 0;
+    } catch (ignored) { return 0; }
+  },
+
   RotationGetEnvironment: function (platform) {
     var value = '';
     try {

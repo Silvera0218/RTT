@@ -1,0 +1,25 @@
+{
+  "preloadPackages": {
+    "version": "1.0.0",
+    "packages": [
+      {
+        "name": "wasmcode",
+        "staticRules": {
+          "logic": "all",
+          "rules": [
+            { "source": "system", "field": "platform", "operator": "in", "value": ["iOS", "Android"] }
+          ]
+        }
+      },
+      {
+        "name": "data-package",
+        "staticRules": {
+          "logic": "all",
+          "rules": [
+            { "source": "system", "field": "platform", "operator": "in", "value": ["iOS", "Android"] }
+          ]
+        }
+      }
+    ]
+  }
+}

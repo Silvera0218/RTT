@@ -29,6 +29,19 @@ namespace Rotation
         public static BackendPlatform AccountPlatform => Current == RotationPlatformKind.Wechat
             ? BackendPlatform.Wx : Current == RotationPlatformKind.Douyin ? BackendPlatform.Tt : BackendPlatform.Debug;
 
+        internal static bool IsWechatDirectPlay(bool allowLaunchSceneFallback = false)
+        {
+#if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
+            return RotationIsWechatDirectPlay(allowLaunchSceneFallback ? 1 : 0) != 0;
+#else
+            return false;
+#endif
+        }
+
+#if UNITY_WEBGL && ROTATION_WECHAT && !UNITY_EDITOR
+        [DllImport("__Internal")] private static extern int RotationIsWechatDirectPlay(int allowLaunchSceneFallback);
+#endif
+
         public static string ResolveApiUrl()
         {
             string environment = "test";

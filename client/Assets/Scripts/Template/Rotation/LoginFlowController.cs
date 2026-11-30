@@ -146,7 +146,7 @@ namespace Rotation
                             main.View.SetBlockAtlas(atlasHandles.Count > 2 ? atlasHandles[2].Asset : null);
                             battles.BindMain(main.View, mainAtlas);
                             main.View.SetBusy(true);
-                            await battles.EnterInitialTutorialAsync(token);
+                            await battles.EnterInitialBattleAsync(token, RotationPlatform.IsWechatDirectPlay(allowLaunchSceneFallback: true));
                             token.ThrowIfCancellationRequested();
                             login?.Dispose(); login = null;
                             loading.SetProgress(.98f, "正在准备画面");

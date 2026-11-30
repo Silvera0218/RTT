@@ -189,20 +189,29 @@ namespace Rotation.Battle
             }
             Enter(true);
         }
-        public async Task EnterInitialTutorialAsync(CancellationToken token)
+        public Task EnterInitialTutorialAsync(CancellationToken token) => EnterInitialBattleAsync(token, false);
+
+        internal async Task EnterInitialBattleAsync(CancellationToken token, bool directPlay)
         {
             token.ThrowIfCancellationRequested();
             if (disposed) throw new ObjectDisposedException(nameof(RotationBattleFlow));
-            if (saves.TutorialCompleted || saves.Read(out _) == RotationSaveReadResult.Valid) return;
-            if (entering || controller != null) throw new InvalidOperationException("Initial tutorial entry is already running.");
+            if (!directPlay && saves.TutorialCompleted) return;
+            var read = saves.Read(out var state);
+            bool tutorial = !saves.TutorialCompleted && read != RotationSaveReadResult.Valid;
+            if (!directPlay && !tutorial) return;
+            if (directPlay && read != RotationSaveReadResult.Empty && read != RotationSaveReadResult.Valid) return;
+            if (tutorial) read = tutorialSaves.Read(out state);
+            // Leave recovery and settlement decisions to the existing main screen.
+            if (directPlay && read != RotationSaveReadResult.Empty
+                && (read != RotationSaveReadResult.Valid || state.status != RotationRunStatus.Playing)) return;
+            if (entering || controller != null) throw new InvalidOperationException("Initial battle entry is already running.");
             CancelIdleBattlePreload();
             entering = true; main.SetBusy(true); main.gameObject.SetActive(false);
             try
             {
                 using (var request = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token))
                 {
-                    var read = tutorialSaves.Read(out var state);
-                    await LoadBattleAsync(read == RotationSaveReadResult.Valid ? state : null, true, request.Token, false);
+                    await LoadBattleAsync(read == RotationSaveReadResult.Valid ? state : null, tutorial, request.Token, false);
                 }
             }
             catch { Leave(false); throw; }
